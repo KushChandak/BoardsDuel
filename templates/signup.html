@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sign Up</title>
+  </head>
+  <body>
+    <h1>Welcome to JEE Duel</h1>
+    <p>
+      Lorem ipsum dolor sit amet consectetur, adipisicing elit. Magnam tempora
+      sed nesciunt neque nulla in?
+    </p>
+    <hr />
+
+    <form action="/register" method="POST">
+
+      <label for="username">Username:</label><br />
+      <input
+        type="text"
+        id="username"
+        name="username"
+        required
+        minlength="3"
+        maxlength="20"
+        autocomplete="username"
+      /><br /><br />
+
+      <label for="password">Set Password:</label><br />
+      <input
+        type="password"
+        id="password"
+        name="password"
+        required
+        minlength="4"
+        autocomplete="new-password"
+      /><br /><br />
+
+      <label for="confirmPassword">Confirm your password:</label><br />
+      <input
+        type="password"
+        id="confirmPassword"
+        name="confirmPass"
+        required
+        autocomplete="new-password"
+      /><br /><br />
+
+      <label>Enter your class:</label>
+      <div class="which-class">
+        <input
+          type="radio"
+          name="class"
+          value="class11"
+          id="class11"
+          required
+        />
+        <label for="class11">Class 11</label>
+        <input type="radio" name="class" value="class12" id="class12" />
+        <label for="class12">Class 12</label>
+        <input type="radio" name="class" value="dropper" id="dropper" />
+        <label for="dropper">Dropper</label>
+      </div>
+      <br />
+
+      <input type="submit" value="Submit" />
+    </form>
+
+    <script>
+      const passwordField = document.querySelector("#password");
+      const confirmField = document.querySelector("#confirmPassword");
+
+      function checkMatch() {
+        if (confirmField.value !== passwordField.value) {
+          confirmField.setCustomValidity("Passwords do not match");
+        } else {
+          confirmField.setCustomValidity(""); // empty string clears the error
+        }
+      }
+
+      passwordField.addEventListener("input", checkMatch);
+      confirmField.addEventListener("input", checkMatch);
+      checkMatch(); // covers browser autofill on page load
+    </script>
+  </body>
+</html>
