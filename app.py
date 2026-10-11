@@ -34,7 +34,7 @@ def create_user(username, password, grade):
 @app.route("/")
 def index():
     if 'username' in session:
-       return redirect(url_for("lobby"))
+       return redirect(url_for("home"))
     else:
         return redirect(url_for("q"))
 
@@ -51,7 +51,7 @@ def register():
     if create_user(request.form["username"], request.form["password"], request.form["class"]):
         session["username"] = request.form["username"]
         session['grade'] = request.form["class"]
-        return redirect(url_for("lobby"))    
+        return redirect(url_for("home"))    
      
     error = "That username is taken."
     return render_template("signup.html", error=error)
@@ -76,11 +76,11 @@ def validatelogin():
     else:
         session["username"] = request.form["username"]
         session["grade"] = user["grade"]
-        return redirect(url_for("lobby"))
+        return redirect(url_for("home"))
 
-@app.route("/lobby")
-def lobby():
-    return render_template("lobby.html")
+@app.route("/home")
+def home():
+    return render_template("home.html")
 
 @app.route("/leaderboard")
 def leaderboard():
