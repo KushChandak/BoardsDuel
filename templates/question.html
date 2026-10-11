@@ -1,14 +1,29 @@
 <!doctype html>
 <html lang="en">
   <head>
+    <link rel="stylesheet" href="../static/css/test.css">
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Welcome!</title>
   </head>
 
   <body>
+  <div class="container"> 
+  <div id ="welcome">Welcome! Future JEE rankers.</div>
+  <br>
+  <br>
+  <br>
+  <div id = "notes">
+      If you <u id="neww">already have an account</u> registered with us then kindly <u id="login">Log in</u>
+
+      <br><br>
+      if you are <u id="new">new</u> then <u id ="signup">sign up</u> and join us on a battle to the top ranks
+  </div>
+  <br>
+  <br>
     <button id="loginbtn">Log In</button>
-    <button id="signupbtn">Sign Up</button>
+  <button id="signupbtn">Sign Up</button></div>
+    
     <script>
       document.querySelector("#loginbtn").addEventListener("click", () => {
         window.location.href = "/login";
