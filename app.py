@@ -4,9 +4,11 @@ import sqlite3
 
 app = Flask(__name__)
 app.secret_key = '24e7d22ffb93686b630cad068bc5dd6ff638fc78bb13dbe3db890cf1af526ee4'
-session.permanent = True
-
 bcrypt = Bcrypt(app)
+
+@app.before_request
+def make_session_permanent():
+    session.permanent = True
 
 def get_db():
     conn = sqlite3.connect("duel.db")
