@@ -61,7 +61,7 @@ def register():
 def login():
     return render_template("login.html")
 
-@app.route("/validatelogin")
+@app.route("/validatelogin", methods=['POST'])
 def validatelogin():
     conn = get_db()
     user = conn.execute(
@@ -74,8 +74,8 @@ def validatelogin():
         error = "Wrong username or password."
         return render_template("login.html", error=error)
     else:
-        session["username"] = user["id"]
-        session["grade"] = user
+        session["username"] = request.form["username"]
+        session["grade"] = user["grade"]
         return redirect(url_for("lobby"))
 
 @app.route("/lobby")
