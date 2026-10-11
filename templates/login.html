@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome!</title>
+
+</head>
+<body>
+    <h1>Welcome back!</h1>
+    <p>
+      Lorem ipsum dolor sit amet consectetur, adipisicing elit. Magnam tempora
+      sed nesciunt neque nulla in?
+    </p>
+    <hr />
+
+    <form action="/validatelogin" method="POST">
+      {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+      <label for="username">Username:</label><br />
+      <input
+        type="text"
+        id="username"
+        name="username"
+        required
+        minlength="3"
+        maxlength="20"
+        autocomplete="username"
+      /><br /><br />
+
+      <label for="password">Password:</label><br />
+      <input
+        type="password"
+        id="password"
+        name="password"
+        required
+        minlength="4"
+        autocomplete="new-password"
+      /><br /><br />
+
+      <input type="submit" value="Submit" />
+    </form>
+</body>
+</html>
