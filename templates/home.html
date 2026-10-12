@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Home</title>
+  </head>
+  <body>
+    <div id="RndomDuelBox">
+      <h2>Random Duel</h2>
+      <div id="RndomDuelConfig">
+        <form action="/find">
+          <label for="Questions">No. of Questions</label>
+          <div class="questionamount">
+            <input
+              type="radio"
+              name="amount"
+              value="1"
+              id="1"
+              required
+            />
+            <label for="1">1</label>
+            <input type="radio" name="amount" value="2" id="2" />
+            <label for="2">2</label>
+            <input type="radio" name="amount" value="3" id="3" />
+            <label for="3">3</label>
+          </div>
+
+          <label for="Questions">No. of Questions</label>
+          <div class="subject">
+            <input
+              type="radio"
+              name="subject"
+              value="physics"
+              id="physics"
+              required
+            />
+            <label for="physics">Physics</label>
+            <input type="radio" name="subject" value="chemistry" id="chemistry" />
+            <label for="chemistry">Chemistry</label>
+            <input type="radio" name="subject" value="maths" id="maths" />
+            <label for="maths">Maths</label>
+          </div>
+
+          <input type="submit" value="Join!" />
+        </form>
+      </div>
+    </div>
+  </body>
+</html>
