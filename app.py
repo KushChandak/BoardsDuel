@@ -82,9 +82,12 @@ def validatelogin():
 def home():
     return render_template("home.html")
 
-@app.route("/leaderboard")
-def leaderboard():
-    pass
+@app.route("/find")
+def find():
+    amount = request.form["amount"]
+    subject = request.form["subject"]
+
+    
 
 @app.route("/duel")
 def duel():
