@@ -1,6 +1,7 @@
-from flask import Flask, render_template, session, redirect, url_for, request
+from flask import Flask, render_template, session, redirect, url_for, request, abort
 from flask_bcrypt import Bcrypt
 import sqlite3 
+import random
 
 app = Flask(__name__)
 app.secret_key = '24e7d22ffb93686b630cad068bc5dd6ff638fc78bb13dbe3db890cf1af526ee4'
@@ -9,6 +10,9 @@ bcrypt = Bcrypt(app)
 @app.before_request
 def make_session_permanent():
     session.permanent = True
+
+def make_code():
+    return str(random.randint(1, 9999)).zfill(4)
 
 def get_db():
     conn = sqlite3.connect("duel.db")
@@ -27,9 +31,25 @@ def create_user(username, password, grade):
         conn.commit()
         return True
     except sqlite3.IntegrityError:
-        return False          # username already taken
+        return False          
     finally:
         conn.close()
+
+def create_lobby(is_public, host_id, subject, num_questions):
+    for _ in range(10):
+        code = make_code()
+        try:
+            conn = get_db()
+            conn.execute(
+                """INSERT INTO lobbies (code, host_id, is_public, subject, num_questions)
+                    VALUES (?, ?, ?, ?, ?)""",
+              (code, host_id, is_public, subject, num_questions),
+            )
+            conn.commit()
+            break
+        except sqlite3.IntegrityError:
+            continue
+    return code
 
 @app.route("/")
 def index():
@@ -87,11 +107,52 @@ def find():
     amount = request.form["amount"]
     subject = request.form["subject"]
 
-    
+    while True:
+        conn = get_db()
+        lobby = conn.execute(
+        """SELECT id, code
+        FROM lobbies
+        WHERE is_public = 1
+        AND subject = ?
+        AND num_questions = ?
+        AND status = 'waiting'
+        AND guest_id IS NULL
+        AND host_id != ?
+        ORDER BY created_at
+        LIMIT 1;""", (subject, amount, session["username"])
+        ).fetchone()
 
-@app.route("/duel")
-def duel():
-    pass    
+        if lobby == None:
+            lobby_code = create_lobby(host_id=session["username"],is_public=1)
+            through_newlobby = True
+        else:
+            cur = conn.execute(
+            """UPDATE lobbies
+            SET guest_id = ?
+            WHERE code = ? AND guest_id IS NULL AND status = 'waiting';""",
+            (session["username"], lobby["code"]),)
+            conn.commit()
+
+            if cur.rowcount == 1:
+                through_newlobby = False
+                break
+            else:
+                pass
+        
+    if through_newlobby:
+        return redirect(f"/duel/{lobby_code}")
+    else:
+        return redirect(f"/duel/{lobby["code"]}")
+
+@app.route("/duel/<code>")
+def duel(code):
+    conn = get_db()
+    duel = conn.execute("SELECT * FROM lobbies WHERE code = ?", (code,)).fetchone()
+    if duel["host_id"] == session["username"] or duel["guest_id"] == session["username"]:
+        pass
+    else:
+        abort(404)
+
 
 if __name__ == "__main__":
     app.run(debug=True)
