@@ -1,0 +1,157 @@
+@keyframes fadein {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+*{
+    font-family:Arial, Helvetica, sans-serif;
+
+
+}
+body {
+    display:flex;
+    flex-direction: column;
+  margin: 0;
+  min-height: 100vh;
+  background-color: #04060f;
+  background: linear-gradient(135deg, #2b2f38, #3d424d 50%, #2b2f38);
+        
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+.header{
+    margin-top : 20px;
+    padding: 0 12px;
+    white-space: nowrap;
+    text-align: center;
+    color:white;
+    font-size: min(3.8em, 5vw);
+    background: linear-gradient(rgba(37, 202, 214, 0.897),rgba(125, 114, 223, 0.856));
+    background-clip:text;
+    color:transparent;
+}
+.container{
+    display:flex;
+    justify-content: center;
+    align-items: center;
+   flex: 1;
+   padding: 20px 12px;
+   position:relative;
+}
+
+.card{
+    
+    width:100%;
+    max-width: 500px;
+    min-height: min(600px, 70vh);
+    background-color: rgba(10, 16, 32, 0.85);
+    border-radius: 20px;
+    border: rgba(0, 229, 255, 0.5) solid;
+    padding:8px;
+    box-sizing:border-box;
+    
+    
+}
+
+.math-quote{
+    color:rgb(165, 160, 218);
+    max-width:500px;
+    padding: 0 12px;
+    box-sizing: border-box;
+    font-size: 1.3em;
+    font-style:italic;
+
+}
+
+
+
+.chem-quote{
+     color:rgb(165, 160, 218);
+    max-width:min(500px, calc((100vw - 500px) / 2 - 40px));
+    padding: 0 12px;
+    box-sizing: border-box;
+    font-size: 1.3em;
+    font-style:italic;
+    position:absolute;
+    right:20px;
+    top:10%;
+    opacity:0;
+    animation: fadein 3s ease-in-out 3s forwards;
+
+}
+
+
+.math-quote{
+    opacity:0;
+    animation: fadein 3s ease-in-out 1s forwards;
+}
+#welcome{
+    text-align: center;
+    font-size: 3em;
+    font-family:Arial, Helvetica, sans-serif;
+    font-weight:lighter;
+    background : linear-gradient(90deg, #00e5ff, #ff2bd6);
+    background-clip:text;
+    color : transparent;
+
+}
+
+#notes{
+    color:#9fb4d0;
+    font-size:1.3em
+}
+
+#new,
+#signup,
+#neww,
+#login{
+    color:#9f9fc4;
+    
+}
+
+.buttons{
+    display:flex;
+    justify-content: center;
+    gap: 10px;
+    margin-top:60px;
+    flex-wrap: wrap;
+}
+
+
+#loginbtn{
+
+    height: 50px;
+    width:45%;
+    max-width: 200px;
+    color:rgba(40, 192, 230, 0.733);
+    font-size:clamp(1.2em, 4vw, 2em);
+    border-radius:10px;
+    border:none;
+    background-color:#20203a;
+    transition-duration: 0.2s;
+    
+   
+
+}
+
+#signupbtn{
+    height:50px;
+    width:45%;
+    max-width: 200px;
+    color:#715ec9b0;
+    background-color: #20203a;
+    border:none;
+    border-radius:10px;
+    font-size:clamp(1.2em, 4vw, 2em);
+    transition-duration: 0.2s;
+}
+
+#signupbtn:hover,
+#loginbtn:hover{
+    background-color: rgba(0, 0, 0, 0.623);
+    cursor:pointer;
+}
+
+#signupbtn:active,
+#loginbtn:active{
+    transform: scale(0.97);
+}

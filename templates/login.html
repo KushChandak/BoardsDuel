@@ -1,25 +1,28 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-
+    <link rel="preconnect" href="https://googleapis.com">
+    <link rel="preconnect" href="https://gstatic.com" crossorigin>
+    <link href="https://googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Welcome!</title>
-
+    <link rel="stylesheet" href="/static/css/login.css">
+  
 </head>
 <body>
     <h1>Welcome back!</h1>
-    <p>
-      Lorem ipsum dolor sit amet consectetur, adipisicing elit. Magnam tempora
-      sed nesciunt neque nulla in?
-    </p>
+    
+  
     <hr />
-
+    <div class="container">
+     
+    <div class="fullform">
     <form action="/validatelogin" method="POST">
-      {% if error %}<p class="error">{{ error }}</p>{% endif %}
-
-      <label for="username">Username:</label><br />
-      <input
+      {% if error %}<p class="error">{{ error place holder}}</p>{% endif %}    <!--PUT CODE IN APP.PY FOR THIS ERROR OTHERWISE SHOWS AS PLAIN TEXT-->
+      <div class="group1">
+      <label class="username-label" for="username">Username:</label>
+      <input 
         type="text"
         id="username"
         name="username"
@@ -27,19 +30,40 @@
         minlength="3"
         maxlength="20"
         autocomplete="username"
-      /><br /><br />
-
-      <label for="password">Password:</label><br />
+      >
+      <span class ="hint1">Minimum 3 and maximum 20 Characters</span>
+      
+      </div>
+      <div class="group2">
+      <label class="password-label" for="password">Password:</label>
       <input
         type="password"
         id="password"
         name="password"
         required
         minlength="4"
-        autocomplete="new-password"
-      /><br /><br />
+        autocomplete="current-password"
+      >
+      <span class="hint2">Minimum 4 characters.</span>
+      </div>
 
-      <input type="submit" value="Submit" />
+      <input id="loginbtn" type="submit" value="Log In" />
     </form>
+    </div>
+     <div class="math-quote">"We may fly into the heavens or dive into the deep, but we must never forget that mathematics is the ultimate structural code of reality. To understand its laws is to decode the universe, bridging pure human thought with physical truth."
+— Max Tegmark, Our Mathematical Universe</div>
+
+<div class="phy">
+  "The first principle is that you must not fool yourself, and you are the easiest person to fool. Physics, and all of science, is a way of trying not to fool yourself. It is the discovery that things follow rules, that nature has a beautiful, intricate order, and that through careful observation, we can understand the universe without relying on dogma or superstition."
+— Richard Feynman, legendary theoretical physicist
+  </div>
+      <div class="chem-quote">
+    "Chemistry is the science of substances—their structure, their properties, and the reactions that change them into other substances. It is a living thing, an art, a logical system of thought, and a core pillar of human progress. Without it, we would lack the medicines that heal us, the materials that shelter us, and the foundational understanding of how life itself breathes, replicates, and sustains its existence across our world."
+— Linus Pauling,
+
+
+  </div>
+    </div>
+    
 </body>
 </html>
