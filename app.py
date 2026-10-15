@@ -142,12 +142,16 @@ def find():
                 pass
         
     if through_newlobby:
-        return redirect(f"api/lobby/{lobby_code}")
+        return redirect(f"lobby/{lobby_code}")
     else:
-        return redirect(f"api/lobby/duel/{lobby["code"]}")
+        return redirect(f"lobby/{lobby["code"]}")
 
-@app.route("api/lobby/<code>")
-def duel(code):
+@app.route("/lobby/<code>")
+def lobby(code):
+    return render_template("lobby.html", code=code)
+
+@app.route("/api/lobby/<code>")
+def lobbyAPI(code):
     conn = get_db()
     duel = conn.execute("SELECT * FROM lobbies WHERE code = ?", (code,)).fetchone()
     
@@ -167,6 +171,10 @@ def duel(code):
     else:
         return abort(404)
 
+@app.route("/duel/<code>")
+def duel(code):
+    conn = get_db()
+    duel = conn.execute("SELECT * FROM lobbies WHERE code = ?", (code,)).fetchone()
 
 if __name__ == "__main__":
     app.run(debug=True)
