@@ -139,6 +139,23 @@ h1{
     max-width: 340px;
 }
 
+.input-wrapper2{
+    position: relative;
+    width:100%;
+}
+
+.input-wrapper2 .eyeicon{
+    position: absolute;
+    right:15px;
+    top:50%;
+    transform:translateY(-50%);
+    cursor:pointer;
+    color: #888888;
+    display:flex;
+    align-items: center;
+    justify-content: center;
+}
+
 .username-label,
 .password-label{
     color:#1b2128;
@@ -173,6 +190,7 @@ h1{
     font-size:clamp(16px, 2vw, 18px);
     border-radius: 12px;
 }
+
 
 #loginbtn{
     background:linear-gradient(135deg, #1f242b, #4a535f);
@@ -243,4 +261,8 @@ input:invalid {
     border: 2px solid #ff4d4d;
     background-color: rgba(255, 77, 77, 0.05);
     /* red border if invalid. redness gone if validation credentials met*/
+}
+
+.hidden{
+    display:none;
 }
