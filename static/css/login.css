@@ -168,7 +168,7 @@ h1{
 #username{
    caret-color:#2f6f8f;
    color: #1b2128;
-    border : linear-gradient(135deg, #3a4450, #8d97a5) solid;
+    border : #3a4450 solid 2px;
     background:linear-gradient(#f4f6f8, #dde1e6) border-box;
     width: 100%;
     box-sizing: border-box;
@@ -181,7 +181,7 @@ h1{
 #password{
     caret-color: #2f6f8f;
      color: #1b2128;
-   border : linear-gradient(135deg, #3a4450, #8d97a5) solid;
+   border : #3a4450 solid 2px;
     background:linear-gradient(#f4f6f8, #dde1e6) border-box;
     width: 100%;
     box-sizing: border-box;
