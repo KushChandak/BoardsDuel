@@ -139,6 +139,23 @@ h1{
     max-width: 340px;
 }
 
+.input-wrapper2{
+    position: relative;
+    width:100%;
+}
+
+.input-wrapper2 .eyeicon{
+    position: absolute;
+    right:15px;
+    top:50%;
+    transform:translateY(-50%);
+    cursor:pointer;
+    color: #888888;
+    display:flex;
+    align-items: center;
+    justify-content: center;
+}
+
 .username-label,
 .password-label{
     color:#1b2128;
@@ -151,7 +168,7 @@ h1{
 #username{
    caret-color:#2f6f8f;
    color: #1b2128;
-    border : linear-gradient(135deg, #3a4450, #8d97a5) solid;
+    border : #3a4450 solid 2px;
     background:linear-gradient(#f4f6f8, #dde1e6) border-box;
     width: 100%;
     box-sizing: border-box;
@@ -164,7 +181,7 @@ h1{
 #password{
     caret-color: #2f6f8f;
      color: #1b2128;
-   border : linear-gradient(135deg, #3a4450, #8d97a5) solid;
+   border : #3a4450 solid 2px;
     background:linear-gradient(#f4f6f8, #dde1e6) border-box;
     width: 100%;
     box-sizing: border-box;
@@ -173,6 +190,7 @@ h1{
     font-size:clamp(16px, 2vw, 18px);
     border-radius: 12px;
 }
+
 
 #loginbtn{
     background:linear-gradient(135deg, #1f242b, #4a535f);
@@ -238,9 +256,12 @@ h1{
       pointer-events: none;
       filter:blur(25px);
 }
-
-input:invalid {
-    border: 2px solid #ff4d4d;
+input:not(:placeholder-shown):invalid {
+    border: 2px solid #ff5b5b;
     background-color: rgba(255, 77, 77, 0.05);
     /* red border if invalid. redness gone if validation credentials met*/
+}
+
+.hidden{
+    display:none;
 }

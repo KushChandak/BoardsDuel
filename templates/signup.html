@@ -3,51 +3,71 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/static/css/signup.css">
     <title>Sign Up</title>
   </head>
   <body>
-    <h1>Welcome to JEE Duel</h1>
-    <p>
-      Lorem ipsum dolor sit amet consectetur, adipisicing elit. Magnam tempora
-      sed nesciunt neque nulla in?
-    </p>
-    <hr />
-
+    <div id="header">
+    <h1>Welcome to JEE Duels!</h1>
+    </div>
+    <div class="container">
+    <div class="fullform">
     <form action="/register" method="POST">
-      {% if error %}<p class="error">{{ error }}</p>{% endif %}
-
-      <label for="username">Username:</label><br />
+      
+      <div class="group-user">
+      <label id="username-label" for="username">Username:</label>
       <input
         type="text"
         id="username"
         name="username"
-        required
+        required ... placeholder=" "
         minlength="3"
         maxlength="20"
         autocomplete="username"
-      /><br /><br />
+      />
+      <div id="hint-user">Minimum 3 and maximum 20 characters.</div>
+      </div>
 
-      <label for="password">Set Password:</label><br />
+      <div class="group-pass">
+      <label id="password-label" for="password">Set Password:</label>
+      <div class="input-wrapper2">
       <input
         type="password"
         id="password"
         name="password"
-        required
+        required ... placeholder=" "
         minlength="4"
         autocomplete="new-password"
-      /><br /><br />
+      />
+      <div id="hint-pass">Minimum 4 characters.</div>
 
-      <label for="confirmPassword">Confirm your password:</label><br />
-      <input
+      <label id="confirm-pass-label" for="confirmPassword">Confirm password:</label>
+      <input 
         type="password"
         id="confirmPassword"
         name="confirmPass"
-        required
+        required ... placeholder=" "
         autocomplete="new-password"
-      /><br /><br />
-
-      <label>Enter your class:</label>
+      >
+      <span id="toggleeye" class="eyeicon">
+        <svg id="eyeOpen" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+        
+        <!-- the below is hidden by defualt-->
+        <svg id="eyeClosed" class="hidden" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+            <line x1="1" y1="1" x2="23" y2="23"></line></svg>
+      </span>
+      </div>
+      
+        </div>
+        <div class="group-class">
+      <label id="class-label">Enter your class:</label>
       <div class="which-class">
+        
+        <div class="classes">
         <input
           type="radio"
           name="class"
@@ -55,17 +75,26 @@
           id="class11"
           required
         />
-        <label for="class11">Class 11</label>
+          <label class="label11"for="class11">Class 11</label>
+        
         <input type="radio" name="class" value="class12" id="class12" />
-        <label for="class12">Class 12</label>
+        <label class="label12"for="class12">Class 12</label>
         <input type="radio" name="class" value="dropper" id="dropper" />
-        <label for="dropper">Dropper</label>
+        <label class="labeldrop"for="dropper">Dropper</label>
+        </div>
+        </div>
       </div>
-      <br />
+      
 
-      <input type="submit" value="Submit" />
+      <input id="signupbtn"
+      type="submit" value="Sign Up" />
+
+      <div id="links">
+      <a href="" id="priv">Privacy policy</a><a href="" id="wn">New to JEE?</a>
+      </div>
     </form>
-
+    </div>
+    </div>
     <script>
       const passwordField = document.querySelector("#password");
       const confirmField = document.querySelector("#confirmPassword");
@@ -82,5 +111,41 @@
       confirmField.addEventListener("input", checkMatch);
       checkMatch(); // covers browser autofill on page load
     </script>
-  </body>
+    <div class="math-quote">"We may fly into the heavens or dive into the deep, but we must never forget that mathematics is the ultimate structural code of reality. To understand its laws is to decode the universe, bridging pure human thought with physical truth."
+— Max Tegmark, Our Mathematical Universe</div>
+
+<div class="phy">
+  "The first principle is that you must not fool yourself, and you are the easiest person to fool. Physics, and all of science, is a way of trying not to fool yourself. It is the discovery that things follow rules, that nature has a beautiful, intricate order, and that through careful observation, we can understand the universe without relying on dogma or superstition."
+— Richard Feynman, legendary theoretical physicist
+  </div>
+      <div class="chem-quote">
+    "Chemistry is the science of substances—their structure, their properties, and the reactions that change them into other substances. It is a living thing, an art, a logical system of thought, and a core pillar of human progress. Without it, we would lack the medicines that heal us, the materials that shelter us, and the foundational understanding of how life itself breathes, replicates, and sustains its existence across our world."
+— Linus Pauling,
+        <script type="module">
+    const passInput = document.getElementById('password');
+    const toggleEye = document.getElementById('toggleeye');
+    const eyeOpen = document.getElementById('eyeOpen');
+    const eyeClosed = document.getElementById('eyeClosed');
+
+    toggleEye.addEventListener('click', function(){
+      if (passInput.type === 'password'){
+        passInput.type = 'text';
+
+      //hiding eyes
+
+        eyeOpen.classList.add('hidden');
+        eyeClosed.classList.remove('hidden');
+      }else{
+        passInput.type = 'password';
+
+      //hiding eyes
+      
+        eyeClosed.classList.add('hidden');
+        eyeOpen.classList.remove('hidden');
+      }
+      
+    });
+    </script>
+</body>
+  
 </html>
