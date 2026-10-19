@@ -5,4 +5,162 @@
 *{
     font-family: 'Inter', sans-serif;
 }
+body {
+    display:flex;
+    flex-direction: column;
+  margin: 0;
+  min-height: 100vh;
+  
+background: linear-gradient(160deg, #d5dadf 0%, #b9c3d1 100%);
+        
+  background-attachment: fixed;
+  background-repeat: no-repeat; /* gradient does not repeat*/
+}
+
+.nav-bar{
+    position:fixed;
+    top:0;
+    left:0;
+    width: 100%;
+    display:flex;
+    justify-content: flex-end;
+    padding: clamp(6px, 1.2vw, 12px) clamp(15px, 4vw, 40px);
+    box-sizing: border-box;
+    background: rgba(255, 255, 255, 0.4);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(255,255,255,0.6);
+    z-index: 1000;
+}
+
+.page-wrapper{
+    width:100%;
+    padding-top: clamp(20px, 5vh, 60px); 
+    padding-bottom:50px;
+    padding-inline:5%;
+    box-sizing: border-box;
+    display:flex;
+    justify-content: center;
+
+}
+
+.heading-box {
+    position:relative;
+    width: 100%;
+    max-width: 700px; 
+    margin: 0 auto;
+    background: rgba(189, 208, 216, 0.459); 
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 20px; 
+    box-shadow: 
+    0 20px 50px rgba(0, 0, 0, 0.3),
+    0 0 40px rgba(59, 130, 246, 0.1); 
+    padding: clamp(24px, 4vw, 48px); 
+}
+
+#new{
+    position:absolute; /* parent=relative then child's absolute position is relative to the parent */
+    bottom: clamp(12px, 2vw, 24px);
+    right: clamp(16px, 2vw, 30px); 
+    font-size: clamp(1rem, 1.3vw, 1.2rem);
+    color: #3b82f6;
+    text-decoration: none;
+    font-weight: 600;
+    transition: color 0.2s ease;
+}
+
+#new:hover{
+    color: #1e3a8a;
+}
+
+.main-heading{
+    font-size: clamp(1.6rem, 3.5vw, 2.4rem);
+    font-weight: 800;
+    text-align: left;
+    margin:0;
+   background: linear-gradient(135deg, #111827 0%, #4b5563 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+    filter: drop-shadow(0px 4px 6px rgba(0, 0, 0, 0.15));
+}
+
+#fight{
+    display:inline-block;
+    background: linear-gradient(135deg, #f12711 0%, #f5af19 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0px 3px 5px rgba(241, 39, 17, 0.2));
+}
+
+#hint-login{
+    font-weight:bolder;
+    position: absolute;
+    left:50%;    
+    transform: translate(-50%, 45%);
+    font-size: clamp(1rem, 1.8vw, 1.4rem);
+   
+}
+
+.nav-buttons{
+    display:flex;
+    gap: clamp(8px, 1.5vw, 20px);
+}
+
+#loginbtn,
+#signupbtn{
+    border:none;
+    padding: clamp(8px, 1vw, 12px) clamp(16px, 2vw, 24px);
+    font-size: clamp(0.9rem, 1.2vw, 1.1rem);
+    font-weight: 600;
+    border-radius: clamp(6px, 1vw, 10px);
+    cursor: pointer;
+}
+
+#loginbtn{
+    background: linear-gradient(135deg, #1f242b 0%, #4a535f 100%);
+    color: #ffffff;
+    transition: opacity 0.2s ease-in-out , transform 0.2s ease-in-out, box-shadow 0.3s ease-in-out;
+    
+
+}
+
+#signupbtn{
+    color:white;
+    background:rgba(7, 73, 255, 0.781);
+    transition: filter 0.2s , transform 0.2s ease-in-out, box-shadow 0.3s ease-in-out;
+}
+
+#loginbtn:hover{
+    opacity: 0.925;
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.15);
+}
+
+#loginbtn:active,
+#signupbtn:active{
+    transform: scale(0.9);
+    box-shadow: inset 0 3px 5px rgba(0, 0, 0, 0.15);
+    
+}
+
+#signupbtn:hover{
+    filter:brightness(1.15);
+    box-shadow: 0 10px 20px rgba(0, 0, 0, 0.15);
+}
+
+
+
+
+
+
+
+
+
+@media (max-width:600px) {
+    #hint-login{
+        display:none;
+    }
+}
 
