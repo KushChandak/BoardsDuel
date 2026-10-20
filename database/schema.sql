@@ -20,3 +20,16 @@ CREATE TABLE IF NOT EXISTS lobbies (
   is_public INTEGER NOT NULL DEFAULT 0,
   created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS questions (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  subject        TEXT NOT NULL
+                 CHECK (subject IN ('math', 'physics', 'chemistry')),
+  question_text  TEXT NOT NULL,
+  option_a       TEXT NOT NULL,
+  option_b       TEXT NOT NULL,
+  option_c       TEXT NOT NULL,
+  option_d       TEXT NOT NULL,
+  correct_option TEXT NOT NULL
+                 CHECK (correct_option IN ('option_a', 'option_b', 'option_c', 'option_d'))
+);
