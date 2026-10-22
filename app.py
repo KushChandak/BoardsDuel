@@ -1,8 +1,7 @@
-from flask import Flask, render_template, session, redirect, url_for, request, abort, jsonify
+from flask import Flask, render_template, session, redirect, url_for, request, abort
 from flask_bcrypt import Bcrypt
 import sqlite3 
 import random
-import time
 
 app = Flask(__name__)
 app.secret_key = '24e7d22ffb93686b630cad068bc5dd6ff638fc78bb13dbe3db890cf1af526ee4'
@@ -42,9 +41,9 @@ def create_lobby(is_public, host_id, subject, num_questions):
         try:
             conn = get_db()
             conn.execute(
-                """INSERT INTO lobbies (code, host_id, is_public, subject, num_questions, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?)""",
-              (code, host_id, is_public, subject, num_questions, time.time),
+                """INSERT INTO lobbies (code, host_id, is_public, subject, num_questions)
+                    VALUES (?, ?, ?, ?, ?)""",
+              (code, host_id, is_public, subject, num_questions),
             )
             conn.commit()
             break
@@ -133,7 +132,6 @@ def find():
             WHERE code = ? AND guest_id IS NULL AND status = 'waiting';""",
             (session["username"], lobby["code"]),)
             conn.commit()
-            conn.close()
 
             if cur.rowcount == 1:
                 through_newlobby = False
@@ -142,34 +140,18 @@ def find():
                 pass
         
     if through_newlobby:
-        return redirect(f"lobby/{lobby_code}")
+        return redirect(f"/duel/{lobby_code}")
     else:
-        return redirect(f"lobby/{lobby["code"]}")
+        return redirect(f"/duel/{lobby["code"]}")
 
-@app.route("/lobby/<code>")
-def lobby(code):
-    return render_template("lobby.html", code=code)
-
-@app.route("/api/lobby/<code>")
-def lobbyAPI(code):
+@app.route("/duel/<code>")
+def duel(code):
     conn = get_db()
     duel = conn.execute("SELECT * FROM lobbies WHERE code = ?", (code,)).fetchone()
-    
     if duel["host_id"] == session["username"] or duel["guest_id"] == session["username"]:
-        if duel["host_id"] == session["username"]:
-            if duel["guest_id"] == None:
-                return jsonify(status="No Opponent")
-            else:
-                conn.execute("UPDATE lobbies SET status = ? WHERE code = ?", ("playing", code))
-                conn.commit()
-                return jsonify(status="Opponent Found", start_at=time.time+10)
-        
-        if duel["guest_id"] == session["username"]:
-            conn.execute("UPDATE lobbies SET guest_id = ? WHERE code = ?", (session["username"], code))
-            conn.commit()
-            return jsonify(status="Opponent Found", start_at=time.time+10) #opponent found, do redirect from frontend js
+        pass
     else:
-        return abort(404)
+        abort(404)
 
 @app.route("/duel/<code>")
 def duel(code):
