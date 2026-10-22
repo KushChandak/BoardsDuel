@@ -153,6 +153,10 @@ def duel(code):
     else:
         abort(404)
 
+@app.route("/duel/<code>")
+def duel(code):
+    conn = get_db()
+    duel = conn.execute("SELECT * FROM lobbies WHERE code = ?", (code,)).fetchone()
 
 if __name__ == "__main__":
     app.run(debug=True)
