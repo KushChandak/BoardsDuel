@@ -2,9 +2,29 @@
   from { opacity: 0; }
   to   { opacity: 1; }
 }
-*{
-    font-family: 'Inter', sans-serif;
+
+:root {
+  --blue-1: #4d62dd;
+  --blue-2: #0e86e9;
+  --muted: #4b5563;
 }
+
+html {
+    scroll-behavior: smooth; 
+}
+
+.nav-links {
+    display: flex;
+    gap: clamp(14px, 2.5vw, 32px);
+}
+
+.nav-links a{
+    color: #1f2937;
+  text-decoration: none;
+  font-weight: 500;
+  transition: color 0.2s;
+}
+
 body {
     display:flex;
     flex-direction: column;
@@ -41,7 +61,7 @@ background: linear-gradient(160deg, #d5dadf 0%, #b9c3d1 100%);
 
 .page-wrapper{
     width:100%;
-    padding-top: clamp(20px, 5vh, 60px);
+    padding-top: 110px;
     padding-bottom:50px;
     padding-inline:5%;
     box-sizing: border-box;
@@ -50,37 +70,6 @@ background: linear-gradient(160deg, #d5dadf 0%, #b9c3d1 100%);
     align-items:center;
 }
 
-.heading-box {
-    box-sizing: border-box;
-    position:relative;
-    width: 100%;
-    max-width: 700px; 
-    margin: 0 auto;
-    background: rgba(189, 208, 216, 0.459); 
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 20px; 
-    box-shadow: 
-    0 20px 50px rgba(0, 0, 0, 0.3),
-    0 0 40px rgba(59, 130, 246, 0.1); 
-    padding: clamp(24px, 4vw, 48px); 
-}
-
-#new{
-    position:absolute; /* parent=relative then child's absolute position is relative to the parent */
-    bottom: clamp(12px, 2vw, 24px);
-    right: clamp(16px, 2vw, 30px); 
-    font-size: clamp(1rem, 1.3vw, 1.2rem);
-    color: #3b82f6;
-    text-decoration: none;
-    font-weight: 600;
-    transition: color 0.2s ease;
-}
-
-#new:hover{
-    color: #1e3a8a;
-}
 
 .main-heading{
     overflow-wrap: break-word;
@@ -110,13 +99,6 @@ background: linear-gradient(160deg, #d5dadf 0%, #b9c3d1 100%);
     filter: drop-shadow(0px 3px 5px rgba(241, 39, 17, 0.2));
 }
 
-#hint-login{
-    font-weight:bolder;
-    left:50%;    
-    font-size: clamp(0.85rem, 1.55vw, 1.4rem);
-   text-align: center;
-   margin:0;
-}
 
 .nav-buttons{
     display:flex;
@@ -174,21 +156,4 @@ background: linear-gradient(160deg, #d5dadf 0%, #b9c3d1 100%);
     box-shadow: 0 10px 20px rgba(0, 0, 0, 0.15);
 }
 
-
-
-@media (max-width:600px) {
-    .heading-box{
-        padding-bottom: 60px;
-    }
-
-    #new{
-         position: relative; 
-        display: block;    
-        text-align: center; 
-        margin-top: 15px;   
-        bottom: auto;
-        right: auto;
-    }
-
-}
 
