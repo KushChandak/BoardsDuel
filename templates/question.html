@@ -1,56 +1,46 @@
 <!doctype html>
 <html lang="en">
   <head>
-    <link rel="stylesheet" href="../static/css/test.css">
+   <link rel="stylesheet" href="{{ url_for('static', filename='css/question.css') }}">
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Welcome!</title>
   </head>
 
   <body>
-    <div class = "header">JEE Duels - Battle to the top.</div>
-   
-</div>
-     
+  
 
-    <div class="container">
-      
-  <div class="card">
-    <div id ="welcome">Welcome! Future JEE rankers.</div>
-  <br>
-  <br>
-  <br>
-  <div id = "notes">
-      If you <u id="neww">already have an account</u> registered with us then kindly <u id="login">Log in</u>
+  <nav class ="nav-bar">
+   <div class="logo">JEE Duels</div>
 
-      <br><br>
-      if you are <u id="new">new</u> then <u id ="signup">sign up</u> and join us on a battle to the top ranks
-  </div>
-  <div class ="buttons">
+    <div class="nav-links">
+        <a href="#">Features</a>
+        <a href="#">Live Battles</a>
+        <a href="#">Leaderboard</a>
+        <a href="#">FAQ</a>
+    </div>
+
+    <div class="nav-buttons">
    <button id="loginbtn">Log In</button>
-  <button id="signupbtn">Sign Up</button></div>
-  <a id="priv" target="_blank" href="">View Privacy Policy</a><a id="JEE-web" target="_blank" href="https://www.coursera.org/in/articles/what-is-jee">New to JEE?</a>
+  <button id="signupbtn">Sign Up</button>
+  </div>
+</nav>
+
+<div class="page-wrapper">
+
+<div class="heading-box">
+<h1 class="main-heading">
+  JEE Duels: <br><span id="fight">Fight to the Top...</span>
+</h1>
+<a href ="https://www.coursera.org/in/articles/what-is-jee" id="new">New to JEE?</a>
+</div>
+<div class="start-info">
+  <h1 id="what">What is JEE duels?</h1>
+</div>
+
 
 </div>
- <div class="math-quote">"We may fly into the heavens or dive into the deep, but we must never forget that mathematics is the ultimate structural code of reality. To understand its laws is to decode the universe, bridging pure human thought with physical truth."
-— Max Tegmark, Our Mathematical Universe</div>
 
-<div class="phy">
-  "The first principle is that you must not fool yourself, and you are the easiest person to fool. Physics, and all of science, is a way of trying not to fool yourself. It is the discovery that things follow rules, that nature has a beautiful, intricate order, and that through careful observation, we can understand the universe without relying on dogma or superstition."
-— Richard Feynman, legendary theoretical physicist
-  </div>
-      <div class="chem-quote">
-    "Chemistry is the science of substances—their structure, their properties, and the reactions that change them into other substances. It is a living thing, an art, a logical system of thought, and a core pillar of human progress. Without it, we would lack the medicines that heal us, the materials that shelter us, and the foundational understanding of how life itself breathes, replicates, and sustains its existence across our world."
-— Linus Pauling,
-
-
-  </div>
-
-  
-  
-  <br>
-  <br>
-   
     
     <script>
       document.querySelector("#loginbtn").addEventListener("click", () => {

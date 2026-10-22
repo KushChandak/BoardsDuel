@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -9,24 +10,27 @@
     <title>Welcome!</title>
     <link rel="stylesheet" href="/static/css/login.css">
   
+
+   
 </head>
-<body>
-    <h1>Welcome back!</h1>
-    
+<body><div id="headings">
+    <h1>Welcome back, Aspirant!</h1>
+    </div>
+    <span id="web">JEE-Duels:Fight to the top...</span>
   
     <hr />
     <div class="container">
      
     <div class="fullform">
     <form action="/validatelogin" method="POST">
-      {% if error %}<p class="error">{{ error place holder}}</p>{% endif %}    <!--PUT CODE IN APP.PY FOR THIS ERROR OTHERWISE SHOWS AS PLAIN TEXT-->
+   
       <div class="group1">
       <label class="username-label" for="username">Username:</label>
       <input 
         type="text"
         id="username"
         name="username"
-        required
+        required ... placeholder=" "
         minlength="3"
         maxlength="20"
         autocomplete="username"
@@ -36,19 +40,40 @@
       </div>
       <div class="group2">
       <label class="password-label" for="password">Password:</label>
+      <div class="input-wrapper2">
       <input
         type="password"
         id="password"
         name="password"
-        required
+        required ... placeholder=" "
         minlength="4"
         autocomplete="current-password"
       >
+      <span id="toggleeye" class="eyeicon">
+        <svg id="eyeOpen" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+        </svg>
+        
+        <!-- the below is hidden by defualt-->
+        <svg id="eyeClosed" class="hidden" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+            <line x1="1" y1="1" x2="23" y2="23"></line></svg>
+      </span>
+    </div>
       <span class="hint2">Minimum 4 characters.</span>
       </div>
 
       <input id="loginbtn" type="submit" value="Log In" />
+      <div id="links">
+      <a href="" id="priv">Privacy policy</a><a href="" id="wn">Whats new?</a>
+      </div>
     </form>
+    </div>
+    
+
+
+  </div>
     </div>
      <div class="math-quote">"We may fly into the heavens or dive into the deep, but we must never forget that mathematics is the ultimate structural code of reality. To understand its laws is to decode the universe, bridging pure human thought with physical truth."
 — Max Tegmark, Our Mathematical Universe</div>
@@ -60,10 +85,31 @@
       <div class="chem-quote">
     "Chemistry is the science of substances—their structure, their properties, and the reactions that change them into other substances. It is a living thing, an art, a logical system of thought, and a core pillar of human progress. Without it, we would lack the medicines that heal us, the materials that shelter us, and the foundational understanding of how life itself breathes, replicates, and sustains its existence across our world."
 — Linus Pauling,
-
-
-  </div>
-    </div>
     
 </body>
+ <script type="module">
+    const passInput = document.getElementById('password');
+    const toggleEye = document.getElementById('toggleeye');
+    const eyeOpen = document.getElementById('eyeOpen');
+    const eyeClosed = document.getElementById('eyeClosed');
+
+    toggleEye.addEventListener('click', function(){
+      if (passInput.type === 'password'){
+        passInput.type = 'text';
+
+      //hiding eyes
+
+        eyeOpen.classList.add('hidden');
+        eyeClosed.classList.remove('hidden');
+      }else{
+        passInput.type = 'password';
+
+      //hiding eyes
+      
+        eyeClosed.classList.add('hidden');
+        eyeOpen.classList.remove('hidden');
+      }
+      
+    });
+    </script>
 </html>
