@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS lobbies (
 
 CREATE TABLE IF NOT EXISTS questions (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  chapter        TEXT NOT NULL,
   subject        TEXT NOT NULL
                  CHECK (subject IN ('math', 'physics', 'chemistry')),
   image_path     TEXT NOT NULL UNIQUE,
