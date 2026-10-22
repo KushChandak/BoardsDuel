@@ -119,7 +119,7 @@ for q in qs:
     rows.append(dict(subject=SUBJECT, image_path=f"{IMG_DIR}/{name}",
                      correct_option=ans, year=q["year"], chapter=CHAPTER))
 
-with open("questions.csv", "w", newline="", encoding="utf-8") as f:
+with open(f"{CHAPTER}.csv", "w", newline="", encoding="utf-8") as f:
     w = csv.DictWriter(f, fieldnames=["subject", "image_path", "correct_option", "year", "chapter"])
     w.writeheader()
     w.writerows(rows)
