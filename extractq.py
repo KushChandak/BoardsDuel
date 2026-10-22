@@ -2,9 +2,9 @@ import csv, os, re
 import pymupdf
 from PIL import Image, ImageOps
 
-PDF = "chem1.pdf"                 # the watermark-removed PDF
+PDF = "Thermodynamics.pdf"                 # the watermark-removed PDF
 SUBJECT = "chemistry"
-CHAPTER = "structure_of_atom"       # used in file names; keeps chapters from colliding
+CHAPTER = "thermodynamics"       # used in file names; keeps chapters from colliding
 IMG_DIR = "questions"               # stored in the DB as questions/<file>.png
 OUT_DIR = os.path.join("static", IMG_DIR)
 ORIG_DIR = "originals"              # white-background copies, for checking and for re-colouring later
