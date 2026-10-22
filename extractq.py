@@ -120,7 +120,7 @@ for q in qs:
                      correct_option=ans, year=q["year"], chapter=CHAPTER))
 
 with open(f"{CHAPTER}.csv", "w", newline="", encoding="utf-8") as f:
-    w = csv.DictWriter(f, fieldnames=["subject", "image_path", "correct_option", "year", "chapter"])
+    w = csv.DictWriter(f, fieldnames=["subject", "image_path", "correct_option"], extrasaction="ignore")
     w.writeheader()
     w.writerows(rows)
 
