@@ -40,14 +40,25 @@ def create_lobby(is_public, host_id, subject, num_questions):
     for _ in range(10):
         code = make_code()
         try:
-            conn = get_db()
-            conn.execute(
-                """INSERT INTO lobbies (code, host_id, is_public, subject, num_questions, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?)""",
-              (code, host_id, is_public, subject, num_questions, time.time),
-            )
-            conn.commit()
-            break
+            if num_questions == 1:
+                conn = get_db()
+                rows = conn.execute(
+                "SELECT id, image_path FROM questions WHERE subject = ? ORDER BY RANDOM() LIMIT ?",
+                (subject, num_questions),
+                ).fetchall()
+
+                ids = [row["id"] for row in rows]
+                ids += [None] * (3 - len(ids)) 
+
+                conn = get_db()
+                conn.execute(
+                """INSERT INTO lobbies (code, host_id, is_public, subject, num_questions, created_at, q1_id, q2_id, q3_id, )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (code, host_id, is_public, subject, num_questions, time.time, ids[0], ids[1], ids[2]),
+                )
+                conn.commit()
+                break
+            
         except sqlite3.IntegrityError:
             continue
     return code
