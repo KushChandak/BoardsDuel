@@ -7,12 +7,17 @@
     <script src="/static/js/duel.js" defer></script>
 </head>
 <body>
+    <script>
+        const CODE = {{ code | tojson }};
+    </script>
+
     <h1 id="countdown"></h1>
-    <h2 id="question" style="display: none;"></h2>
-    <button id="a" style="display: none;"></button>
-    <button id="b" style="display: none;"></button>
-    <button id="c" style="display: none;"></button>
-    <button id="d" style="display: none;"></button>
+    <img id="question_img" style="display: none;"></img>
+    
+    <button id="a" style="display: none;">A</button>
+    <button id="b" style="display: none;">B</button>
+    <button id="c" style="display: none;">C</button>
+    <button id="d" style="display: none;">D</button>
     <button id="submit" style="display:none;">Submit Answer</button>
 </body>
 </html>

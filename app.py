@@ -182,10 +182,63 @@ def lobbyAPI(code):
     else:
         return abort(404)
 
-@app.route("/duel/<code>")
-def duel(code):
+@app.route("/api/questions/<code>")
+def questionsAPI(code):
+    if duel is None:
+        abort(404)
+
     conn = get_db()
     duel = conn.execute("SELECT * FROM lobbies WHERE code = ?", (code,)).fetchone()
+    
+    q1_id = duel["q1_id"]
+    q2_id = duel["q2_id"]
+    q3_id = duel["q3_id"]
+
+    conn = get_db()
+    q1 = conn.execute("""SELECT image_path, correct_option
+            FROM questions
+            WHERE id = ?
+            LIMIT 1;""", (q1_id)).fetchone
+
+    q2 = conn.execute("""SELECT image_path, correct_option
+                FROM questions
+                WHERE id = ?
+                LIMIT 1;""", (q2_id)).fetchone
+
+    q3 = conn.execute("""SELECT image_path, correct_option
+                FROM questions
+                WHERE id = ?
+                LIMIT 1;""", (q3_id)).fetchone
+    
+    return jsonify(q1_image=q1["image_path"], q1_correct_option=q1["correct_option"],
+                   q2_image=q2["image_path"], q2_correct_option=q2["correct_option"],
+                   q3_image=q3["image_path"], q3_correct_option=q3["correct_option"])
+
+@app.route("/api/duel/<code>/<q_no>")
+def duelAPI(code, q_no):
+    conn = get_db()
+    duel = conn.execute("SELECT * FROM lobbies WHERE code = ?", (code,)).fetchone()
+
+    if q_no == 1:
+        if duel["w1_id"] == None:
+            return jsonify(hasWon=False)
+        else:
+            return jsonify(hasWon=True)
+    elif q_no == 2:   
+        if duel["w2_id"] == None:
+            return jsonify(hasWon=False)
+        else:
+            return jsonify(hasWon=True)
+    else:
+        if duel["w3_id"] == None:
+            return jsonify(hasWon=False)
+        else:
+            return jsonify(hasWon=True)
+
+
+@app.route("/duel/<code>")
+def duel(code):
+    return render_template("duel.html", code=code)
 
 if __name__ == "__main__":
     app.run(debug=True)
