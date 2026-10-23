@@ -4,7 +4,7 @@ var statusText = document.getElementById("#statusText")
 while (true) {
    await sleep(2000);
 
-   async function getStatus(params) {
+   async function getStatus() {
    const response = await fetch("/api/lobby/" + CODE);
 
    if (!response.ok) {                  // 401, 404, 500...
@@ -15,7 +15,7 @@ while (true) {
    const data = await response.json();  // JSON text -> JS object
    if (data.status == "Opponent Found") {
     statusText.innerText = "Found Opponent"
-    window.location.href = "/duel/" + CODE + "/?start_at=" + data.start_at;
+    window.location.href = "/duel/" + CODE + "/?start_at=" + data.start_at + "/?q_no=1";
   }
   
 }}
