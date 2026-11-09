@@ -1,115 +1,95 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <link rel="preconnect" href="https://googleapis.com">
-    <link rel="preconnect" href="https://gstatic.com" crossorigin>
-    <link href="https://googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Welcome!</title>
-    <link rel="stylesheet" href="/static/css/login.css">
-  
-
-   
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/auth.css">
+    <title>Log in</title>
 </head>
-<body><div id="headings">
-    <h1>Welcome back, Aspirant!</h1>
-    </div>
-    <span id="web">JEE-Duels:Fight to the top...</span>
-  
-    <hr />
-    <div class="container">
-     
-    <div class="fullform">
-    <form action="/validatelogin" method="POST">
-   
-      <div class="group1">
-      <label class="username-label" for="username">Username:</label>
-      <input 
-        type="text"
-        id="username"
-        name="username"
-        required ... placeholder=" "
-        minlength="3"
-        maxlength="20"
-        autocomplete="username"
-      >
-      <span class ="hint1">Minimum 3 and maximum 20 Characters</span>
+<body>
+  <div class="auth">
+    <main class="auth-main">
+      <a class="brand" href="/">JEE Duels</a>
+
+      <div>
+        <h1>Welcome back, Aspirant!</h1>
+        <p class="tagline">Fight to the top...</p>
+      </div>
       
-      </div>
-      <div class="group2">
-      <label class="password-label" for="password">Password:</label>
-      <div class="input-wrapper2">
-      <input
-        type="password"
-        id="password"
-        name="password"
-        required ... placeholder=" "
-        minlength="4"
-        autocomplete="current-password"
-      >
-      <span id="toggleeye" class="eyeicon">
-        <svg id="eyeOpen" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-            <circle cx="12" cy="12" r="3"></circle>
-        </svg>
-        
-        <!-- the below is hidden by defualt-->
-        <svg id="eyeClosed" class="hidden" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
-            <line x1="1" y1="1" x2="23" y2="23"></line></svg>
-      </span>
-    </div>
-      <span class="hint2">Minimum 4 characters.</span>
-      </div>
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      <form action="/validatelogin" method="POST">
+        <div class="field">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username" required minlength="3" maxlength="20" autocomplete="username" pattern="[A-Za-z0-9_]{3,20}">
+          <span class="hint">3 to 20 letters, numbers or underscores</span>
+        </div>
 
-      <input id="loginbtn" type="submit" value="Log In" />
-      <div id="links">
-      <a href="" id="priv">Privacy policy</a><a href="" id="wn">Whats new?</a>
-      </div>
-    </form>
-    </div>
-    
+        <div class="field">
+          <label for="password">Password</label>
+          <div class="input-wrapper">
+            <input type="password" id="password" name="password" required minlength="4" autocomplete="current-password">
+            <button type="button" id="toggleeye" class="eyeicon" aria-label="Show password">
+            <svg id="eyeOpen" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            <svg id="eyeClosed" class="hidden" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+            </button>
+          </div>
+          <span class="hint">At least 4 characters</span>
+        </div>
 
+        <input class="submit" id="loginbtn" type="submit" value="Log in">
+      </form>
 
+      <p class="alt">New here? <a href="/signup">Create an account</a></p>
+      <div class="links"><a href="" id="priv">Privacy policy</a><a href="" id="wn">What's new?</a></div>
+    </main>
+
+    <aside class="quotes" aria-label="Quotes from science">
+      <figure class="quote math on">
+        <span class="subject">Maths</span>
+        <blockquote>"We may fly into the heavens or dive into the deep, but we must never forget that mathematics is the ultimate structural code of reality. To understand its laws is to decode the universe, bridging pure human thought with physical truth."</blockquote>
+        <figcaption>Max Tegmark, Our Mathematical Universe</figcaption>
+      </figure>
+      <figure class="quote phy">
+        <span class="subject">Physics</span>
+        <blockquote>"The first principle is that you must not fool yourself, and you are the easiest person to fool. Physics, and all of science, is a way of trying not to fool yourself. It is the discovery that things follow rules, that nature has a beautiful, intricate order, and that through careful observation, we can understand the universe without relying on dogma or superstition."</blockquote>
+        <figcaption>Richard Feynman, theoretical physicist</figcaption>
+      </figure>
+      <figure class="quote chem">
+        <span class="subject">Chemistry</span>
+        <blockquote>"Chemistry is the science of substances: their structure, their properties, and the reactions that change them into other substances. It is a living thing, an art, a logical system of thought, and a core pillar of human progress. Without it, we would lack the medicines that heal us, the materials that shelter us, and the foundational understanding of how life itself breathes, replicates, and sustains its existence across our world."</blockquote>
+        <figcaption>Linus Pauling</figcaption>
+      </figure>
+    </aside>
   </div>
-    </div>
-     <div class="math-quote">"We may fly into the heavens or dive into the deep, but we must never forget that mathematics is the ultimate structural code of reality. To understand its laws is to decode the universe, bridging pure human thought with physical truth."
-— Max Tegmark, Our Mathematical Universe</div>
 
-<div class="phy">
-  "The first principle is that you must not fool yourself, and you are the easiest person to fool. Physics, and all of science, is a way of trying not to fool yourself. It is the discovery that things follow rules, that nature has a beautiful, intricate order, and that through careful observation, we can understand the universe without relying on dogma or superstition."
-— Richard Feynman, legendary theoretical physicist
-  </div>
-      <div class="chem-quote">
-    "Chemistry is the science of substances—their structure, their properties, and the reactions that change them into other substances. It is a living thing, an art, a logical system of thought, and a core pillar of human progress. Without it, we would lack the medicines that heal us, the materials that shelter us, and the foundational understanding of how life itself breathes, replicates, and sustains its existence across our world."
-— Linus Pauling,
-    
-</body>
- <script type="module">
-    const passInput = document.getElementById('password');
-    const toggleEye = document.getElementById('toggleeye');
-    const eyeOpen = document.getElementById('eyeOpen');
-    const eyeClosed = document.getElementById('eyeClosed');
-
-    toggleEye.addEventListener('click', function(){
-      if (passInput.type === 'password'){
-        passInput.type = 'text';
-
-      //hiding eyes
-
-        eyeOpen.classList.add('hidden');
-        eyeClosed.classList.remove('hidden');
-      }else{
-        passInput.type = 'password';
-
-      //hiding eyes
-      
-        eyeClosed.classList.add('hidden');
-        eyeOpen.classList.remove('hidden');
-      }
-      
+  <script>
+    var passInput = document.getElementById("password");
+    var toggleEye = document.getElementById("toggleeye");
+    var eyeOpen = document.getElementById("eyeOpen");
+    var eyeClosed = document.getElementById("eyeClosed");
+    toggleEye.addEventListener("click", function () {
+      var show = passInput.type === "password";
+      passInput.type = show ? "text" : "password";
+      eyeOpen.classList.toggle("hidden", show);
+      eyeClosed.classList.toggle("hidden", !show);
+      toggleEye.setAttribute("aria-label", show ? "Hide password" : "Show password");
     });
+  </script>
+  <script>
+      // rotate the quotes; stay on the first one if the visitor prefers reduced motion
+      (function () {
+        var items = document.querySelectorAll(".quote");
+        if (!items.length || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        var i = 0;
+        setInterval(function () {
+          items[i].classList.remove("on");
+          i = (i + 1) % items.length;
+          items[i].classList.add("on");
+        }, 10000);
+      })();
     </script>
+</body>
 </html>
