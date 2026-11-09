@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Result</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+</head>
+<body>
+    {% include "_nav.html" %}
+    <h1>{{ headline }}</h1>
+
+    <main class="container">
+      <section class="card">
+        {% if note %}<p>{{ note }}</p>{% endif %}
+        {% if xp_gain is not none %}<p><strong>+{{ xp_gain }} XP</strong></p>{% endif %}
+        <div class="score {{ outcome if outcome != 'draw' }}">
+          {{ my_pts }} : {{ opp_pts }}
+          <small>{{ me }} vs {{ opponent }}</small>
+        </div>
+
+        <div class="review">
+          {% for r in rows %}
+            <div class="row">
+              <p>Question {{ r.no }}: point to {{ r.who|lower }}, correct answer {{ r.correct }}</p>
+              <div class="board"><img src="{{ url_for('static', filename=r.image) }}" alt="Question {{ r.no }}"></div>
+            </div>
+          {% endfor %}
+        </div>
+
+        <div class="btn-row">
+          <a class="btn" href="{{ url_for('home') }}">Play again</a>
+          <a class="btn ghost" href="{{ url_for('leaderboard') }}">Leaderboard</a>
+        </div>
+      </section>
+    </main>
+    {% if outcome == 'win' %}
+    <script src="{{ url_for('static', filename='js/confetti.js') }}"></script>
+    <script>
+      // bigger burst for the final win, then a second one a moment later
+      confetti({ count: 260, duration: 4000 });
+      setTimeout(function () { confetti({ count: 180, duration: 3500 }); }, 900);
+    </script>
+    {% endif %}
+</body>
+</html>

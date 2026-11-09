@@ -4,12 +4,31 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Lobby</title>
-    <script src="/static/js/lobby.js" defer></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <script src="{{ url_for('static', filename='js/lobby.js') }}" defer></script>
 </head>
-<body>
+<body class="center-page">
     <script>
         const CODE = {{ code | tojson }};
     </script>
-    <h1 id="statusText">Finding Opponent...</h1>
+
+    <h1 id="statusText">{{ "Finding Opponent..." if public else "Waiting for your friend..." }}</h1>
+
+    <main class="container">
+      <section class="card">
+        {% if not public %}
+          <p>Tell your friend to enter this code on their home page</p>
+          <div class="code">{{ code }}</div>
+        {% endif %}
+        <p>{{ amount }} {{ subject }} question{{ "s" if amount != 1 }}</p>
+        <div class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></div>
+        <form method="post" action="{{ url_for('leave', code=code) }}">
+          <button class="btn ghost" type="submit">Cancel</button>
+        </form>
+      </section>
+    </main>
 </body>
 </html>

@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Leaderboard</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+</head>
+<body>
+    {% include "_nav.html" %}
+    <h1>Leaderboard</h1>
+
+    <main class="container">
+      <section class="card wide">
+        <p>All-time XP</p>
+
+        {% if board %}
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>#</th><th>Player</th><th>Wins</th><th>XP</th></tr></thead>
+            <tbody>
+              {% for b in board %}
+              <tr {% if b.me %}class="me"{% endif %}>
+                <td>{{ b.rank }}</td>
+                <td><a href="{{ url_for('public_profile', username=b.username) if not b.me else url_for('profile') }}">{{ b.username }}</a>{% if b.me %} (you){% endif %}</td>
+                <td>{{ b.wins }}</td>
+                <td>{{ b.xp }}</td>
+              </tr>
+              {% endfor %}
+              {% if show_mine %}
+              <tr class="gap"><td colspan="4">...</td></tr>
+              <tr class="me">
+                <td>{{ my_rank }}</td>
+                <td><a href="{{ url_for('profile') }}">{{ me }}</a> (you)</td>
+                <td>{{ my_wins }}</td>
+                <td>{{ my_xp }}</td>
+              </tr>
+              {% endif %}
+            </tbody>
+          </table>
+        </div>
+        {% else %}
+          <p>Nobody has any XP yet. Win a duel to be first!</p>
+        {% endif %}
+
+        {% if my_rank is none %}
+          <p>You have no XP yet. Finish a duel to get on the board.</p>
+        {% endif %}
+        <a class="btn" href="{{ url_for('home') }}">Start a duel</a>
+      </section>
+    </main>
+</body>
+</html>
