@@ -25,8 +25,15 @@
         <div class="review">
           {% for r in rows %}
             <div class="row">
-              <p>Question {{ r.no }}: point to {{ r.who|lower }}, correct answer {{ r.correct }}</p>
-              <div class="board"><img src="{{ url_for('static', filename=r.image) }}" alt="Question {{ r.no }}"></div>
+              {% if r.skipped %}
+                <p>Skipped question: nobody got the point, correct answer {{ r.correct }}</p>
+              {% else %}
+                <p>Question {{ r.no }}: point to {{ r.who|lower }}, correct answer {{ r.correct }}</p>
+              {% endif %}
+              {% if r.away %}
+                <p><small>{{ 'You' if r.away == 'me' else 'Your opponent' if r.away == 'opponent' else 'Both players' }} left the tab too long.</small></p>
+              {% endif %}
+              <div class="board"><img src="{{ url_for('static', filename=r.image) }}" alt="{{ 'Skipped question' if r.skipped else 'Question ' ~ r.no }}"></div>
             </div>
           {% endfor %}
         </div>
@@ -34,9 +41,40 @@
         <div class="btn-row">
           <a class="btn" href="{{ url_for('home') }}">Play again</a>
           <a class="btn ghost" href="{{ url_for('leaderboard') }}">Leaderboard</a>
+          <button id="reportBtn" class="btn ghost" type="button" {% if reported %}disabled{% endif %}>{{ 'Player reported' if reported else 'Report player' }}</button>
         </div>
       </section>
     </main>
+    <script>
+      // report the rival: tap twice to confirm. The server only logs it for later review.
+      (function () {
+        const btn = document.getElementById("reportBtn");
+        let armedUntil = 0;
+        btn.addEventListener("click", async function () {
+          if (btn.disabled) return;
+          if (Date.now() > armedUntil) {
+            armedUntil = Date.now() + 5000;
+            btn.textContent = "Tap again to report " + {{ opponent | tojson }};
+            setTimeout(function () {
+              if (!btn.disabled && Date.now() >= armedUntil) btn.textContent = "Report player";
+            }, 5100);
+            return;
+          }
+          armedUntil = 0;
+          btn.disabled = true;
+          try {
+            const response = await fetch("/api/duel/" + {{ code | tojson }} + "/report", { method: "POST" });
+            const data = await response.json();
+            if (data.result === "reported" || data.result === "already") {
+              btn.textContent = "Player reported";
+              return;
+            }
+          } catch (err) {}
+          btn.disabled = false;
+          btn.textContent = "Couldn't report. Try again.";
+        });
+      })();
+    </script>
     {% if outcome == 'win' %}
     <script src="{{ url_for('static', filename='js/confetti.js') }}"></script>
     <script>

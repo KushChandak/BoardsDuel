@@ -8,27 +8,90 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    {% if invited %}
+    {# a duel invite's lobby: waiting for an answer, not just for a joiner (see lobby-invite.js) #}
+    <script src="{{ url_for('static', filename='js/lobby-invite.js') }}" defer></script>
+    {% else %}
     <script src="{{ url_for('static', filename='js/lobby.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/lobby-prompt.js') }}" defer></script>
+    {% endif %}
+    <style>
+      /* "no opponent found" popup */
+      #noOpponentDialog {
+        width: min(460px, calc(100% - 32px));
+        padding: 28px;
+        background: var(--surface);
+        color: var(--text);
+        border: 1px solid var(--border-strong);
+        border-radius: 16px;
+        font-family: var(--font-body);
+        text-align: center;
+      }
+      #noOpponentDialog::backdrop { background: rgba(0, 0, 0, 0.65); }
+      #noOpponentDialog h2 { margin-bottom: 12px; }
+      #noOpponentDialog p { margin: 0; color: var(--muted); }
+      #noOpponentDialog .dlg-actions { display: flex; flex-direction: column; gap: 10px; margin: 24px 0 16px; }
+      #noOpponentDialog .dlg-actions .btn { width: 100%; }
+      #noOpponentDialog .dlg-note { font-size: 16px; }
+    </style>
 </head>
 <body class="center-page">
     <script>
         const CODE = {{ code | tojson }};
     </script>
 
-    <h1 id="statusText">{{ "Finding Opponent..." if public else "Waiting for your friend..." }}</h1>
+    <h1 id="statusText">{% if invited %}Waiting for {{ invited }}...{% elif public %}Finding Opponent...{% else %}Waiting for your friend...{% endif %}</h1>
 
     <main class="container">
       <section class="card">
-        {% if not public %}
+        {% if invited %}
+          {# a duel invite: no code is shown, only {{ invited }} can join #}
+          <p id="inviteIntro">Invite sent. {{ invited }} can accept or decline.</p>
+        {% elif not public %}
           <p>Tell your friend to enter this code on their home page</p>
           <div class="code">{{ code }}</div>
         {% endif %}
         <p>{{ amount }} {{ subject }} question{{ "s" if amount != 1 }}</p>
-        <div class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></div>
-        <form method="post" action="{{ url_for('leave', code=code) }}">
+        {% if invited %}<p id="inviteTimer" class="invite-timer">Expires in <span id="inviteLeft"></span></p>{% endif %}
+        <div id="lobbyDots" class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></div>
+        <form id="lobbyCancel" method="post" action="{{ url_for('leave', code=code) }}">
           <button class="btn ghost" type="submit">Cancel</button>
         </form>
+        {% if invited %}
+          {# filled in by lobby-invite.js when the invite is declined, runs out, or is cancelled #}
+          <p id="inviteResult" class="invite-result" role="status" hidden></p>
+          <div id="inviteActions" class="btn-row" hidden>
+            <a class="btn" href="{{ url_for('public_profile', username=invited) }}">Back to {{ invited }}'s profile</a>
+            <a class="btn ghost" href="{{ url_for('home') }}">Home</a>
+          </div>
+          <div id="inviteLobby" hidden
+               data-api="{{ url_for('lobby_api', code=code) }}"
+               data-duel="{{ url_for('duel', code=code) }}"
+               data-name="{{ invited }}"></div>
+        {% endif %}
       </section>
     </main>
+
+    {% if not invited %}
+    <!-- Shown after a while if nobody has joined a RANDOM-opponent lobby (see lobby-prompt.js) -->
+    <dialog id="noOpponentDialog"
+            data-public="{{ 1 if public else 0 }}"
+            data-api="{{ url_for('lobby_api', code=code) }}"
+            data-leave="{{ url_for('leave', code=code) }}"
+            data-duel="{{ url_for('duel', code=code) }}"
+            data-practice="{{ url_for('practice') }}"
+            data-home="{{ url_for('home') }}"
+            aria-labelledby="npTitle">
+      <h2 id="npTitle">No opponent yet</h2>
+      <p>Nobody is looking for a duel with these settings right now. What would you like to do?</p>
+      <div class="dlg-actions">
+        <button id="npPractice" class="btn" type="button">Practice solo for now</button>
+        <button id="npFriend" class="btn ghost" type="button">Bring a friend</button>
+        <button id="npSettings" class="btn ghost" type="button">Change duel settings</button>
+        <button id="npStay" class="btn ghost" type="button">Keep waiting</button>
+      </div>
+      <p class="dlg-note">Practice solo and Change duel settings both close this lobby.</p>
+    </dialog>
+    {% endif %}
 </body>
 </html>

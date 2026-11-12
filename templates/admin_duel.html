@@ -1,0 +1,128 @@
+{% extends "admin_base.html" %}
+{% import "_admin_macros.html" as m with context %}
+{% block title %}Admin: look up a duel{% endblock %}
+{% block content %}
+<h1>Look up a duel</h1>
+
+<section class="panel">
+  <form method="get" action="{{ url_for('admin_duel') }}" class="row-form">
+    <label>Lobby code (4 digits)
+      <input type="text" name="code" value="{{ code }}" maxlength="4" inputmode="numeric" placeholder="0042" autofocus>
+    </label>
+    <button class="btn" type="submit">Look up</button>
+  </form>
+  <p class="muted">Codes are only 4 digits and get reused. If several duels used the same code, they are listed so you can pick one.
+    Flags link to a duel by its id.</p>
+  {% if error %}<p><b>{{ error }}</b></p>{% endif %}
+</section>
+
+{% if past %}
+<section class="panel">
+  <h2>Earlier duels with code {{ code }}</h2>
+  <div class="tablewrap">
+    <table class="t">
+      <thead><tr><th>Finished (UTC)</th><th>Players</th><th class="num">Score</th><th>Result</th><th>Ended</th><th></th></tr></thead>
+      <tbody>
+        {% for p in past %}
+        <tr>
+          <td>{{ p.finished_at[:16] }}</td>
+          <td>{{ m.player(p.host) }} vs {{ m.player(p.guest) }}</td>
+          <td class="num">{{ p.host_score }} : {{ p.guest_score }}</td>
+          <td>{% if p.winner %}{{ p.winner }} won{% else %}Draw{% endif %}</td>
+          <td>{{ p.reason }}</td>
+          <td>{{ m.duel_link(p.lobby_id, 'Open') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+
+{% if detail %}
+<section class="panel">
+  <h2>Duel #{{ detail.lobby_id }}{% if detail.code %} <span class="muted">(code {{ detail.code }})</span>{% endif %}</h2>
+  <div class="facts">
+    <div><span>Players</span>
+      {{ m.player(detail.host) if detail.host else 'deleted account' }} vs {{ m.player(detail.guest) if detail.guest else 'deleted account' }}
+    </div>
+    <div><span>Score</span>{{ detail.host_score }} : {{ detail.guest_score }}</div>
+    <div><span>Result</span>
+      {% if detail.status != 'finished' %}<span class="tag warn">{{ detail.status }}</span>
+      {% elif detail.winner %}{{ detail.winner }} won
+      {% else %}Draw{% endif %}
+      {% if detail.reason %}<span class="muted">({{ detail.reason }})</span>{% endif %}
+    </div>
+    <div><span>Subject</span>{{ detail.subject }}, syllabus {{ detail.syllabus }}, {{ detail.num_questions }} question{{ 's' if detail.num_questions != 1 }}</div>
+    <div><span>{{ 'Finished' if detail.lobby_exists is false else 'Created' }} (UTC)</span>{{ detail.when[:16] }}</div>
+    {% if detail.host_xp is defined %}<div><span>XP paid (host / guest)</span>{{ detail.host_xp }} / {{ detail.guest_xp }}</div>{% endif %}
+  </div>
+  {% if not detail.lobby_exists %}
+    <p class="muted">The questions and answers were deleted with the lobby (lobbies are cleaned up after about a day). Only the saved summary is left.</p>
+  {% endif %}
+</section>
+
+{% if detail.questions %}
+<section class="panel">
+  <h2>Questions and answers</h2>
+  {% for q in detail.questions %}
+  <div class="qblock">
+    <p>
+      <b>Slot {{ q.slot }}</b>
+      {% if q.skipped %}<span class="tag warn">skipped by both players</span>{% endif %}
+      {% if q.correct %} Correct answer: <b>{{ q.correct }}</b>.{% endif %}
+      {% if q.skipped %}{% elif q.winner %} Point to {{ m.player(q.winner) }}.{% else %} Nobody got the point.{% endif %}
+    </p>
+    {% if q.answers %}
+    <div class="tablewrap">
+      <table class="t">
+        <thead><tr><th>Player</th><th>Chose</th><th>Correct?</th><th>Time to answer</th></tr></thead>
+        <tbody>
+          {% for a in q.answers %}
+          <tr>
+            <td>{{ m.player(a.username) }}</td>
+            <td>{{ a.choice|upper }}</td>
+            <td>{{ 'yes' if a.is_correct else 'no' }}</td>
+            <td>{{ '%.1f s'|format(a.seconds) if a.seconds is not none else '–' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+      <p class="muted">No answers.</p>
+    {% endif %}
+    {% if q.image %}<p><img class="qimg" src="{{ url_for('static', filename=q.image) }}" alt="Question in slot {{ q.slot }}"></p>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+<section class="panel">
+  <h2>Flags in this duel</h2>
+  {% if detail.flags %}
+  <div class="tablewrap">
+    <table class="t">
+      <thead><tr><th>Player</th><th>Kind</th><th>Detail</th><th>Status</th><th>When (UTC)</th></tr></thead>
+      <tbody>
+        {% for f in detail.flags %}
+        <tr>
+          <td>{{ m.player(f.username) }}</td>
+          <td>{{ m.kind_name(f.kind) }}{% if f.kind == 'tab_away' %} <span class="muted">(question {{ f.q_no }})</span>{% endif %}</td>
+          <td>
+            {% if f.kind == 'report' %}Reported by {% if f.reporter %}{{ m.player(f.reporter) }}{% else %}an unknown player{% endif %}{% endif %}
+            {{ f.detail or '' }}
+          </td>
+          <td>{{ m.status_tag(f.status) }}</td>
+          <td>{{ f.created_at[:16] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p>None.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

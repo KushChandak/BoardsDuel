@@ -5,6 +5,15 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const $ = (id) => document.getElementById(id);
 const buttons = Array.from(document.querySelectorAll(".opt"));
 const submitBtn = $("submit");
+const skipBtn = $("skipBtn");
+const skipNote = $("skipNote");
+const awayNote = $("awayNote");
+const reportBtn = $("reportBtn");
+const reactBtn = $("reactBtn");
+const reactTray = $("reactTray");
+const reactButtons = Array.from(document.querySelectorAll(".react"));
+const myBubble = $("myBubble");
+const oppBubble = $("oppBubble");
 
 let state = null;        // latest state from the server
 let deadline = 0;        // browser time (ms) when the running countdown ends
@@ -13,9 +22,17 @@ let submitted = null;    // {q, choice}: my submitted answer, kept until the ser
 let feedbackMsg = "";    // result of my last answer ("You got the point!", ...)
 let shownImage = "";
 let lastQ = 0;
+let qStartMs = 0;        // browser time (ms) when the current question was shown (for the clock)
 let confettiQ = 0;      // last question I threw confetti for
 let polling = false;
 let sending = false;
+let reportArmedUntil = 0;  // "Tap again to confirm" is active until this time (ms)
+let warnUntil = 0;        // show the "you left the tab" warning until this time (ms)
+let leftDuringQuestion = false;
+let skipSending = false;  // a skip request is on its way
+const REACT_COOLDOWN = 2; // seconds between reactions (the server enforces this too)
+const REACT_SHOW = 4;     // seconds a reaction bubble stays on screen
+const seenReaction = { me: 0, opp: 0 };  // last reaction id shown for each side
 
 // ---- sounds: made in the browser with Web Audio, so no sound files are needed
 let soundOn = true;
@@ -76,7 +93,9 @@ function render(s) {
   $("oppName").textContent = s.opponent;
   $("myScore").textContent = s.my_score;
   $("oppScore").textContent = s.opp_score;
-  $("qLabel").textContent = "Question " + s.question_no + " of " + s.total;
+  // display_no skips the skipped questions ("Question 2 of 3"); question_no is the
+  // server's slot number and is only used for logic and for what we send back
+  $("qLabel").textContent = "Question " + (s.display_no || s.question_no) + " of " + s.total;
 
   if (s.phase === "countdown") {
     $("countdownBox").hidden = false;
@@ -91,6 +110,9 @@ function render(s) {
 
   if (s.question_no !== lastQ) {                  // a new question started
     lastQ = s.question_no;
+    // clock start: if the server sends s.elapsed (seconds since the question was
+    // shown) use it, so a page reload does not reset the clock; otherwise start now
+    qStartMs = Date.now() - (typeof s.elapsed === "number" ? Math.max(0, s.elapsed) * 1000 : 0);
     selected = null;
     submitted = null;
     feedbackMsg = "";
@@ -117,13 +139,31 @@ function render(s) {
   submitBtn.disabled = !canPick || selected === null || sending;
   submitBtn.hidden = s.phase === "reveal";
 
+  // skip button: only while a question is open and a skip is still available
+  const skipAvailable = s.phase === "question" && s.skips_left > 0;
+  skipBtn.hidden = !skipAvailable;
+  skipBtn.disabled = mine !== null || skipSending;     // can't skip after answering
+  skipBtn.textContent = s.my_skip ? "Cancel skip" : "Skip question";
+  skipNote.textContent = !skipAvailable || mine !== null ? ""
+    : s.my_skip ? "Waiting for your rival to skip..."
+    : s.opp_skip ? "Your rival wants to skip." : "";
+
   if (s.phase === "reveal" && s.q_winner === "me" && confettiQ !== s.question_no) {
     confettiQ = s.question_no;                     // once per question
     if (window.confetti) window.confetti();
   }
 
   let msg = feedbackMsg;
-  if (s.phase === "reveal") {
+  if (s.phase === "reveal" && s.away_loss) {
+    // the server decided: the player whose tab was hidden too long loses the question
+    const lim = s.away_seconds;
+    msg = s.away_loss === "me" ? "You left the tab too long. You lost this question."
+        : s.away_loss === "opponent" ? "Your opponent left the tab."
+            + (s.q_winner === "me" ? " You got the point." : "")
+        : "You both left the tab. No point.";
+  } else if (s.phase === "reveal" && s.skipped) {
+    msg = "Question skipped, nobody gets the point. An extra question is added at the end.";
+  } else if (s.phase === "reveal") {
     msg = s.q_winner === "me" ? "You got the point!"
         : s.q_winner === "opponent" ? "Your opponent got the point."
         : "Nobody got this one.";
@@ -131,19 +171,50 @@ function render(s) {
     msg = "Answer submitted. Waiting for your opponent...";
   }
   $("feedback").textContent = msg;
+  renderAwayNote();
+  renderReactions(s);
+
+  if (s.reported) {                                // already reported this rival in this duel
+    reportBtn.disabled = true;
+    reportBtn.textContent = "Player reported";
+  }
+}
+
+// The rule is shown during a question; a stronger warning appears when you come back
+// after leaving the tab. The server does the real counting.
+function renderAwayNote() {
+  let msg = "";
+  if (state && state.phase === "question") {
+    const lim = state.away_seconds;
+    if (Date.now() < warnUntil) msg = "Warning: don't leave this tab! Over " + lim + "s away loses the question.";
+    else if (state.opp_away) msg = "Your opponent left the tab.";
+    else msg = "Stay on this tab. Leaving for over " + lim + "s loses the question.";
+  }
+  if (awayNote.textContent !== msg) awayNote.textContent = msg;
+}
+
+function clockText(secs) {                        // 75 -> "1:15"
+  return Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
 }
 
 function renderTimer() {                           // runs 5 times a second
   if (!state) return;
+  renderAwayNote();
+  if (reportArmedUntil && Date.now() > reportArmedUntil && !reportBtn.disabled) {
+    reportArmedUntil = 0;                          // nobody confirmed: back to normal
+    reportBtn.textContent = "Report player";
+  }
   const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
   if (state.phase === "countdown") {
     const big = $("countdown");
     big.textContent = left > 0 ? left : "Go!";
     big.classList.toggle("go", left <= 0);
   } else if (state.phase === "question") {
-    $("timer").textContent = "";                   // no time limit on a question
+    // no time limit on a question: the clock only shows how long it has been open
+    $("timer").textContent = qStartMs
+      ? "Time " + clockText(Math.max(0, Math.floor((Date.now() - qStartMs) / 1000))) : "";
   } else if (state.phase === "reveal") {
-    $("timer").textContent = state.question_no < state.total
+    $("timer").textContent = state.has_next
       ? "Next question in " + left + "s" : "Result in " + left + "s";
   }
 }
@@ -152,7 +223,8 @@ async function poll() {
   if (polling) return;
   polling = true;
   try {
-    const response = await fetch("/api/duel/" + CODE + "/state");
+    // while the tab is hidden, tell the server (it counts the seconds away)
+    const response = await fetch("/api/duel/" + CODE + "/state" + (document.hidden ? "?away=1" : ""));
     if (response.status === 401) { window.location.href = "/login"; return; }
     if (response.status === 404) { window.location.href = "/home";  return; }
     if (response.ok) { render(await response.json()); $("conn").hidden = true; }
@@ -205,7 +277,128 @@ async function submitAnswer() {
   await poll();                                    // refresh the screen straight away
 }
 
+async function toggleSkip() {
+  if (!state || state.phase !== "question" || skipSending || state.skips_left < 1) return;
+  if (state.my_choice || (submitted && submitted.q === state.question_no)) return;
+  skipSending = true;
+  render(state);                                   // disable the button while sending
+  try {
+    // the server decides: one vote shows "waiting", the second vote skips the question
+    await fetch("/api/duel/" + CODE + "/skip", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ q_no: state.question_no }),
+    });
+  } catch (err) {
+    $("conn").hidden = false;
+  } finally {
+    skipSending = false;
+  }
+  await poll();                                    // refresh the screen straight away
+}
+
+// ---- make the question harder to copy or save. Screenshots and developer tools
+// still work, so this only stops casual attempts.
+["contextmenu", "copy", "cut", "dragstart", "selectstart"].forEach((type) =>
+  document.addEventListener(type, (e) => e.preventDefault()));
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && ["a", "c", "x", "s", "p"].includes(e.key.toLowerCase())) {
+    e.preventDefault();                            // select all, copy, cut, save, print
+  }
+});
+
+// ---- quick reactions: fixed messages and emojis only (no free typing).
+// The server keeps each player's latest reaction and sends it back in the state.
+function reactionSource(key) {
+  const el = document.querySelector('.react[data-react="' + key + '"]');
+  return el ? el : null;
+}
+
+function showBubble(bubble, key, secondsLeft) {
+  const src = reactionSource(key);
+  if (!src) return;
+  bubble.textContent = src.textContent;
+  bubble.classList.toggle("emoji", src.classList.contains("emoji"));
+  bubble.hidden = false;
+  clearTimeout(bubble._timer);
+  bubble._timer = setTimeout(() => { bubble.hidden = true; }, Math.max(500, secondsLeft * 1000));
+}
+
+function renderReactions(s) {
+  [["my_reaction", myBubble, "me"], ["opp_reaction", oppBubble, "opp"]].forEach(([field, bubble, who]) => {
+    const r = s[field];
+    if (!r || r.id === seenReaction[who]) return;
+    seenReaction[who] = r.id;                      // show each reaction once
+    const left = REACT_SHOW - r.age;               // age is measured by the server
+    if (left > 0) showBubble(bubble, r.key, left);
+  });
+}
+
+function toggleTray(open) {
+  const show = open === undefined ? reactTray.hidden : open;
+  reactTray.hidden = !show;
+  reactBtn.setAttribute("aria-expanded", show ? "true" : "false");
+}
+
+async function sendReaction(key) {
+  if (!state || (state.phase !== "question" && state.phase !== "reveal")) return;
+  toggleTray(false);
+  reactButtons.forEach((b) => { b.disabled = true; });
+  setTimeout(() => { reactButtons.forEach((b) => { b.disabled = false; }); }, REACT_COOLDOWN * 1000);
+  showBubble(myBubble, key, REACT_SHOW);           // show it straight away
+  try {
+    const response = await fetch("/api/duel/" + CODE + "/react", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: key }),
+    });
+    const data = await response.json();
+    if (data.result !== "sent") myBubble.hidden = true;   // the server said no
+  } catch (err) {
+    myBubble.hidden = true;                        // didn't go through
+  }
+}
+
+reactBtn.addEventListener("click", () => toggleTray());
+reactButtons.forEach((b) => b.addEventListener("click", () => sendReaction(b.dataset.react)));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleTray(false); });
+
+// ---- report the rival: two taps (no pop-up, because a pop-up would pause the
+// page and stop the heartbeat). The server only logs it for later review.
+async function reportPlayer() {
+  if (!state || reportBtn.disabled) return;
+  if (Date.now() > reportArmedUntil) {             // first tap: ask to confirm
+    reportArmedUntil = Date.now() + 5000;
+    reportBtn.textContent = "Tap again to report " + state.opponent;
+    return;
+  }
+  reportArmedUntil = 0;
+  reportBtn.disabled = true;
+  try {
+    const response = await fetch("/api/duel/" + CODE + "/report", { method: "POST" });
+    const data = await response.json();
+    if (data.result === "reported" || data.result === "already") {
+      reportBtn.textContent = "Player reported";
+      return;
+    }
+  } catch (err) {}
+  reportBtn.disabled = false;                      // didn't go through: allow another try
+  reportBtn.textContent = "Couldn't report. Try again.";
+}
+reportBtn.addEventListener("click", reportPlayer);
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    if (state && state.phase === "question") leftDuringQuestion = true;
+  } else if (leftDuringQuestion) {
+    leftDuringQuestion = false;
+    warnUntil = Date.now() + 8000;                 // warn the player on return
+  }
+  poll();                                          // report the change to the server right away
+});
+
 buttons.forEach((b) => b.addEventListener("click", () => selectOption(b.dataset.choice)));
+skipBtn.addEventListener("click", toggleSkip);
 submitBtn.addEventListener("click", submitAnswer);
 
 async function loop() {
