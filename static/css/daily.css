@@ -1,0 +1,140 @@
+/* JEE Duel: daily challenge (the pull-out "window shade" on the home page).
+   Loaded after game.css and uses the same colours and classes. */
+
+/* ---------- the home page itself ---------- */
+/* leave 1 cm on the left so the bar never covers the content */
+#homeContent { padding-left: 1cm; }
+body.daily-open { overflow: hidden; }
+
+/* ---------- the shade ----------
+   A full-width panel that sits off-screen to the left. Only its right-hand 1 cm (the bar)
+   shows. --p is how far it is pulled out: 0 = just the bar, 1 = covering the page.
+   --daily-top is set by daily.js to the bottom edge of the navigation bar. */
+.daily-shade {
+  --p: 0;
+  position: fixed;
+  top: var(--daily-top, 0px);
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  z-index: 50;
+  background: var(--bg);
+  transform: translateX(calc((1 - var(--p)) * (1cm - 100%)));
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 10px 0 36px rgba(0, 0, 0, 0.55);       /* the soft edge of the shade */
+  will-change: transform;
+}
+.daily-shade.dragging { transition: none; }
+
+/* ---------- the bar (1 cm, text reads upward toward the navigation bar) ---------- */
+.daily-tab {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 1cm;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: var(--accent);
+  color: var(--bg);
+  border: 0;
+  border-left: 1px solid rgba(0, 0, 0, 0.25);
+  cursor: grab;
+  touch-action: none;                                /* so a finger drags the bar instead of scrolling */
+  user-select: none;
+  -webkit-user-select: none;
+}
+.daily-shade.dragging .daily-tab { cursor: grabbing; }
+.daily-tab:focus-visible { outline: 3px solid var(--text); outline-offset: -4px; }
+.daily-tab-text {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);                         /* reads from the bottom up */
+  white-space: nowrap;
+  font: 700 18px var(--font-display);
+  letter-spacing: 0.06em;
+}
+/* three little grip lines near the bottom: "pull me" */
+.daily-tab::after {
+  content: "";
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  width: 2px;
+  height: 34px;
+  transform: translateX(-50%);
+  background: currentColor;
+  border-radius: 2px;
+  opacity: 0.4;
+  box-shadow: -7px 0 currentColor, 7px 0 currentColor;
+}
+.daily-tab.done {
+  background: var(--surface);
+  color: var(--muted);
+  border-left: 1px solid var(--border-strong);
+}
+.daily-tab.done::after { opacity: 0.25; }
+
+/* a small nudge the first time, so people see that it can be pulled */
+.daily-shade.hint { animation: daily-nudge 1.1s ease-in-out; }
+@keyframes daily-nudge {
+  0%, 100% { translate: 0 0; }
+  35% { translate: 14px 0; }
+  65% { translate: 4px 0; }
+}
+
+/* ---------- the content of the panel ---------- */
+.daily-body {
+  position: absolute;
+  inset: 0 1cm 0 0;
+  overflow-y: auto;
+  padding: clamp(16px, 4vw, 40px);
+}
+.daily-inner { max-width: 980px; margin: 0 auto; }
+.daily-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 20px; }
+.daily-head h2 { margin-bottom: 4px; outline: none; }
+.daily-sub { margin: 0; color: var(--muted); font-size: 17px; font-variant-numeric: tabular-nums; }
+.daily-badge {
+  padding: 6px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font: 700 19px var(--font-display);
+}
+.daily-state { padding: 56px 0; text-align: center; color: var(--muted); }
+#dailyGame .board { margin-top: 20px; }
+#dailyGame .options { margin-top: 16px; }
+#dailyGame .btn-row { justify-content: center; }
+
+/* the result message and the "Back to home" button on one line, centred together
+   (they wrap onto two lines on a narrow screen) */
+.daily-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 20px;
+  margin-top: 20px;
+}
+.daily-foot .feedback { margin: 0; min-height: 0; }
+.daily-foot .feedback:empty { display: none; }          /* no message yet: only the button */
+
+/* wrong answer: the content shakes a little */
+.daily-body.shake { animation: daily-shake 0.5s ease-in-out; }
+@keyframes daily-shake {
+  0%, 100% { translate: 0 0; }
+  15% { translate: -10px 0; }
+  30% { translate: 9px 0; }
+  45% { translate: -7px 0; }
+  60% { translate: 5px 0; }
+  75% { translate: -3px 0; }
+}
+
+@media (max-width: 560px) {
+  .daily-tab-text { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .daily-shade { transition: none; }
+  .daily-shade.hint, .daily-body.shake { animation: none; }
+}

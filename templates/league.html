@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ name }} League</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/presence.css') }}">
+</head>
+<body>
+    {% include "_league_icons.html" %}
+    {% include "_nav.html" %}
+    <h1>Leaderboard</h1>
+    {% with tab = 'league' %}{% include "_board_tabs.html" %}{% endwith %}
+
+    {# data from league_page() in app.py: info (the five leagues + the weekly clock), tier / name (the league on screen),
+       my_tier, my_league_xp, board, players, active, promote_count, demote_count, can_promote, can_demote, min_active, needs_active #}
+    {% set my_name = (info.leagues | selectattr('tier', 'equalto', my_tier) | first).name %}
+    {% set next_league = info.leagues | selectattr('tier', 'equalto', tier + 1) | first %}
+    {% set mine = board | selectattr('me') | first %}
+
+    <main class="container">
+      <section class="card wide league lg-{{ tier }}">
+        {% for m in get_flashed_messages() %}<p class="error">{{ m }}</p>{% endfor %}
+
+        <div class="league-head">
+          <svg class="lg-icon big" viewBox="0 0 64 72" aria-hidden="true"><use href="#lg-{{ tier }}"/></svg>
+          <div class="league-title">
+            <h2>{{ name }} League</h2>
+            <p>
+              {% if tier != my_tier %}You are looking at {{ name }}. Your league is <a href="{{ url_for('league_page') }}">{{ my_name }}</a>.
+              {% elif can_promote and promote_count %}Finish in the top {{ promote_count }} to move up to {{ next_league.name }}.
+              {% elif can_promote %}The top {{ promote_pct }}% of active players move up to {{ next_league.name }} when the week ends.
+              {% else %}{{ name }} is the highest league open right now. Fight for first place!{% endif %}
+            </p>
+          </div>
+          <div class="league-timer">
+            <small>Week ends in</small>
+            <strong id="leagueTimer" data-seconds="{{ info.seconds_left if info.seconds_left is not none else '' }}">--</strong>
+          </div>
+        </div>
+
+        <ol class="tiers" aria-label="Leagues">
+          {% for l in info.leagues %}
+            {% if l.unlocked %}
+            <li><a class="tier lg-{{ l.tier }}{% if l.tier == tier %} current{% endif %}" href="{{ url_for('league_page', tier=l.tier) }}"{% if l.tier == tier %} aria-current="page"{% endif %}>
+              <svg class="lg-icon mini" viewBox="0 0 64 72" aria-hidden="true"><use href="#lg-{{ l.tier }}"/></svg>{{ l.name }}{% if l.tier == my_tier %}<span class="you">you</span>{% endif %}</a></li>
+            {% else %}
+            <li class="tier locked" title="Not open yet"><svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><use href="#lg-lock"/></svg>{{ l.name }}<span class="sr"> (locked)</span></li>
+            {% endif %}
+          {% endfor %}
+        </ol>
+
+        <div class="stats league-stats">
+          <div><strong>{% if mine %}#{{ mine.rank }}{% else %}-{% endif %}</strong><small>Your place</small></div>
+          <div><strong>{{ my_league_xp }}</strong><small>XP this week</small></div>
+          <div><strong>{{ players }}</strong><small>Players</small></div>
+        </div>
+
+        {% if needs_active and (can_promote or can_demote) %}
+        <p class="league-hint">Players only move up or down once {{ min_active }} of them have earned XP in {{ name }} this week. {{ needs_active }} more needed.</p>
+        {% endif %}
+
+        {% if board %}
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>#</th><th>Player</th><th>XP this week</th><th></th></tr></thead>
+            <tbody>
+              {% for b in board %}
+              {% if loop.first and b.zone == 'up' %}
+              <tr class="zone up"><td colspan="4">&#9650; Promotion zone</td></tr>
+              {% endif %}
+              {% if b.zone == 'down' and (loop.first or loop.previtem.zone != 'down') %}
+              <tr class="zone down"><td colspan="4">&#9660; Demotion zone</td></tr>
+              {% endif %}
+              <tr class="{{ b.zone or '' }}{% if b.me %} me{% endif %}">
+                <td><span class="pos{% if b.rank <= 3 and b.league_xp > 0 %} p{{ b.rank }}{% endif %}">{{ b.rank }}</span></td>
+                <td>
+                  <span class="pdot {{ 'on' if b.online else 'off' }}" role="img" aria-label="{{ 'Online' if b.online else 'Offline' }}" title="{{ 'Online' if b.online else 'Offline' }}"></span><a href="{{ url_for('profile') if b.me else url_for('public_profile', username=b.username) }}">{{ b.username }}</a>
+                  {% if b.me %}<span class="you-tag">you</span>{% endif %}
+                  {% if b.move == 'up' %}<span class="mv up" title="Moved up last week">&#9650;</span>{% elif b.move == 'down' %}<span class="mv down" title="Moved down last week">&#9660;</span>{% endif %}
+                </td>
+                <td>{{ b.league_xp }}</td>
+                <td class="act">
+                  {% if not b.me %}
+                  <form method="post" action="{{ url_for('unfollow' if b.following else 'follow', username=b.username) }}">
+                    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+                    <input type="hidden" name="next" value="{{ next_url }}">
+                    <button class="followbtn{% if b.following %} on{% endif %}" type="submit">{{ 'Following' if b.following else 'Follow' }}</button>
+                  </form>
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% if board | selectattr('move') | list %}
+        <p class="league-legend">&#9650; moved up last week &nbsp;&middot;&nbsp; &#9660; moved down last week</p>
+        {% endif %}
+        {% if active == 0 %}
+        <p class="league-hint">Nobody has earned XP in {{ name }} this week yet. Win a duel to take first place!</p>
+        {% endif %}
+        {% else %}
+        <p class="league-hint">Nobody is in {{ name }} yet. The first players move up here when the week ends.</p>
+        {% endif %}
+
+        <p class="league-note">Every week ends on Monday at 00:00 India time. The top {{ promote_pct }}% of active players move up and the bottom {{ demote_pct }}% move down.</p>
+        <a class="btn" href="{{ url_for('home') }}">Start a duel</a>
+
+        {# Bring a friend: at the end of the page #}
+        {% include "_invite.html" %}
+      </section>
+    </main>
+
+    <script>
+    // Counts down to the end of the league week. The server sends the seconds left, so a
+    // wrong clock on the phone or laptop can't change it. At 0 the page reloads once.
+    (function () {
+      var el = document.getElementById('leagueTimer');
+      if (!el || !el.dataset.seconds) return;
+      var end = Date.now() + Number(el.dataset.seconds) * 1000, reloaded = false;
+      function show() {
+        var s = Math.max(0, Math.round((end - Date.now()) / 1000));
+        if (s > 0) {
+          var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+          el.textContent = s >= 3600 ? (d ? d + 'd ' : '') + h + 'h ' + m + 'm' : m + 'm ' + (s % 60) + 's';
+        } else {
+          el.textContent = 'Closing...';
+          if (!reloaded) { reloaded = true; setTimeout(function () { location.reload(); }, 3000); }
+        }
+      }
+      show();
+      setInterval(show, 1000);
+    })();
+    </script>
+</body>
+</html>

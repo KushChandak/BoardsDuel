@@ -1,0 +1,7 @@
+{# The three leaderboard views. Include it with:  {% with tab = 'league' %}{% include "_board_tabs.html" %}{% endwith %}
+   where tab is 'league', 'all' or 'following'. #}
+<nav class="tabs" aria-label="Leaderboard views">
+  <a href="{{ url_for('league_page') }}"{% if tab == 'league' %} class="current" aria-current="page"{% endif %}>League</a>
+  <a href="{{ url_for('leaderboard', view='all') }}"{% if tab == 'all' %} class="current" aria-current="page"{% endif %}>All time</a>
+  <a href="{{ url_for('leaderboard', view='following') }}"{% if tab == 'following' %} class="current" aria-current="page"{% endif %}>Following</a>
+</nav>

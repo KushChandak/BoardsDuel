@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Solo practice</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/practice.css') }}">
+    <script src="{{ url_for('static', filename='js/practice.js') }}" defer></script>
+</head>
+<body data-screen="loading">
+    {% include "_nav.html" %}
+
+    <h1>Solo practice</h1>
+    <p class="subtitle">Pick a subject, set a timer and race the clock.</p>
+
+    <main id="app" class="practice">
+      <p id="loading" class="loading">Loading...</p>
+
+      <!-- ============ 1. SETUP ============ -->
+      <div id="setupScreen" hidden>
+        <section class="card">
+          <h2>Set up your run</h2>
+          <form id="setupForm" novalidate>
+            <div class="group">
+              <span class="field-label">Subject</span>
+              <div class="pills" role="radiogroup" aria-label="Subject">
+                <input type="radio" name="subject" value="physics" id="ps-physics" checked />
+                <label for="ps-physics">Physics</label>
+                <input type="radio" name="subject" value="chemistry" id="ps-chemistry" />
+                <label for="ps-chemistry">Chemistry</label>
+                <input type="radio" name="subject" value="math" id="ps-math" />
+                <label for="ps-math">Math</label>
+              </div>
+            </div>
+
+            <div class="group gap">
+              <span class="field-label">Syllabus</span>
+              <div class="pills" role="radiogroup" aria-label="Syllabus">
+                <input type="radio" name="syllabus" value="11" id="ps-11" />
+                <label for="ps-11">11th</label>
+                <input type="radio" name="syllabus" value="12" id="ps-12" />
+                <label for="ps-12">12th</label>
+                <input type="radio" name="syllabus" value="JE" id="ps-JE" checked />
+                <label for="ps-JE">Full JEE</label>
+              </div>
+            </div>
+
+            <div class="group gap">
+              <label class="field-label" for="chapter">Chapter</label>
+              <select id="chapter" class="control"></select>
+            </div>
+
+            <div class="field-row gap">
+              <div class="group">
+                <label class="field-label" for="count">Number of questions</label>
+                <input id="count" class="control" type="number" inputmode="numeric" min="1" step="1" value="10" />
+                <p class="hint" id="countHint"></p>
+              </div>
+              <div class="group">
+                <label class="field-label" for="minutes">Time (minutes)</label>
+                <input id="minutes" class="control" type="number" inputmode="numeric" min="1" step="1" value="20" />
+                <p class="hint" id="minutesHint"></p>
+              </div>
+            </div>
+
+            <p class="hint gap" id="markingNote"></p>
+            <div id="setupError" class="error" role="alert" hidden></div>
+
+            <div class="btn-row">
+              <button id="startBtn" class="btn" type="submit" disabled>Start practice</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card" id="historyCard" style="margin-top:16px" hidden>
+          <h2>Your recent runs</h2>
+          <div class="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th><th>Subject</th><th>Syllabus</th><th>Score</th><th>Correct</th><th>Time</th><th></th>
+                </tr>
+              </thead>
+              <tbody id="historyBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- ============ 2. EXAM ============ -->
+      <section id="examScreen" hidden>
+        <header class="examtop">
+          <div class="examinfo">
+            <span id="examQ">Question 1</span>
+            <span id="examAnswered" class="muted">0 answered</span>
+          </div>
+          <div id="examTimer" class="examtimer" role="timer" aria-live="off">00:00</div>
+          <div class="examend"><button id="finishBtn" class="btn ghost" type="button">Finish</button></div>
+        </header>
+        <p id="timeAnnounce" class="sr-only" aria-live="polite"></p>
+
+        <div class="board"><img id="examImg" alt="Question"></div>
+
+        <div class="options" style="margin-top:16px" role="group" aria-label="Answer options">
+          <button class="opt" data-choice="a" type="button" aria-pressed="false">A</button>
+          <button class="opt" data-choice="b" type="button" aria-pressed="false">B</button>
+          <button class="opt" data-choice="c" type="button" aria-pressed="false">C</button>
+          <button class="opt" data-choice="d" type="button" aria-pressed="false">D</button>
+        </div>
+        <p class="hint center">Keys: A to D to answer, left and right arrows to move, Backspace to clear.</p>
+
+        <div class="btn-row exam-nav">
+          <button id="prevBtn" class="btn ghost" type="button">Previous</button>
+          <button id="clearBtn" class="btn ghost" type="button">Clear answer</button>
+          <button id="nextBtn" class="btn" type="button">Next</button>
+        </div>
+
+        <div class="card palette-card">
+          <span class="field-label">Jump to a question</span>
+          <div id="palette" class="palette"></div>
+        </div>
+        <p id="examConn" class="conn" hidden>Connection problem. Trying again...</p>
+      </section>
+
+      <!-- ============ 3. RESULT ============ -->
+      <section id="resultScreen" hidden>
+        <div class="card">
+          <p id="resultInfo"></p>
+          <div id="resultScore" class="score">0</div>
+          <div class="stats" id="resultStats">
+            <div><strong id="rsCorrect">0</strong><small>Correct</small></div>
+            <div><strong id="rsWrong">0</strong><small>Wrong</small></div>
+            <div><strong id="rsSkipped">0</strong><small>Skipped</small></div>
+            <div><strong id="rsAccuracy">-</strong><small>Accuracy</small></div>
+            <div><strong id="rsTime">0s</strong><small>Time used</small></div>
+          </div>
+          <div class="btn-row">
+            <button id="againBtn" class="btn" type="button">Practice again</button>
+            <a class="btn ghost" href="{{ url_for('home') }}">Home</a>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <h2>Review</h2>
+          <div class="filters" id="reviewFilters" role="group" aria-label="Filter the review"></div>
+          <div class="review" id="reviewList"></div>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="finishDialog">
+      <h2>Finish this run?</h2>
+      <p id="finishText"></p>
+      <div class="btn-row">
+        <button id="keepGoingBtn" class="btn ghost" type="button">Keep going</button>
+        <button id="finishNowBtn" class="btn" type="button">Finish now</button>
+      </div>
+    </dialog>
+</body>
+</html>

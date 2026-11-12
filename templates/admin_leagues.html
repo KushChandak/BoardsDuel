@@ -1,0 +1,84 @@
+{% extends "admin_base.html" %}
+{% import "_admin_macros.html" as m with context %}
+{% block title %}Admin: leagues{% endblock %}
+{% block content %}
+{% include "_league_icons.html" %}
+{# data from admin_leagues() in app.py: leagues [{tier, name, unlocked, unlocked_at, unlocked_by, players}], next_tier,
+   info (week_no, seconds_left, open_count), promote_pct, demote_pct, min_active #}
+<h1>Leagues</h1>
+
+<div class="cards">
+  <div class="stat"><b>{{ info.week_no }}</b>League week now running</div>
+  <div class="stat"><b id="adminTimer" data-seconds="{{ info.seconds_left if info.seconds_left is not none else '' }}">--</b>Until the week ends (Monday 00:00 India time)</div>
+  <div class="stat"><b>{{ info.open_count }} of {{ leagues|length }}</b>Leagues open</div>
+  <div class="stat"><b>{{ leagues | sum(attribute='players') }}</b>Players (banned not counted)</div>
+</div>
+
+<section class="panel">
+  <h2>The five leagues</h2>
+  <div class="tablewrap">
+    <table class="t">
+      <thead><tr><th>League</th><th>Status</th><th class="num">Players</th><th>Opened</th></tr></thead>
+      <tbody>
+        {% for l in leagues %}
+        <tr class="lg-{{ l.tier }}">
+          <td><span class="lg-cell"><svg class="lg-icon mini" viewBox="0 0 64 72" aria-hidden="true"><use href="#lg-{{ l.tier }}"/></svg>{{ l.name }}</span></td>
+          <td><span class="tag {{ 'good' if l.unlocked else '' }}">{{ 'open' if l.unlocked else 'locked' }}</span></td>
+          <td class="num">{{ l.players }}</td>
+          <td>{% if l.unlocked_at %}{{ l.unlocked_at[:10] }} by {{ m.player(l.unlocked_by) if l.unlocked_by else 'unknown' }}{% elif l.unlocked %}from the start{% else %}–{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Players only move between leagues when a week ends: the top {{ promote_pct }}% of active players move up, the bottom {{ demote_pct }}% move down, and a league only moves anyone once {{ min_active }} of its players earned XP that week.</p>
+</section>
+
+<section class="panel">
+  {% if next_tier %}
+    {% set nxt = leagues | selectattr('tier', 'equalto', next_tier) | first %}
+    {% set below = leagues | selectattr('tier', 'equalto', next_tier - 1) | first %}
+    <h2>Open {{ nxt.name }}</h2>
+    <p>Opening {{ nxt.name }} moves nobody right away. When this week ends, the top {{ promote_pct }}% of active {{ below.name }} players move up to {{ nxt.name }}. Until then the players in {{ below.name }} stay where they are. <b>A league can't be closed again.</b></p>
+    <form method="post" action="{{ url_for('admin_unlock_league') }}" id="unlockForm" class="row-form">
+      {{ m.csrf() }}
+      <input type="hidden" name="tier" value="{{ next_tier }}">
+      <button class="btn" type="submit" id="unlockBtn" data-label="Open {{ nxt.name }}" data-name="{{ nxt.name }}">Open {{ nxt.name }}</button>
+    </form>
+  {% else %}
+    <h2>All five leagues are open</h2>
+    <p>There is nothing left to open.</p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  // week timer (the server sends the seconds left, so a wrong clock on this computer changes nothing)
+  var el = document.getElementById('adminTimer');
+  if (el && el.dataset.seconds) {
+    var end = Date.now() + Number(el.dataset.seconds) * 1000;
+    var show = function () {
+      var s = Math.max(0, Math.round((end - Date.now()) / 1000));
+      var d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), mi = Math.floor(s % 3600 / 60);
+      el.textContent = (d ? d + 'd ' : '') + h + 'h ' + mi + 'm';
+    };
+    show();
+    setInterval(show, 30000);
+  }
+  // two taps to open a league (it can't be undone): the first tap asks, the second sends
+  var form = document.getElementById('unlockForm'), btn = document.getElementById('unlockBtn'), armed = 0;
+  if (form && btn) {
+    form.addEventListener('submit', function (e) {
+      if (Date.now() > armed) {
+        e.preventDefault();
+        armed = Date.now() + 5000;
+        btn.textContent = 'Tap again to open ' + btn.dataset.name;
+        setTimeout(function () { if (Date.now() > armed) btn.textContent = btn.dataset.label; }, 5100);
+      }
+    });
+  }
+})();
+</script>
+{% endblock %}

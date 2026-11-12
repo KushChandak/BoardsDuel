@@ -1,0 +1,40 @@
+{% extends "admin_base.html" %}
+{% import "_admin_macros.html" as m with context %}
+{% block title %}Admin: action log{% endblock %}
+{% block content %}
+<h1>Action log</h1>
+
+<section class="panel">
+  <form method="get" action="{{ url_for('admin_log_page') }}" class="row-form">
+    <label>Only actions on this username
+      <input type="text" name="target" value="{{ target }}" maxlength="20" placeholder="username">
+    </label>
+    <button class="btn" type="submit">Filter</button>
+    <a class="btn ghost" href="{{ url_for('admin_log_page') }}">Reset</a>
+  </form>
+</section>
+
+<section class="panel">
+  {% if rows %}
+  <div class="tablewrap">
+    <table class="t">
+      <thead><tr><th>When (UTC)</th><th>Admin</th><th>Action</th><th>Player</th><th>Reason</th></tr></thead>
+      <tbody>
+        {% for r in rows %}
+        <tr>
+          <td>{{ r.created_at[:16] }}</td>
+          <td>{{ r.admin }}</td>
+          <td>{{ r.action }}</td>
+          <td>{% if r.target %}{{ m.player(r.target) }}{% endif %}</td>
+          <td>{{ r.reason or '' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">The most recent 200 actions. "cli" means it was done with make_admin.py on the server.</p>
+  {% else %}
+    <p>Nothing logged{% if target %} for {{ target }}{% endif %}.</p>
+  {% endif %}
+</section>
+{% endblock %}

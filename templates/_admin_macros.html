@@ -1,0 +1,20 @@
+{# Small helpers shared by the admin pages. Import with:  {% import "_admin_macros.html" as m with context %} #}
+{% macro kind_name(kind) -%}
+{{ {'tab_away': 'Left the tab', 'fast_answers': 'Fast answers', 'steady_pace': 'Steady pace', 'report': 'Report'}.get(kind, kind) }}
+{%- endmacro %}
+
+{% macro status_tag(status) -%}
+<span class="tag {{ 'warn' if status == 'new' else 'good' if status == 'reviewed' else '' }}">{{ status }}</span>
+{%- endmacro %}
+
+{% macro csrf() -%}
+<input type="hidden" name="csrf" value="{{ csrf_token() }}">
+{%- endmacro %}
+
+{% macro player(name) -%}
+<a href="{{ url_for('admin_player', username=name) }}">{{ name }}</a>
+{%- endmacro %}
+
+{% macro duel_link(lobby_id, label=none) -%}
+<a href="{{ url_for('admin_duel', lobby_id=lobby_id) }}">{{ label or ('#' ~ lobby_id) }}</a>
+{%- endmacro %}
