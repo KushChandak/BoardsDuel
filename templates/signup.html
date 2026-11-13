@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/auth.css">
+    <title>Sign Up</title>
+</head>
+<body>
+  <div class="auth">
+    <main class="auth-main">
+      <a class="brand" href="/">JEE Duels</a>
+
+      <div>
+        <h1>Welcome to JEE Duels!</h1>
+        <p class="tagline">Make an account and start your first duel.</p>
+      </div>
+      
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      <form action="/register" method="POST">
+        <div class="field">
+          <label for="username">Username</label>
+          <input type="text" id="username" name="username" required minlength="3" maxlength="20" autocomplete="username" pattern="[A-Za-z0-9_]{3,20}"> 
+          <span class="hint" id="hint-user">3 to 20 letters, numbers or underscores</span>
+        </div>
+
+        <div class="field">
+          <label for="password">Set password</label>
+          <div class="input-wrapper">
+            <input type="password" id="password" name="password" required minlength="4" autocomplete="new-password">
+            <button type="button" id="toggleeye" class="eyeicon" aria-label="Show passwords">
+            <svg id="eyeOpen" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+            <svg id="eyeClosed" class="hidden" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+            </button>
+          </div>
+          <span class="hint" id="hint-pass">At least 4 characters</span>
+        </div>
+
+        <div class="field">
+          <label for="confirmPassword">Confirm password</label>
+          <input type="password" id="confirmPassword" name="confirmPass" required autocomplete="new-password">
+        </div>
+
+        <div class="field">
+          <span class="field-label" id="class-label">Your class</span>
+          <div class="classes" role="radiogroup" aria-labelledby="class-label">
+            <input type="radio" name="class" value="class11" id="class11" required />
+            <label class="label11" for="class11">Class 11</label>
+            <input type="radio" name="class" value="class12" id="class12" />
+            <label class="label12" for="class12">Class 12</label>
+            <input type="radio" name="class" value="dropper" id="dropper" />
+            <label class="labeldrop" for="dropper">Dropper</label>
+          </div>
+        </div>
+
+        <input class="submit" id="signupbtn" type="submit" value="Sign up">
+      </form>
+
+      <p class="alt">Already have an account? <a href="/login">Log in</a></p>
+      <div class="links"><a href="" id="priv">Privacy policy</a><a href="https://www.coursera.org/in/articles/what-is-jee" id="wn">New to JEE?</a></div>
+    </main>
+
+    <aside class="quotes" aria-label="Quotes from science">
+      <figure class="quote math on">
+        <span class="subject">Maths</span>
+        <blockquote>"We may fly into the heavens or dive into the deep, but we must never forget that mathematics is the ultimate structural code of reality. To understand its laws is to decode the universe, bridging pure human thought with physical truth."</blockquote>
+        <figcaption>Max Tegmark, Our Mathematical Universe</figcaption>
+      </figure>
+      <figure class="quote phy">
+        <span class="subject">Physics</span>
+        <blockquote>"The first principle is that you must not fool yourself, and you are the easiest person to fool. Physics, and all of science, is a way of trying not to fool yourself. It is the discovery that things follow rules, that nature has a beautiful, intricate order, and that through careful observation, we can understand the universe without relying on dogma or superstition."</blockquote>
+        <figcaption>Richard Feynman, theoretical physicist</figcaption>
+      </figure>
+      <figure class="quote chem">
+        <span class="subject">Chemistry</span>
+        <blockquote>"Chemistry is the science of substances: their structure, their properties, and the reactions that change them into other substances. It is a living thing, an art, a logical system of thought, and a core pillar of human progress. Without it, we would lack the medicines that heal us, the materials that shelter us, and the foundational understanding of how life itself breathes, replicates, and sustains its existence across our world."</blockquote>
+        <figcaption>Linus Pauling</figcaption>
+      </figure>
+    </aside>
+  </div>
+
+  <script>
+    var passwordField = document.getElementById("password");
+    var confirmField = document.getElementById("confirmPassword");
+
+    function checkMatch() {
+      confirmField.setCustomValidity(confirmField.value !== passwordField.value ? "Passwords do not match" : "");
+    }
+    passwordField.addEventListener("input", checkMatch);
+    confirmField.addEventListener("input", checkMatch);
+    checkMatch(); // covers browser autofill on page load
+
+    var toggleEye = document.getElementById("toggleeye");
+    var eyeOpen = document.getElementById("eyeOpen");
+    var eyeClosed = document.getElementById("eyeClosed");
+    toggleEye.addEventListener("click", function () {
+      var show = passwordField.type === "password";
+      passwordField.type = confirmField.type = show ? "text" : "password";
+      eyeOpen.classList.toggle("hidden", show);
+      eyeClosed.classList.toggle("hidden", !show);
+      toggleEye.setAttribute("aria-label", show ? "Hide passwords" : "Show passwords");
+    });
+  </script>
+  <script>
+      // rotate the quotes; stay on the first one if the visitor prefers reduced motion
+      (function () {
+        var items = document.querySelectorAll(".quote");
+        if (!items.length || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        var i = 0;
+        setInterval(function () {
+          items[i].classList.remove("on");
+          i = (i + 1) % items.length;
+          items[i].classList.add("on");
+        }, 10000);
+      })();
+    </script>
+</body>
+</html>

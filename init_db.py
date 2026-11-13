@@ -1,0 +1,73 @@
+import os
+import sqlite3
+import sys
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+conn = sqlite3.connect(os.path.join(BASE_DIR, "duel.db"))
+conn.execute("PRAGMA foreign_keys = ON")
+
+# Use this ONCE after updating schema.sql: it throws away old test lobbies and
+# answers. Users and questions are NOT touched.
+#     python init_db.py --reset-games
+#
+# REQUIRED for the skip feature: lobbies gets a 4th question slot and answers
+# must accept q_no = 4. SQLite cannot change an existing CHECK, so both tables
+# have to be dropped and recreated.
+if "--reset-games" in sys.argv:
+    conn.executescript("DROP TABLE IF EXISTS answers; DROP TABLE IF EXISTS lobbies;")
+    print("Old lobbies and answers deleted")
+
+def add_column_if_missing(table, column, definition):
+    """CREATE TABLE IF NOT EXISTS never changes a table that already exists, so
+    add new columns to old databases here. Does nothing on a fresh database
+    (the table doesn't exist yet) or when the column is already there."""
+    cols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
+    if cols and column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+        print(f"Added {table}.{column}")
+
+
+# Must run BEFORE schema.sql (its new indexes use these columns).
+# Old duels / lobbies count as full-syllabus ('JE'), which is what they were.
+add_column_if_missing("questions", "grade", "INTEGER CHECK (grade IN (11, 12))")
+add_column_if_missing("lobbies", "syllabus", "TEXT NOT NULL DEFAULT 'JE' CHECK (syllabus IN ('11', '12', 'JE'))")
+add_column_if_missing("duels", "syllabus", "TEXT NOT NULL DEFAULT 'JE' CHECK (syllabus IN ('11', '12', 'JE'))")
+# Anti-cheating (tab-away) columns: plain nullable columns, so no reset is needed.
+add_column_if_missing("lobbies", "host_away_since", "REAL")
+add_column_if_missing("lobbies", "guest_away_since", "REAL")
+add_column_if_missing("cheat_flags", "reporter", "TEXT")      # "Report player" button
+add_column_if_missing("cheat_flags", "detail", "TEXT")        # numbers behind answer-speed flags
+
+# Admin page (all plain columns, so no reset is needed). Existing users start as
+# normal, not banned. Existing flags start as 'new'.
+add_column_if_missing("users", "is_admin", "INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1))")
+add_column_if_missing("users", "banned", "INTEGER NOT NULL DEFAULT 0 CHECK (banned IN (0, 1))")
+add_column_if_missing("users", "ban_reason", "TEXT")
+add_column_if_missing("users", "banned_at", "TEXT")
+add_column_if_missing("users", "banned_by", "TEXT")
+add_column_if_missing("users", "last_seen", "REAL")   
+add_column_if_missing("cheat_flags", "status", "TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'reviewed', 'dismissed'))")
+add_column_if_missing("cheat_flags", "reviewed_by", "TEXT")
+add_column_if_missing("cheat_flags", "reviewed_at", "TEXT")
+add_column_if_missing("duels", "code", "TEXT")
+add_column_if_missing("users", "invite_declines", "INTEGER NOT NULL DEFAULT 0 CHECK (invite_declines >= 0)")
+add_column_if_missing("users", "invite_locked_until", "REAL")
+add_column_if_missing("lobbies", "invited", "TEXT")              # lobby code for the admin lookup
+conn.commit()
+
+# Safety check: an old lobbies table (no skip columns) can't be upgraded with
+# ALTER TABLE, so stop here instead of starting the app on a broken database.
+lobby_cols = [r[1] for r in conn.execute("PRAGMA table_info(lobbies)")]
+if lobby_cols and "skips_used" not in lobby_cols:
+    conn.close()
+    sys.exit("The lobbies table is from before the skip feature. "
+             "Run:  python init_db.py --reset-games")
+
+with open(os.path.join(BASE_DIR, "database", "schema.sql"), encoding="utf-8") as f:
+    conn.executescript(f.read())
+
+conn.commit()
+# WAL lets the polling requests read while another request writes
+print("journal mode:", conn.execute("PRAGMA journal_mode=WAL").fetchone()[0])
+conn.close()
+print("Database ready")

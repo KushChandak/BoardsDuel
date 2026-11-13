@@ -1,0 +1,412 @@
+// The server runs the game and decides everything; this page only shows the
+// state it gets every second and sends the player's answer.
+// Flow for a question: pick A/B/C/D (you can change your mind), then press Submit.
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const $ = (id) => document.getElementById(id);
+const buttons = Array.from(document.querySelectorAll(".opt"));
+const submitBtn = $("submit");
+const skipBtn = $("skipBtn");
+const skipNote = $("skipNote");
+const awayNote = $("awayNote");
+const reportBtn = $("reportBtn");
+const reactBtn = $("reactBtn");
+const reactTray = $("reactTray");
+const reactButtons = Array.from(document.querySelectorAll(".react"));
+const myBubble = $("myBubble");
+const oppBubble = $("oppBubble");
+
+let state = null;        // latest state from the server
+let deadline = 0;        // browser time (ms) when the running countdown ends
+let selected = null;     // the option I have highlighted but not submitted yet
+let submitted = null;    // {q, choice}: my submitted answer, kept until the server confirms
+let feedbackMsg = "";    // result of my last answer ("You got the point!", ...)
+let shownImage = "";
+let lastQ = 0;
+let qStartMs = 0;        // browser time (ms) when the current question was shown (for the clock)
+let confettiQ = 0;      // last question I threw confetti for
+let polling = false;
+let sending = false;
+let reportArmedUntil = 0;  // "Tap again to confirm" is active until this time (ms)
+let warnUntil = 0;        // show the "you left the tab" warning until this time (ms)
+let leftDuringQuestion = false;
+let skipSending = false;  // a skip request is on its way
+const REACT_COOLDOWN = 2; // seconds between reactions (the server enforces this too)
+const REACT_SHOW = 4;     // seconds a reaction bubble stays on screen
+const seenReaction = { me: 0, opp: 0 };  // last reaction id shown for each side
+
+// ---- sounds: made in the browser with Web Audio, so no sound files are needed
+let soundOn = true;
+try { soundOn = localStorage.getItem("duelSound") !== "off"; } catch (err) {}
+let audioCtx = null;
+
+function getAudio() {                              // browsers only allow sound after a click
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+  } catch (err) { audioCtx = null; }
+  return audioCtx;
+}
+
+function beep(ctx, freq, start, length, type, volume) {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.value = freq;
+  const t = ctx.currentTime + start;
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(volume, t + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(t);
+  osc.stop(t + length + 0.05);
+}
+
+function playSound(kind) {
+  if (!soundOn) return;
+  const ctx = getAudio();
+  if (!ctx) return;
+  if (kind === "correct") {                        // two rising notes
+    beep(ctx, 660, 0, 0.18, "sine", 0.25);
+    beep(ctx, 880, 0.15, 0.3, "sine", 0.25);
+  } else if (kind === "wrong") {                   // low falling buzz
+    beep(ctx, 220, 0, 0.25, "sawtooth", 0.12);
+    beep(ctx, 160, 0.2, 0.35, "sawtooth", 0.12);
+  }
+}
+
+const soundBtn = $("soundBtn");
+function showSoundBtn() { soundBtn.textContent = "Sound: " + (soundOn ? "On" : "Off"); }
+soundBtn.addEventListener("click", () => {
+  soundOn = !soundOn;
+  try { localStorage.setItem("duelSound", soundOn ? "On" : "Off"); } catch (err) {}
+  showSoundBtn();
+  if (soundOn) playSound("correct");               // short preview, also unlocks audio
+});
+showSoundBtn();
+
+function render(s) {
+  state = s;
+  if (s.phase === "finished") { window.location.replace("/result/" + CODE); return; }
+  if (s.phase === "waiting")  { window.location.replace("/lobby/" + CODE);  return; }
+
+  $("oppName").textContent = s.opponent;
+  $("myScore").textContent = s.my_score;
+  $("oppScore").textContent = s.opp_score;
+  // display_no skips the skipped questions ("Question 2 of 3"); question_no is the
+  // server's slot number and is only used for logic and for what we send back
+  $("qLabel").textContent = "Question " + (s.display_no || s.question_no) + " of " + s.total;
+
+  if (s.phase === "countdown") {
+    $("countdownBox").hidden = false;
+    $("questionBox").hidden = true;
+    $("timer").textContent = "";
+    deadline = Date.now() + s.seconds_to_start * 1000;
+    return;
+  }
+
+  $("countdownBox").hidden = true;
+  $("questionBox").hidden = false;
+
+  if (s.question_no !== lastQ) {                  // a new question started
+    lastQ = s.question_no;
+    // clock start: if the server sends s.elapsed (seconds since the question was
+    // shown) use it, so a page reload does not reset the clock; otherwise start now
+    qStartMs = Date.now() - (typeof s.elapsed === "number" ? Math.max(0, s.elapsed) * 1000 : 0);
+    selected = null;
+    submitted = null;
+    feedbackMsg = "";
+  }
+  if (s.image !== shownImage) {
+    shownImage = s.image;
+    $("question_img").src = s.image;
+  }
+  if (s.phase === "reveal") {
+    deadline = Date.now() + s.seconds_to_next * 1000;
+  }
+
+  // what I have already submitted for this question (server is the truth)
+  const mine = s.my_choice || (submitted && submitted.q === s.question_no ? submitted.choice : null);
+  const canPick = s.phase === "question" && mine === null;
+
+  buttons.forEach((b) => {
+    const c = b.dataset.choice;
+    b.disabled = !canPick;
+    b.classList.toggle("picked", (mine === null ? selected === c : mine === c) && s.phase === "question");
+    b.classList.toggle("correct", s.phase === "reveal" && s.correct_option === c);
+    b.classList.toggle("wrong", s.phase === "reveal" && mine === c && s.correct_option !== c);
+  });
+  submitBtn.disabled = !canPick || selected === null || sending;
+  submitBtn.hidden = s.phase === "reveal";
+
+  // skip button: only while a question is open and a skip is still available
+  const skipAvailable = s.phase === "question" && s.skips_left > 0;
+  skipBtn.hidden = !skipAvailable;
+  skipBtn.disabled = mine !== null || skipSending;     // can't skip after answering
+  skipBtn.textContent = s.my_skip ? "Cancel skip" : "Skip question";
+  skipNote.textContent = !skipAvailable || mine !== null ? ""
+    : s.my_skip ? "Waiting for your rival to skip..."
+    : s.opp_skip ? "Your rival wants to skip." : "";
+
+  if (s.phase === "reveal" && s.q_winner === "me" && confettiQ !== s.question_no) {
+    confettiQ = s.question_no;                     // once per question
+    if (window.confetti) window.confetti();
+  }
+
+  let msg = feedbackMsg;
+  if (s.phase === "reveal" && s.away_loss) {
+    // the server decided: the player whose tab was hidden too long loses the question
+    const lim = s.away_seconds;
+    msg = s.away_loss === "me" ? "You left the tab too long. You lost this question."
+        : s.away_loss === "opponent" ? "Your opponent left the tab."
+            + (s.q_winner === "me" ? " You got the point." : "")
+        : "You both left the tab. No point.";
+  } else if (s.phase === "reveal" && s.skipped) {
+    msg = "Question skipped, nobody gets the point. An extra question is added at the end.";
+  } else if (s.phase === "reveal") {
+    msg = s.q_winner === "me" ? "You got the point!"
+        : s.q_winner === "opponent" ? "Your opponent got the point."
+        : "Nobody got this one.";
+  } else if (!msg && mine) {
+    msg = "Answer submitted. Waiting for your opponent...";
+  }
+  $("feedback").textContent = msg;
+  renderAwayNote();
+  renderReactions(s);
+
+  if (s.reported) {                                // already reported this rival in this duel
+    reportBtn.disabled = true;
+    reportBtn.textContent = "Player reported";
+  }
+}
+
+// The rule is shown during a question; a stronger warning appears when you come back
+// after leaving the tab. The server does the real counting.
+function renderAwayNote() {
+  let msg = "";
+  if (state && state.phase === "question") {
+    const lim = state.away_seconds;
+    if (Date.now() < warnUntil) msg = "Warning: don't leave this tab! Over " + lim + "s away loses the question.";
+    else if (state.opp_away) msg = "Your opponent left the tab.";
+    else msg = "Stay on this tab. Leaving for over " + lim + "s loses the question.";
+  }
+  if (awayNote.textContent !== msg) awayNote.textContent = msg;
+}
+
+function clockText(secs) {                        // 75 -> "1:15"
+  return Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
+}
+
+function renderTimer() {                           // runs 5 times a second
+  if (!state) return;
+  renderAwayNote();
+  if (reportArmedUntil && Date.now() > reportArmedUntil && !reportBtn.disabled) {
+    reportArmedUntil = 0;                          // nobody confirmed: back to normal
+    reportBtn.textContent = "Report player";
+  }
+  const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  if (state.phase === "countdown") {
+    const big = $("countdown");
+    big.textContent = left > 0 ? left : "Go!";
+    big.classList.toggle("go", left <= 0);
+  } else if (state.phase === "question") {
+    // no time limit on a question: the clock only shows how long it has been open
+    $("timer").textContent = qStartMs
+      ? "Time " + clockText(Math.max(0, Math.floor((Date.now() - qStartMs) / 1000))) : "";
+  } else if (state.phase === "reveal") {
+    $("timer").textContent = state.has_next
+      ? "Next question in " + left + "s" : "Result in " + left + "s";
+  }
+}
+
+async function poll() {
+  if (polling) return;
+  polling = true;
+  try {
+    // while the tab is hidden, tell the server (it counts the seconds away)
+    const response = await fetch("/api/duel/" + CODE + "/state" + (document.hidden ? "?away=1" : ""));
+    if (response.status === 401) { window.location.href = "/login"; return; }
+    if (response.status === 404) { window.location.href = "/home";  return; }
+    if (response.ok) { render(await response.json()); $("conn").hidden = true; }
+    else { $("conn").hidden = false; }
+  } catch (err) {
+    $("conn").hidden = false;                      // network problem: the loop retries
+  } finally {
+    polling = false;
+  }
+}
+
+function selectOption(choice) {
+  if (!state || state.phase !== "question" || sending) return;
+  if (state.my_choice || (submitted && submitted.q === state.question_no)) return;
+  selected = choice;
+  render(state);                                   // update the highlight and the Submit button
+}
+
+async function submitAnswer() {
+  if (!state || state.phase !== "question" || sending || selected === null) return;
+  if (state.my_choice || (submitted && submitted.q === state.question_no)) return;
+  sending = true;
+  getAudio();                                      // unlock sound while we are inside the click
+  const q = state.question_no;
+  const choice = selected;
+  submitted = { q: q, choice: choice };
+  render(state);                                   // lock everything right away
+  try {
+    const response = await fetch("/api/duel/" + CODE + "/answer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ q_no: q, choice: choice }),
+    });
+    const data = await response.json();
+    feedbackMsg = {
+      won:     "Correct! You got the point!",
+      late:    "Correct, but your opponent was faster.",
+      wrong:   "Wrong answer. Your opponent gets the point.",
+      closed:  "Too late, this question is already over.",
+      already: "You already answered this question.",
+    }[data.result] || "";
+    if (data.result === "won" || data.result === "late") playSound("correct");
+    else if (data.result === "wrong") playSound("wrong");
+  } catch (err) {
+    submitted = null;                              // didn't go through: let them try again
+    feedbackMsg = "Couldn't send your answer. Try again.";
+  } finally {
+    sending = false;
+  }
+  await poll();                                    // refresh the screen straight away
+}
+
+async function toggleSkip() {
+  if (!state || state.phase !== "question" || skipSending || state.skips_left < 1) return;
+  if (state.my_choice || (submitted && submitted.q === state.question_no)) return;
+  skipSending = true;
+  render(state);                                   // disable the button while sending
+  try {
+    // the server decides: one vote shows "waiting", the second vote skips the question
+    await fetch("/api/duel/" + CODE + "/skip", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ q_no: state.question_no }),
+    });
+  } catch (err) {
+    $("conn").hidden = false;
+  } finally {
+    skipSending = false;
+  }
+  await poll();                                    // refresh the screen straight away
+}
+
+// ---- make the question harder to copy or save. Screenshots and developer tools
+// still work, so this only stops casual attempts.
+["contextmenu", "copy", "cut", "dragstart", "selectstart"].forEach((type) =>
+  document.addEventListener(type, (e) => e.preventDefault()));
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && ["a", "c", "x", "s", "p"].includes(e.key.toLowerCase())) {
+    e.preventDefault();                            // select all, copy, cut, save, print
+  }
+});
+
+// ---- quick reactions: fixed messages and emojis only (no free typing).
+// The server keeps each player's latest reaction and sends it back in the state.
+function reactionSource(key) {
+  const el = document.querySelector('.react[data-react="' + key + '"]');
+  return el ? el : null;
+}
+
+function showBubble(bubble, key, secondsLeft) {
+  const src = reactionSource(key);
+  if (!src) return;
+  bubble.textContent = src.textContent;
+  bubble.classList.toggle("emoji", src.classList.contains("emoji"));
+  bubble.hidden = false;
+  clearTimeout(bubble._timer);
+  bubble._timer = setTimeout(() => { bubble.hidden = true; }, Math.max(500, secondsLeft * 1000));
+}
+
+function renderReactions(s) {
+  [["my_reaction", myBubble, "me"], ["opp_reaction", oppBubble, "opp"]].forEach(([field, bubble, who]) => {
+    const r = s[field];
+    if (!r || r.id === seenReaction[who]) return;
+    seenReaction[who] = r.id;                      // show each reaction once
+    const left = REACT_SHOW - r.age;               // age is measured by the server
+    if (left > 0) showBubble(bubble, r.key, left);
+  });
+}
+
+function toggleTray(open) {
+  const show = open === undefined ? reactTray.hidden : open;
+  reactTray.hidden = !show;
+  reactBtn.setAttribute("aria-expanded", show ? "true" : "false");
+}
+
+async function sendReaction(key) {
+  if (!state || (state.phase !== "question" && state.phase !== "reveal")) return;
+  toggleTray(false);
+  reactButtons.forEach((b) => { b.disabled = true; });
+  setTimeout(() => { reactButtons.forEach((b) => { b.disabled = false; }); }, REACT_COOLDOWN * 1000);
+  showBubble(myBubble, key, REACT_SHOW);           // show it straight away
+  try {
+    const response = await fetch("/api/duel/" + CODE + "/react", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: key }),
+    });
+    const data = await response.json();
+    if (data.result !== "sent") myBubble.hidden = true;   // the server said no
+  } catch (err) {
+    myBubble.hidden = true;                        // didn't go through
+  }
+}
+
+reactBtn.addEventListener("click", () => toggleTray());
+reactButtons.forEach((b) => b.addEventListener("click", () => sendReaction(b.dataset.react)));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") toggleTray(false); });
+
+// ---- report the rival: two taps (no pop-up, because a pop-up would pause the
+// page and stop the heartbeat). The server only logs it for later review.
+async function reportPlayer() {
+  if (!state || reportBtn.disabled) return;
+  if (Date.now() > reportArmedUntil) {             // first tap: ask to confirm
+    reportArmedUntil = Date.now() + 5000;
+    reportBtn.textContent = "Tap again to report " + state.opponent;
+    return;
+  }
+  reportArmedUntil = 0;
+  reportBtn.disabled = true;
+  try {
+    const response = await fetch("/api/duel/" + CODE + "/report", { method: "POST" });
+    const data = await response.json();
+    if (data.result === "reported" || data.result === "already") {
+      reportBtn.textContent = "Player reported";
+      return;
+    }
+  } catch (err) {}
+  reportBtn.disabled = false;                      // didn't go through: allow another try
+  reportBtn.textContent = "Couldn't report. Try again.";
+}
+reportBtn.addEventListener("click", reportPlayer);
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    if (state && state.phase === "question") leftDuringQuestion = true;
+  } else if (leftDuringQuestion) {
+    leftDuringQuestion = false;
+    warnUntil = Date.now() + 8000;                 // warn the player on return
+  }
+  poll();                                          // report the change to the server right away
+});
+
+buttons.forEach((b) => b.addEventListener("click", () => selectOption(b.dataset.choice)));
+skipBtn.addEventListener("click", toggleSkip);
+submitBtn.addEventListener("click", submitAnswer);
+
+async function loop() {
+  while (true) {
+    await poll();
+    await sleep(1000);
+  }
+}
+
+setInterval(renderTimer, 200);
+loop();

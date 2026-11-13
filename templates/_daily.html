@@ -1,0 +1,48 @@
+{# Daily challenge: the pull-out "window shade" on the home page.
+   Include it ONCE in home.html, next to (not inside) the <div id="homeContent"> that wraps the
+   rest of the page: while the shade is open, daily.js makes #homeContent inert, and anything
+   inside it would stop working too.
+   Needs daily_xp and daily_done from the home route. daily.js and daily.css do the rest. #}
+<aside id="dailyShade" class="daily-shade" data-xp="{{ daily_xp }}" aria-label="Daily challenge">
+
+  {# the 1 cm bar that shows at the left edge. Pull it, or click it, to open the shade #}
+  <button id="dailyTab" class="daily-tab{% if daily_done %} done{% endif %}" type="button"
+          aria-expanded="false" aria-controls="dailyPanel">
+    <span id="dailyTabText" class="daily-tab-text">Daily Challenge {% if daily_done %}&#10003; done{% else %}+{{ daily_xp }}XP{% endif %}</span>
+  </button>
+
+  {# the content. "inert" keeps it out of reach until the shade is open #}
+  <div id="dailyPanel" class="daily-body" inert>
+    <div class="daily-inner">
+      <div class="daily-head">
+        <div>
+          <h2 id="dailyTitle" tabindex="-1">Daily challenge</h2>
+          <p id="dailyTimer" class="daily-sub">New challenge in --:--:--</p>
+        </div>
+        <span class="daily-badge">+<span id="dailyXp">{{ daily_xp }}</span> XP</span>
+      </div>
+
+      {# "Loading..." and "no challenge today" messages (daily.js shows and hides it) #}
+      <p id="dailyMsg" class="daily-state">Loading today's challenge...</p>
+
+      <div id="dailyGame" hidden>
+        <div class="board"><img id="dailyImg" alt="Today's challenge question"></div>
+        <div class="options" role="group" aria-label="Answer options">
+          <button class="opt" data-choice="a" type="button">A</button>
+          <button class="opt" data-choice="b" type="button">B</button>
+          <button class="opt" data-choice="c" type="button">C</button>
+          <button class="opt" data-choice="d" type="button">D</button>
+        </div>
+        <div class="btn-row">
+          <button id="dailySubmit" class="btn" type="button" disabled>Submit answer</button>
+        </div>
+      </div>
+
+      {# the result message and the Back button sit side by side #}
+      <div class="daily-foot">
+        <p id="dailyFeedback" class="feedback" aria-live="polite"></p>
+        <button id="dailyBack" class="btn ghost" type="button">Back to home</button>
+      </div>
+    </div>
+  </div>
+</aside>

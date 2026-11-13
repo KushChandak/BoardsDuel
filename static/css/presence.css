@@ -1,0 +1,23 @@
+/* JEE Duel: online / offline dots. Loaded after game.css on the leaderboard, league and profile pages. */
+
+/* a solid green dot = online, an empty dot with a grey border = offline */
+.pdot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+  flex: none;
+}
+.pdot.on { background: var(--good); box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.18); }
+.pdot.off { background: transparent; border: 2px solid var(--muted); }
+
+/* the word under the name on a profile: "Online" or "Offline" */
+.presence-line { display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 500; }
+.presence-line .pdot { width: 12px; height: 12px; margin-right: 8px; }
+.presence-line.on { color: var(--good); }
+.presence-line.off { color: var(--muted); }

@@ -1,0 +1,205 @@
+{% extends "admin_base.html" %}
+{% import "_admin_macros.html" as m with context %}
+{% block title %}Admin: {{ username }}{% endblock %}
+{% block content %}
+<p><a href="{{ url_for('admin_home') }}">&larr; All flagged players</a></p>
+<h1>
+  {{ username }}
+  {% if user and user.is_admin %}<span class="tag good">admin</span>{% endif %}
+  {% if user and user.banned %}<span class="tag bad">banned</span>{% endif %}
+  {% if not user %}<span class="tag">deleted account</span>{% endif %}
+  {% if is_me %}<span class="tag">you</span>{% endif %}
+</h1>
+
+<section class="panel">
+  <h2>Account</h2>
+  <div class="facts">
+    {% if user %}
+    <div><span>Class</span>{{ user.grade }}</div>
+    <div><span>XP</span>{{ user.xp }}</div>
+    {% endif %}
+    <div><span>Followers / following</span>{{ follows.followers }} / {{ follows.following }}</div>
+    <div><span>Duels played</span>{{ stats.played }}</div>
+    <div><span>Won / drawn / lost</span>{{ stats.wins }} / {{ stats.draws }} / {{ stats.losses }}</div>
+    <div><span>Ended by forfeit</span>{{ stats.forfeits }}</div>
+    <div><span>Correct answers under {{ fast_seconds }}s</span>
+      {% if speed %}{{ speed.fast }} of {{ speed.n }} ({{ speed.share }}%), average {{ speed.avg }}s{% else %}no data yet{% endif %}
+    </div>
+  </div>
+  {% if user and user.banned %}
+    <p><span class="tag bad">banned</span> {{ user.banned_at[:16] if user.banned_at }} UTC by {{ user.banned_by }}.
+      Reason: {{ user.ban_reason }}</p>
+  {% endif %}
+  {% if speed %}<p class="muted">Speed figures use this player's last {{ speed.n }} logged correct answers.</p>{% endif %}
+</section>
+
+<section class="panel">
+  <h2>Actions</h2>
+  {% if not user %}
+    <p>This account was deleted. Its flags and duel history are kept.</p>
+  {% elif is_me or user.is_admin %}
+    <p>Admins can't be banned or deleted here. Remove admin rights with <code>make_admin.py</code> first.</p>
+  {% else %}
+    {% if user.banned %}
+      <form method="post" action="{{ url_for('admin_unban', username=username) }}" class="row-form">
+        {{ m.csrf() }}
+        <button class="btn" type="submit">Unban {{ username }}</button>
+      </form>
+    {% else %}
+      <form method="post" action="{{ url_for('admin_ban', username=username) }}" class="row-form">
+        {{ m.csrf() }}
+        <label>Reason (private, the player never sees it)
+          <input type="text" name="reason" minlength="3" maxlength="200" required>
+        </label>
+        <button class="btn danger" type="submit">Ban player</button>
+      </form>
+      <p class="muted">A banned player is logged out, can't log in, and disappears from the leaderboard. You can unban later.</p>
+    {% endif %}
+    <details style="margin-top:14px">
+      <summary>Delete account permanently</summary>
+      <p>This can't be undone. The account and the lobbies it hosted are removed. Duel history, flags and answer times are kept.</p>
+      <form method="post" action="{{ url_for('admin_delete', username=username) }}" class="row-form"
+            onsubmit="return confirm('Delete this account permanently?')">
+        {{ m.csrf() }}
+        <label>Type <b>{{ username }}</b> to confirm
+          <input type="text" name="confirm" autocomplete="off" required>
+        </label>
+        <label>Reason (optional)
+          <input type="text" name="reason" maxlength="200">
+        </label>
+        <button class="btn danger" type="submit">Delete account</button>
+      </form>
+    </details>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Flags</h2>
+  {% if flag_counts %}
+    <p>{% for c in flag_counts %}{{ m.kind_name(c.kind) }}: {{ c.n }} <span class="muted">({{ c.new or 0 }} new)</span>{% if not loop.last %} &middot; {% endif %}{% endfor %}</p>
+  {% endif %}
+  <p>Show:
+    <a href="{{ url_for('admin_player', username=username) }}" {% if status == 'all' %}style="font-weight:700"{% endif %}>all</a>
+    {% for s in statuses %}
+      &middot; <a href="{{ url_for('admin_player', username=username, status=s) }}" {% if status == s %}style="font-weight:700"{% endif %}>{{ s }}</a>
+    {% endfor %}
+  </p>
+  {% if flags %}
+  <form method="post" action="{{ url_for('admin_review', username=username) }}">
+    {{ m.csrf() }}
+    <div class="tablewrap">
+      <table class="t">
+        <thead>
+          <tr>
+            <th><input type="checkbox" id="selectAll" aria-label="Select all flags"></th>
+            <th>Kind</th><th>Detail</th><th>Duel</th><th>Status</th><th>When (UTC)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in flags %}
+          <tr>
+            <td><input type="checkbox" class="flagbox" name="ids" value="{{ f.id }}" aria-label="Select flag {{ f.id }}"></td>
+            <td>{{ m.kind_name(f.kind) }}{% if f.kind == 'tab_away' %} <span class="muted">(question {{ f.q_no }})</span>{% endif %}</td>
+            <td>
+              {% if f.kind == 'report' %}Reported by {% if f.reporter %}{{ m.player(f.reporter) }}{% else %}an unknown player{% endif %}{% endif %}
+              {{ f.detail or '' }}
+            </td>
+            <td>{{ m.duel_link(f.lobby_id) }}</td>
+            <td>{{ m.status_tag(f.status) }}{% if f.reviewed_by %}<br><span class="muted">{{ f.reviewed_by }}, {{ f.reviewed_at[:10] }}</span>{% endif %}</td>
+            <td>{{ f.created_at[:16] }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted">Tick some flags, or tick none to apply to all of this player's new flags.</p>
+    <div class="btn-row">
+      <button class="btn" type="submit" name="action" value="reviewed">Mark reviewed</button>
+      <button class="btn ghost" type="submit" name="action" value="dismissed">Dismiss</button>
+    </div>
+  </form>
+  {% else %}
+    <p>No flags{% if status != 'all' %} with status "{{ status }}"{% endif %}.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Reports made by this player</h2>
+  {% if reports_made %}
+    <p>{{ reports_made_total }} in total. A player who reports many people is worth a look too.</p>
+    <div class="tablewrap">
+      <table class="t">
+        <thead><tr><th>Reported</th><th>Duel</th><th>Status</th><th>When (UTC)</th></tr></thead>
+        <tbody>
+          {% for r in reports_made %}
+          <tr>
+            <td>{{ m.player(r.username) }}</td>
+            <td>{{ m.duel_link(r.lobby_id) }}</td>
+            <td>{{ m.status_tag(r.status) }}</td>
+            <td>{{ r.created_at[:16] }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>None.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Recent duels</h2>
+  {% if duels %}
+  <div class="tablewrap">
+    <table class="t">
+      <thead><tr><th>Finished (UTC)</th><th>Code</th><th>Players</th><th class="num">Score</th><th>Result</th><th>Ended</th><th></th></tr></thead>
+      <tbody>
+        {% for d in duels %}
+        <tr>
+          <td>{{ d.finished_at[:16] }}</td>
+          <td>{{ d.code or '–' }}</td>
+          <td>{{ m.player(d.host) }} vs {{ m.player(d.guest) }}</td>
+          <td class="num">{{ d.host_score }} : {{ d.guest_score }}</td>
+          <td>{% if d.winner %}{{ d.winner }} won{% else %}Draw{% endif %}</td>
+          <td>{{ d.reason }}</td>
+          <td>{{ m.duel_link(d.lobby_id, 'Open') }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p>No finished duels.</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>Admin actions on this player</h2>
+  {% if actions %}
+    <div class="tablewrap">
+      <table class="t">
+        <thead><tr><th>When (UTC)</th><th>Admin</th><th>Action</th><th>Reason</th></tr></thead>
+        <tbody>
+          {% for a in actions %}
+          <tr><td>{{ a.created_at[:16] }}</td><td>{{ a.admin }}</td><td>{{ a.action }}</td><td>{{ a.reason or '' }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p>Nothing yet.</p>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // "select all" checkbox in the flags table
+  const selectAll = document.getElementById("selectAll");
+  if (selectAll) {
+    selectAll.addEventListener("change", () => {
+      document.querySelectorAll(".flagbox").forEach((box) => { box.checked = selectAll.checked; });
+    });
+  }
+</script>
+{% endblock %}

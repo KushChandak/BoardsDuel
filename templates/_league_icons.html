@@ -1,0 +1,41 @@
+{# SVG sprite with the five league badges and a padlock. Put it once at the top of <body> on every page that shows a badge.
+   Use:  <svg class="lg-icon" viewBox="0 0 64 72"><use href="#lg-3"/></svg>   (1 Bronze ... 5 Diamond)
+   The colours come from --lg1 (light), --lg2 (main) and --lgd (dark) of the element or a parent with class lg-1 ... lg-5, see game.css. #}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="lg-1" viewBox="0 0 64 72">
+      <path style="fill:var(--lg2)" d="M32 1.5 58 11v25c0 16-11 28.5-26 34.5C17 64.5 6 52 6 36V11z"/>
+      <path style="fill:var(--lg1)" d="M32 6.5 53 14.2V36c0 12.9-8.6 23.2-21 28.6C19.6 59.2 11 48.9 11 36V14.2z"/>
+      <path style="fill:var(--lg2);opacity:.3" d="M32 11.5 48 17.4V36c0 9.8-6.4 18-16 22.7C22.4 54 16 45.8 16 36V17.4z"/>
+      <path style="fill:var(--lgd)" d="M32 27 42 37v5L32 32 22 42v-5z"/>
+    </symbol>
+    <symbol id="lg-2" viewBox="0 0 64 72">
+      <path style="fill:var(--lg2)" d="M32 1.5 58 11v25c0 16-11 28.5-26 34.5C17 64.5 6 52 6 36V11z"/>
+      <path style="fill:var(--lg1)" d="M32 6.5 53 14.2V36c0 12.9-8.6 23.2-21 28.6C19.6 59.2 11 48.9 11 36V14.2z"/>
+      <path style="fill:var(--lg2);opacity:.3" d="M32 11.5 48 17.4V36c0 9.8-6.4 18-16 22.7C22.4 54 16 45.8 16 36V17.4z"/>
+      <path style="fill:var(--lgd)" d="M32 21 42 31v5L32 26 22 36v-5zM32 32 42 42v5L32 37 22 47v-5z"/>
+    </symbol>
+    <symbol id="lg-3" viewBox="0 0 64 72">
+      <path style="fill:var(--lg2)" d="M32 1.5 58 11v25c0 16-11 28.5-26 34.5C17 64.5 6 52 6 36V11z"/>
+      <path style="fill:var(--lg1)" d="M32 6.5 53 14.2V36c0 12.9-8.6 23.2-21 28.6C19.6 59.2 11 48.9 11 36V14.2z"/>
+      <path style="fill:var(--lg2);opacity:.3" d="M32 11.5 48 17.4V36c0 9.8-6.4 18-16 22.7C22.4 54 16 45.8 16 36V17.4z"/>
+      <path style="fill:var(--lgd)" d="M32 16 42 26v4.5L32 20.5 22 30.5V26zM32 26 42 36v4.5L32 30.5 22 40.5V36zM32 36 42 46v4.5L32 40.5 22 50.5V46z"/>
+    </symbol>
+    <symbol id="lg-4" viewBox="0 0 64 72">
+      <path style="fill:var(--lg2)" d="M32 1.5 58 11v25c0 16-11 28.5-26 34.5C17 64.5 6 52 6 36V11z"/>
+      <path style="fill:var(--lg1)" d="M32 6.5 53 14.2V36c0 12.9-8.6 23.2-21 28.6C19.6 59.2 11 48.9 11 36V14.2z"/>
+      <path style="fill:var(--lg2);opacity:.3" d="M32 11.5 48 17.4V36c0 9.8-6.4 18-16 22.7C22.4 54 16 45.8 16 36V17.4z"/>
+      <path style="fill:var(--lgd)" d="M32 21 36.4 30.8 47 31.9 39 39.1 41.3 49.6 32 44.2 22.7 49.6 25 39.1 17 31.9 27.6 30.8z"/>
+    </symbol>
+    <symbol id="lg-5" viewBox="0 0 64 72">
+      <path style="fill:var(--lg2)" d="M32 1.5 58 11v25c0 16-11 28.5-26 34.5C17 64.5 6 52 6 36V11z"/>
+      <path style="fill:var(--lg1)" d="M32 6.5 53 14.2V36c0 12.9-8.6 23.2-21 28.6C19.6 59.2 11 48.9 11 36V14.2z"/>
+      <path style="fill:var(--lg2);opacity:.3" d="M32 11.5 48 17.4V36c0 9.8-6.4 18-16 22.7C22.4 54 16 45.8 16 36V17.4z"/>
+      <path style="fill:var(--lgd)" d="M22 28 27 21H37L42 28 32 48z"/>
+      <path style="fill:none;stroke:var(--lg1);stroke-width:1.6;stroke-linejoin:round" d="M22 28H42M27 21 32 28 37 21M32 28V48"/>
+    </symbol>
+    <symbol id="lg-lock" viewBox="0 0 24 24">
+      <path fill-rule="evenodd" d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/>
+    </symbol>
+  </defs>
+</svg>
