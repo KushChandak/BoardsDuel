@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=3">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/daily.css') }}">
   </head>
   <body>
@@ -17,6 +17,9 @@
     <p class="subtitle" id="homeXp">{{ xp }} XP{% if rank %} &middot; rank #{{ rank }}{% endif %}</p>
 
     <main class="container">
+      {# daily goal meter: click it to open the Online Duels calendar on your profile #}
+      {% with kind='duel', g=goal.duel, watch='', href=url_for('profile', tab='duels', _anchor='duel-activity') %}{% include "_goal.html" %}{% endwith %}
+
       <section class="card">
         {% with messages = get_flashed_messages() %}
           {% for m in messages %}<div class="error" role="alert">{{ m }}</div>{% endfor %}

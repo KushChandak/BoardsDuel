@@ -1426,3 +1426,87 @@ html { scrollbar-width: auto; }                      /* the page's own bar stays
   box-shadow: inset 0 0 0 4px var(--bg), 0 0 0 1px var(--border-strong);
 }
 .theme-note { min-height: 24px; margin: 8px 0 0; color: var(--muted); font-size: 16px; }
+
+/* ---------- daily goal meter (home + practice) ----------
+   A linear meter with 10 milestones. Every colour is a theme variable, so it follows the player's theme. */
+.goal {
+  --n: clamp(19px, 5.4vw, 24px);                 /* size of one milestone */
+  display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px;
+  margin: 0 0 16px; padding: 14px 18px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+  color: var(--text);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
+}
+.goal:hover { color: var(--text); border-color: var(--accent); box-shadow: 0 6px 24px rgba(var(--shadow-rgb), 0.25); transform: translateY(-1px); }
+.goal-head { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 17px; white-space: nowrap; }
+.goal-head b { font-weight: 800; }
+.goal-chev {
+  display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--text); color: var(--surface); transition: transform 0.2s ease;
+}
+.goal:hover .goal-chev { transform: translateX(3px); }
+.goal-chev svg { width: 11px; height: 11px; }
+.goal-track { position: relative; flex: 1 1 300px; display: flex; justify-content: space-between; align-items: center; min-height: var(--n); }
+.goal-line {
+  position: absolute; left: calc(var(--n) / 2); right: calc(var(--n) / 2); top: 50%;
+  height: 6px; margin-top: -3px; border-radius: 6px; background: var(--border-strong); overflow: hidden;
+}
+.goal-fill { display: block; height: 100%; width: var(--p, 0%); background: var(--accent); border-radius: 6px; transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+.goal-node {
+  position: relative; z-index: 1; display: grid; place-items: center;
+  width: var(--n); height: var(--n); border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--border-strong); color: var(--muted);
+  font: 700 calc(var(--n) * 0.44) / 1 var(--font-display);
+  transition: background 0.3s ease, border-color 0.3s ease, color 0.3s ease;
+}
+.goal-node svg { width: 55%; height: 55%; }
+.goal-node.next { border-color: var(--accent); color: var(--text); }
+.goal-node.on { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.goal.done .goal-fill, .goal.done .goal-node.on { background: var(--good); border-color: var(--good); }
+.goal.done .goal-node:last-child { box-shadow: 0 0 14px rgba(var(--good-rgb), 0.55); }
+@media (prefers-reduced-motion: reduce) {
+  .goal, .goal-chev, .goal-fill, .goal-node { transition: none !important; }
+  .goal:hover { transform: none; }
+}
+
+/* ---------- green activity calendar (profile, one per tab) ----------
+   One square per day, like GitHub. The shade shows how much of that day's goal was solved. */
+.activity {
+  --cell: 13px; --gap: 3px;
+  position: relative; margin-top: 20px; padding: 20px 24px 18px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+  scroll-margin-top: 84px;                       /* the sticky top bar must not cover it when a link jumps here */
+}
+.activity:target { animation: act-flash 1.6s ease; }
+@keyframes act-flash { 0%, 60% { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.55); } 100% { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0); } }
+.activity-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin-bottom: 14px; }
+.activity-title { font-size: 22px; margin: 0; }
+.activity-sum { margin: 0; color: var(--muted); font-size: 16px; }
+.activity-sum strong { color: var(--text); font-family: var(--font-display); }
+.heat { display: flex; gap: 8px; }
+.heat-days { display: grid; grid-template-rows: repeat(7, var(--cell)); gap: var(--gap); margin-top: 24px; flex: none; font-size: 12px; color: var(--muted); }
+.heat-days span { display: flex; align-items: center; line-height: 1; }
+.heat-scroll { overflow-x: auto; padding: 0 3px 8px 0; min-width: 0; }
+.heat-months { display: grid; grid-template-columns: repeat(var(--cols), var(--cell)); column-gap: var(--gap); height: 18px; margin-bottom: 6px; font-size: 12px; color: var(--muted); }
+.heat-months span { white-space: nowrap; line-height: 18px; }
+.heat-grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, var(--cell)); grid-auto-columns: var(--cell); gap: var(--gap); width: max-content; }
+.hc { display: block; width: var(--cell); height: var(--cell); border-radius: 3px; background: var(--border); }
+.hc.l1 { background: rgba(var(--good-rgb), 0.30); }
+.hc.l2 { background: rgba(var(--good-rgb), 0.55); }
+.hc.l3 { background: rgba(var(--good-rgb), 0.78); }
+.hc.l4 { background: var(--good); }
+.hc.fut { visibility: hidden; }
+.hc.today { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hc[data-d] { cursor: pointer; }
+.hc[data-d]:hover { outline: 2px solid var(--text); outline-offset: 1px; }
+.heat-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; margin-top: 6px; font-size: 14px; color: var(--muted); }
+.heat-legend { display: inline-flex; align-items: center; gap: 4px; }
+.heat-legend .hc { width: 12px; height: 12px; }
+.heat-tip {
+  position: absolute; z-index: 5; pointer-events: none; transform: translate(-50%, -100%);
+  padding: 8px 12px; border-radius: 8px; white-space: nowrap; font-size: 15px; line-height: 1.35;
+  background: var(--surface); border: 1px solid var(--border-strong); box-shadow: 0 8px 24px rgba(var(--shadow-rgb), 0.4);
+}
+.heat-tip b { display: block; font-family: var(--font-display); }
+.heat-tip small { color: var(--muted); font-size: 14px; }
+@media (max-width: 560px) { .activity { padding: 16px 14px 14px; } }
