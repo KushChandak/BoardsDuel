@@ -86,6 +86,14 @@ PRACTICE_MARKS_WRONG = -1       # an unanswered question scores 0
 PRACTICE_GRACE_SECONDS = 2      # an answer that reaches the server this long after the deadline still counts (network delay)
 PRACTICE_HISTORY = 20           # runs shown in the history list
 
+# Daily goal meters (home = online duels, practice page = solo practice) and the green activity
+# calendars on the profile. Both count QUESTIONS SOLVED (answered correctly), and the two sources
+# are counted separately. The day changes at midnight India time, like the daily challenge.
+GOAL_STEPS = 10                 # milestones on the meter
+GOAL_DUEL = 10                  # questions solved in duels per day to fill the home meter
+GOAL_PRACTICE = 30              # questions solved in solo practice per day to fill the practice meter
+HEAT_WEEKS = 53                 # columns of the activity calendar (about one year)
+
 # Daily challenge: one question a day, the same for every player. The day changes at
 # midnight INDIA time. One attempt per player per day (schema.sql enforces it).
 DAILY_XP = 50                   # XP for answering today's question correctly
@@ -487,8 +495,9 @@ def home():
         daily_done = conn.execute(
             "SELECT 1 FROM daily_attempts WHERE day = ? AND username = ?",
             (today_ist(), session["username"])).fetchone() is not None
+        goal = goal_info(conn, session["username"])
     return render_template("home.html", username=session["username"], xp=xp, rank=rank,
-                           daily_xp=DAILY_XP, daily_done=daily_done)
+                           daily_xp=DAILY_XP, daily_done=daily_done, goal=goal)
 
 
 # ---------------------------------------------------------------- lobby helpers
@@ -1402,6 +1411,58 @@ def build_practice(conn, username):
             "history": [dict(practice_summary(r), date=r["created_at"][:10]) for r in rows]}
 
 
+def solved_per_day(conn, username, kind, since_day):
+    """{'2026-11-13': questions solved that day} for kind 'duel' or 'practice', from since_day
+    on. Days are India days (UTC + 5:30). A duel counts the answers the player got right."""
+    if kind == "duel":
+        rows = conn.execute(
+            """SELECT date(finished_at, '+330 minutes') AS day,
+                      SUM(CASE WHEN host = :u THEN host_correct ELSE guest_correct END) AS n
+               FROM duels WHERE (host = :u OR guest = :u)
+                 AND date(finished_at, '+330 minutes') >= :since
+               GROUP BY day""", {"u": username, "since": since_day}).fetchall()
+    else:
+        rows = conn.execute(
+            """SELECT date(finished_at, 'unixepoch', '+330 minutes') AS day,
+                      SUM(correct_count) AS n
+               FROM practice_sessions
+               WHERE username = :u AND status = 'finished' AND finished_at IS NOT NULL
+                 AND date(finished_at, 'unixepoch', '+330 minutes') >= :since
+               GROUP BY day""", {"u": username, "since": since_day}).fetchall()
+    return {r["day"]: r["n"] for r in rows if r["n"]}
+
+
+def goal_json(solved, target):
+    """One goal meter. `reached` milestones are lit; `fill` (0-100) is how far the line between
+    the first and the last milestone is drawn, so it grows smoothly toward the next one."""
+    progress = solved * GOAL_STEPS / target
+    reached = min(GOAL_STEPS, int(progress))
+    if reached == 0:
+        fill = 0.0
+    elif reached >= GOAL_STEPS:
+        fill = 100.0
+    else:
+        fill = round((reached - 1 + (progress - reached)) / (GOAL_STEPS - 1) * 100, 1)
+    return {"solved": solved, "target": target, "steps": GOAL_STEPS, "reached": reached,
+            "fill": fill, "done": solved >= target}
+
+
+def goal_info(conn, username):
+    """Today's two goal meters: {'duel': {...}, 'practice': {...}}."""
+    today = today_ist()
+    return {kind: goal_json(solved_per_day(conn, username, kind, today).get(today, 0), target)
+            for kind, target in (("duel", GOAL_DUEL), ("practice", GOAL_PRACTICE))}
+
+
+def build_heat(conn, username):
+    """Numbers for the green activity calendars on the profile (one per tab)."""
+    today = today_ist()
+    since = (date.fromisoformat(today) - timedelta(days=HEAT_WEEKS * 7)).isoformat()
+    return {"today": today, "weeks": HEAT_WEEKS,
+            "duel": {"goal": GOAL_DUEL, "days": solved_per_day(conn, username, "duel", since)},
+            "practice": {"goal": GOAL_PRACTICE, "days": solved_per_day(conn, username, "practice", since)}}
+
+
 ACTIVITY_LIMIT = 3000           # newest duels / runs sent to the profile graph (the totals are always exact)
 
 
@@ -1450,6 +1511,7 @@ def build_profile(conn, username, viewer=None):
             "win_rate": round(100 * wins / played) if played else 0,
             "correct": st["correct"], "history": duel_history(conn, username),
             "practice": build_practice(conn, username), "activity": build_activity(conn, username),
+            "heat": build_heat(conn, username),
             "followers": followers, "following": following,
             "i_follow": False, "follows_me": False,
             # leagues_open: with only Bronze open every player is in it, so a page may hide the badge
@@ -1940,7 +2002,17 @@ def pick_practice_question_ids(conn, subject, syllabus, chapter, amount):
 @login_required
 def practice():
     """The practice page (setup, exam and result are all drawn by its JavaScript)."""
-    return render_template("practice.html", username=session["username"])
+    with db() as conn:
+        goal = goal_info(conn, session["username"])
+    return render_template("practice.html", username=session["username"], goal=goal)
+
+
+@app.route("/api/goals")
+@login_required
+def goals_api():
+    """Today's goal meters; the home and practice pages call this to refresh theirs."""
+    with db() as conn:
+        return no_store(jsonify(goal_info(conn, session["username"])))
 
 # Paste this into app.py, for example right after the practice() route.
 # The numbers on the page come from the settings at the top of app.py,

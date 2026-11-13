@@ -1,0 +1,54 @@
+{# Daily goal meter (home + practice). Include it with:
+   {% with kind='duel', g=goal.duel, watch='', href=... %}{% include "_goal.html" %}{% endwith %}
+   kind: 'duel' or 'practice'   g: goal.duel / goal.practice from app.py   watch: id of a screen to refresh when it is shown again #}
+<a id="goalMeter" class="goal{{ ' done' if g.done }}" data-kind="{{ kind }}" data-watch="{{ watch }}" href="{{ href }}"
+   style="--p: {{ g.fill }}%"
+   aria-label="{{ 'Duel' if kind == 'duel' else 'Practice' }} goal: {{ g.solved }} of {{ g.target }} questions solved today. Open your activity calendar.">
+  <span class="goal-head">
+    <span>{{ 'Duel' if kind == 'duel' else 'Practice' }} goal (<b data-goal-solved>{{ g.solved }}</b>/{{ g.target }} Qs)</span>
+    <span class="goal-chev" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></span>
+  </span>
+  <span class="goal-track" aria-hidden="true">
+    <span class="goal-line"><i class="goal-fill"></i></span>
+    {% for i in range(1, g.steps + 1) %}
+    <span class="goal-node{{ ' on' if i <= g.reached }}{{ ' next' if i == g.reached + 1 }}" title="{{ i * g.target // g.steps }} questions">
+      {%- if i == g.steps -%}
+      <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M3 1.5a.75.75 0 0 1 1.5 0V2h7.2c.6 0 .9.7.5 1.1L10.6 5l1.6 1.9c.4.4.1 1.1-.5 1.1H4.5v6.5a.75.75 0 0 1-1.5 0v-13Z"/></svg>
+      {%- else -%}{{ i }}{%- endif -%}
+    </span>
+    {% endfor %}
+  </span>
+</a>
+<script>
+(function () {
+  var el = document.getElementById("goalMeter");
+  if (!el || !window.fetch) return;
+  var kind = el.getAttribute("data-kind");
+  var solved = el.querySelector("[data-goal-solved]");
+  var nodes = Array.prototype.slice.call(el.querySelectorAll(".goal-node"));
+  function apply(g) {
+    el.style.setProperty("--p", g.fill + "%");
+    el.classList.toggle("done", !!g.done);
+    solved.textContent = g.solved;
+    nodes.forEach(function (n, i) {
+      n.classList.toggle("on", i < g.reached);
+      n.classList.toggle("next", i === g.reached);
+    });
+    el.setAttribute("aria-label", (kind === "duel" ? "Duel" : "Practice") + " goal: " + g.solved + " of " + g.target + " questions solved today. Open your activity calendar.");
+  }
+  function refresh() {
+    fetch("{{ url_for('goals_api') }}", { credentials: "same-origin", cache: "no-store", headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && d[kind]) apply(d[kind]); })
+      .catch(function () {});
+  }
+  // coming back with the Back button, or to a tab left open: show today's numbers
+  window.addEventListener("pageshow", function (e) { if (e.persisted) refresh(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
+  // practice page: its script shows the setup screen again after a run, so refresh then
+  var watch = document.getElementById(el.getAttribute("data-watch") || "");
+  if (watch && window.MutationObserver) {
+    new MutationObserver(function () { if (!watch.hidden) refresh(); }).observe(watch, { attributes: true, attributeFilter: ["hidden"] });
+  }
+})();
+</script>

@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=3">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/presence.css') }}">
 </head>
 <body>
@@ -176,6 +176,8 @@
 
             <div class="record" data-kind="duel"><noscript><p>Turn on JavaScript to see the charts.</p></noscript></div>
 
+            <section class="activity" id="duel-activity" data-kind="duel" aria-label="Questions solved per day"><noscript><p>Turn on JavaScript to see the calendar.</p></noscript></section>
+
             {% if is_self %}{{ theme_picker("duels") }}{% endif %}
             <hr class="divider" />
             <h2>{{ "Your recent duels" if is_self else "Recent duels" }}</h2>
@@ -216,6 +218,8 @@
             </div>
 
             <div class="record" data-kind="practice"><noscript><p>Turn on JavaScript to see the charts.</p></noscript></div>
+
+            <section class="activity" id="practice-activity" data-kind="practice" aria-label="Questions solved per day"><noscript><p>Turn on JavaScript to see the calendar.</p></noscript></section>
 
             {% if is_self %}
               {{ theme_picker("practice") }}
@@ -779,6 +783,111 @@
   });
 
   renderAll(false);
+})();
+    </script>
+
+    {# green activity calendars: questions solved per day, one square a day (like GitHub). Online Duels and Solo Practice
+       each have their own. The numbers come from build_heat() in app.py; today is India's today, so the server and the page agree. #}
+    <div id="heat-data" hidden data-heat='{{ heat|tojson }}'></div>
+    <script>
+(function () {
+  'use strict';
+  var dataEl = document.getElementById('heat-data');
+  if (!dataEl) return;
+  var H;
+  try { H = JSON.parse(dataEl.getAttribute('data-heat')); } catch (e) { return; }
+
+  var DAY = 864e5, WEEKS = H.weeks;
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var NAMES = { duel: 'duels', practice: 'solo practice' };
+  function parse(s) { var p = s.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]); }
+  function iso(ms) { return new Date(ms).toISOString().slice(0, 10); }
+  function nice(ms) { return new Date(ms).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); }
+  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
+
+  var todayMs = parse(H.today);
+  var firstSun = todayMs - new Date(todayMs).getUTCDay() * DAY - (WEEKS - 1) * 7 * DAY;   // calendar starts on a Sunday
+  var yearAgo = todayMs - 364 * DAY;
+
+  // 0 = nothing; 1-4 = how much of the day's goal was solved
+  function level(n, goal) {
+    if (!n) return 0;
+    var r = n / goal;
+    return r >= 1 ? 4 : r > 0.5 ? 3 : r > 0.25 ? 2 : 1;
+  }
+
+  function render(box) {
+    var kind = box.getAttribute('data-kind'), D = H[kind];
+    if (!D) return;
+    var goal = D.goal, days = D.days || {};
+    var cells = '', months = '', total = 0, active = 0, best = 0, prevMonth = -1, lastLabel = -9, c, r;
+
+    for (c = 0; c < WEEKS; c++) {
+      var colStart = firstSun + c * 7 * DAY, m = new Date(colStart).getUTCMonth();
+      if (m !== prevMonth) {
+        // the first column is left unlabelled when the next month starts straight after it
+        var crowded = c === 0 && new Date(colStart + 7 * DAY).getUTCMonth() !== m;
+        if (!crowded && c - lastLabel >= 3) {
+          months += '<span style="grid-column:' + (c + 1) + ' / span ' + Math.min(3, WEEKS - c) + '">' + MONTHS[m] + '</span>';
+          lastLabel = c;
+        }
+        prevMonth = m;
+      }
+      for (r = 0; r < 7; r++) {
+        var ms = colStart + r * DAY;
+        if (ms > todayMs) { cells += '<i class="hc fut"></i>'; continue; }
+        var key = iso(ms), n = days[key] || 0;
+        if (ms >= yearAgo && n) { total += n; active++; if (n > best) best = n; }
+        cells += '<i class="hc l' + level(n, goal) + (ms === todayMs ? ' today' : '') + '" data-d="' + key + '" data-n="' + n + '"></i>';
+      }
+    }
+
+    var sum = '<strong>' + total + '</strong> ' + (total === 1 ? 'question' : 'questions') + ' solved in the last year' +
+      (active ? ' \u00b7 ' + plural(active, 'active day', 'active days') + ' \u00b7 best day ' + best : '');
+    var aria = 'Questions solved in ' + NAMES[kind] + ': ' + total + ' in the last year on ' + plural(active, 'day', 'days') + '.';
+    box.innerHTML =
+      '<div class="activity-head"><h2 class="activity-title">Questions solved</h2><p class="activity-sum">' + sum + '</p></div>' +
+      '<div class="heat" role="img" aria-label="' + aria + '">' +
+        '<div class="heat-days" aria-hidden="true"><span style="grid-row:2">Mon</span><span style="grid-row:4">Wed</span><span style="grid-row:6">Fri</span></div>' +
+        '<div class="heat-scroll"><div class="heat-months" style="--cols:' + WEEKS + '">' + months + '</div><div class="heat-grid">' + cells + '</div></div>' +
+      '</div>' +
+      '<div class="heat-foot"><span>Daily goal: ' + goal + ' questions</span>' +
+        '<span class="heat-legend">Less <i class="hc l0"></i><i class="hc l1"></i><i class="hc l2"></i><i class="hc l3"></i><i class="hc l4"></i> More</span></div>' +
+      '<div class="heat-tip" hidden></div>';
+
+    var scroller = box.querySelector('.heat-scroll'), grid = box.querySelector('.heat-grid'), tip = box.querySelector('.heat-tip');
+    scroller.scrollLeft = scroller.scrollWidth;                // narrow screens: start at today, scroll back for older days
+
+    function hide() { tip.setAttribute('hidden', ''); }
+    function show(cell) {
+      var n = +cell.getAttribute('data-n'), ms = parse(cell.getAttribute('data-d'));
+      tip.innerHTML = '<b>' + (n ? plural(n, 'question', 'questions') + ' solved' : 'No questions solved') + '</b><small>' + nice(ms) +
+        (n >= goal ? ' \u00b7 goal reached' : '') + '</small>';
+      tip.removeAttribute('hidden');
+      var b = box.getBoundingClientRect(), r = cell.getBoundingClientRect(), tw = tip.offsetWidth;
+      var left = r.left - b.left + r.width / 2;
+      tip.style.left = Math.min(Math.max(left, tw / 2 + 6), b.width - tw / 2 - 6) + 'px';
+      tip.style.top = (r.top - b.top - 8) + 'px';
+    }
+    grid.addEventListener('pointerover', function (e) { var t = e.target.closest ? e.target.closest('.hc[data-d]') : null; if (t) show(t); });
+    grid.addEventListener('pointerleave', hide);
+    grid.addEventListener('click', function (e) { var t = e.target.closest ? e.target.closest('.hc[data-d]') : null; if (t) show(t); });   // touch
+    scroller.addEventListener('scroll', hide);
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('.activity[data-kind]'), render);
+
+  // A link such as /profile#practice-activity must show that tab even without ?tab=, then jump to the calendar.
+  // The jump is repeated once the page has finished loading, because fonts and charts can move things a little.
+  var id = location.hash.slice(1);
+  if (id === 'practice-activity' || id === 'duel-activity') {
+    var radio = document.getElementById(id === 'practice-activity' ? 'tab-practice' : 'tab-duels');
+    if (radio && !radio.checked) radio.checked = true;
+    window.addEventListener('load', function () {
+      var t = document.getElementById(id);
+      if (t) t.scrollIntoView({ block: 'start' });
+    });
+  }
 })();
     </script>
 

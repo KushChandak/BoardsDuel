@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=3">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/practice.css') }}">
     <script src="{{ url_for('static', filename='js/practice.js') }}" defer></script>
 </head>
@@ -22,6 +22,9 @@
 
       <!-- ============ 1. SETUP ============ -->
       <div id="setupScreen" hidden>
+        {# daily goal meter: click it to open the Solo Practice calendar on your profile. It refreshes each time this screen is shown again. #}
+        {% with kind='practice', g=goal.practice, watch='setupScreen', href=url_for('profile', tab='practice', _anchor='practice-activity') %}{% include "_goal.html" %}{% endwith %}
+
         <section class="card">
           <h2>Set up your run</h2>
           <form id="setupForm" novalidate>
