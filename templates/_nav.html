@@ -1,15 +1,127 @@
+{% set ep = request.endpoint or '' %}
+{# Slim top bar: just the brand. On the home page the daily challenge bar hangs under it. #}
 <nav class="topbar">
   <a class="brand" href="{{ url_for('home') }}">JEE Duel</a>
-  <a href="{{ url_for('home') }}">Home</a>
-  <a href="{{ url_for('practice') }}">Practice</a>
-  <a href="{{ url_for('leaderboard') }}">Leaderboard</a>
-  <a href="{{ url_for('rules') }}">Rules</a>
-  {% if is_admin %}<a href="{{ url_for('admin_home') }}">Admin</a>{% endif %}
-  <a href="{{ url_for('profile') }}">{{ session['username'] }}</a>
-  <form method="post" action="{{ url_for('logout') }}" class="inline">
-    <button class="navbtn" type="submit">Log out</button>
-  </form>
 </nav>
+
+{# The page menu is part of the page, right under the top bar (and under the daily challenge bar
+   on the home page). On wide windows it starts open; under 860px it is a drawer that starts folded. The 3-line button folds it away and brings it back. #}
+<div class="menu-row" data-page="{{ ep }}">
+  <div id="menuPanel" class="menu-panel">
+    <div class="menu-head">
+      <button id="navToggle" class="menu-btn" type="button" aria-label="Close menu"
+              aria-expanded="true" aria-controls="menuBody">
+        <span class="menu-bars" aria-hidden="true"></span>
+      </button>
+    </div>
+
+    <div id="menuBody" class="menu-body">
+      <div class="menu-inner">
+        <div class="menu-links">
+          <a href="{{ url_for('home') }}"{% if ep == 'home' %} aria-current="page"{% endif %}>Home</a>
+          <a href="{{ url_for('practice') }}"{% if ep == 'practice' %} aria-current="page"{% endif %}>Practice</a>
+          <a href="{{ url_for('leaderboard') }}"{% if ep in ('leaderboard', 'league_page') %} aria-current="page"{% endif %}>Leaderboard</a>
+          <a href="{{ url_for('rules') }}"{% if ep == 'rules' %} aria-current="page"{% endif %}>Rules</a>
+          {% if is_admin %}<a href="{{ url_for('admin_home') }}"{% if ep.startswith('admin') %} aria-current="page"{% endif %}>Admin</a>{% endif %}
+          <a href="{{ url_for('profile') }}"{% if ep == 'profile' %} aria-current="page"{% endif %}>Profile and stats</a>
+        </div>
+        <div class="menu-foot">
+          <p class="menu-user">Signed in as <strong>{{ session['username'] }}</strong></p>
+          <form method="post" action="{{ url_for('logout') }}">
+            <button class="navbtn" type="submit">Log out</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // fold the page menu away / bring it back. On wide windows it starts open (a column beside the page).
+  // Under 860px it is a drawer over the page: it starts folded, and pressing the dimmed page or Esc folds it.
+  (function () {
+    var panel = document.getElementById("menuPanel");
+    var btn = document.getElementById("navToggle");
+    var body = document.getElementById("menuBody");
+    var row = document.querySelector(".menu-row");
+    if (!panel || !btn || !body) return;
+    var narrow = matchMedia("(max-width: 859.98px)");
+
+    function setOpen(open) {
+      panel.classList.toggle("closed", !open);
+      body.inert = !open;                                  // a folded menu can't be tabbed into
+      document.body.classList.toggle("menu-folded", !open);  // the page takes the free room
+      btn.setAttribute("aria-expanded", open ? "true" : "false");
+      btn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
+    }
+    btn.addEventListener("click", function () { setOpen(panel.classList.contains("closed")); });
+
+    // starting state, without playing the folding animation
+    panel.classList.add("no-anim");
+    if (narrow.matches) setOpen(false);
+    requestAnimationFrame(function () { requestAnimationFrame(function () { panel.classList.remove("no-anim"); }); });
+
+    // the window is resized across the breakpoint: drawer <-> column
+    var onChange = function (e) { setOpen(!e.matches); };
+    if (narrow.addEventListener) narrow.addEventListener("change", onChange); else narrow.addListener(onChange);
+
+    // drawer: the dimmed page (the empty part of the menu row) and Esc fold it
+    if (row) row.addEventListener("click", function (e) { if (e.target === row && narrow.matches) setOpen(false); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && narrow.matches && !panel.classList.contains("closed")) { setOpen(false); btn.focus(); }
+    });
+  })();
+</script>
+
+<script>
+  // The yellow line of the current page slides from where it was on the page you just left.
+  // It runs in every browser, so it does not depend on page-transition support.
+  (function () {
+    var KEY = "menuLine";
+    var panel = document.getElementById("menuPanel");
+    var links = document.querySelector(".menu-links");
+    var cur = links && links.querySelector('a[aria-current="page"]');
+    if (!panel || !cur) return;
+
+    // 1) leaving: remember where the line is (measured from the top of the menu links)
+    addEventListener("pagehide", function () {
+      try {
+        if (panel.classList.contains("closed")) { sessionStorage.removeItem(KEY); return; }
+        sessionStorage.setItem(KEY, JSON.stringify({
+          top: cur.getBoundingClientRect().top - links.getBoundingClientRect().top,
+          h: cur.offsetHeight, t: Date.now()
+        }));
+      } catch (e) {}
+    });
+
+    // 2) arriving: start the line at the old place and let it crawl to the new one.
+    //    It starts slowly and speeds up the closer it gets, then stops dead on the option (like a click).
+    //    Fast: about 0.18s for one option, 0.34s at most. The longer the trip, the longer it takes.
+    //    It does NOT look at "reduce motion": it is one small line, and it is the only thing that shows
+    //    where you came from. (To respect that setting again, add this line below:
+    //    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; )
+    var old;
+    try { old = JSON.parse(sessionStorage.getItem(KEY) || "null"); sessionStorage.removeItem(KEY); } catch (e) {}
+    if (!old || Date.now() - old.t > 10000) return;                // nothing saved, or a visit from long ago
+    if (!cur.animate) return;
+    var top = cur.getBoundingClientRect().top - links.getBoundingClientRect().top;
+    var dy = old.top - top;
+    var line = getComputedStyle(cur, "::before");
+    var inset = (parseFloat(line.top) || 0) + (parseFloat(line.bottom) || 0);   // line = option height minus this
+    var grow = (old.h - inset) / (cur.offsetHeight - inset);
+    if (Math.abs(dy) < 1 && Math.abs(grow - 1) < 0.01) return;     // same option (e.g. League -> All time)
+    var pitch = cur.offsetHeight + (parseFloat(getComputedStyle(links).rowGap) || 0);   // one option down
+    var steps = Math.max(1, Math.abs(dy) / pitch);
+    var ms = Math.min(340, Math.round(130 + 50 * steps));
+    try {
+      cur.animate(
+        [{ transform: "translateY(" + dy + "px) scaleY(" + grow + ")" }, { transform: "none" }],
+        { duration: ms, easing: "cubic-bezier(0.35, 0, 1, 0.85)", fill: "backwards", pseudoElement: "::before" }
+      );
+    } catch (e) {}
+  })();
+</script>
+
 <script src="{{ url_for('static', filename='js/presence.js') }}" defer></script>
 {# duel invite popups: the script reads these two values; the nav is not on the duel or lobby pages #}
 <div id="duelInviteConfig" hidden data-poll="{{ url_for('invites_poll') }}" data-csrf="{{ csrf_token() }}"></div>

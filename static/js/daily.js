@@ -1,4 +1,4 @@
-// Daily challenge: the pull-out "window shade" on the home page.
+// Daily challenge: the pull-down "window shade" on the home page.
 // The server picks the question, decides if the answer is right and pays the XP.
 // This file only draws the shade, shows the question, and sends the player's answer.
 (function () {
@@ -72,34 +72,34 @@
   });
 
   // pulling the bar like a window shade (mouse or finger)
-  var dragging = false, moved = false, startX = 0, startP = 0, travel = 1, lastX = 0, lastT = 0, vx = 0;
+  var dragging = false, moved = false, startY = 0, startP = 0, travel = 1, lastY = 0, lastT = 0, vy = 0;
 
   tab.addEventListener("pointerdown", function (e) {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     dragging = true;
     moved = false;
-    startX = lastX = e.clientX;
+    startY = lastY = e.clientY;
     lastT = e.timeStamp;
-    vx = 0;
+    vy = 0;
     startP = progress;
-    travel = Math.max(1, shade.offsetWidth - tab.offsetWidth);   // how far the bar can travel
+    travel = Math.max(1, shade.offsetHeight - tab.offsetHeight);   // how far the bar can travel (down)
     try { tab.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   });
 
   tab.addEventListener("pointermove", function (e) {
     if (!dragging) return;
-    var dx = e.clientX - startX;
+    var dy = e.clientY - startY;
     if (!moved) {
-      if (Math.abs(dx) < 6) return;         // a tiny wobble is still a click
+      if (Math.abs(dy) < 6) return;         // a tiny wobble is still a click
       moved = true;
       shade.classList.add("dragging");      // follow the finger with no delay
       panel.inert = false;                  // show the content while it is being pulled
     }
     var dt = Math.max(1, e.timeStamp - lastT);
-    vx = (e.clientX - lastX) / dt;          // px per ms, for flicks
-    lastX = e.clientX;
+    vy = (e.clientY - lastY) / dt;          // px per ms, for flicks
+    lastY = e.clientY;
     lastT = e.timeStamp;
-    setProgress(startP + dx / travel);
+    setProgress(startP + dy / travel);
   });
 
   function endDrag(e, cancelled) {
@@ -111,7 +111,7 @@
     setTimeout(function () { justDragged = false; }, 0);
     var open;
     if (cancelled) open = isOpen;
-    else if (Math.abs(vx) > 0.5) open = vx > 0;                     // a quick flick decides
+    else if (Math.abs(vy) > 0.5) open = vy > 0;                     // a quick flick down opens, up closes
     else open = startP < 0.5 ? progress > 0.35 : progress > 0.65;   // otherwise how far it went
     if (open === isOpen) { setProgress(open ? 1 : 0); panel.inert = !open; }   // springs back
     else setOpen(open);
@@ -193,7 +193,7 @@
   function updateTab() {
     var done = !!(state && state.answered);
     tab.classList.toggle("done", done);
-    tabText.textContent = done ? "Daily Challenge \u2713 done" : "Daily Challenge +" + XP + "XP";
+    tabText.textContent = done ? "Today's daily challenge completed \u2713" : "Daily Challenge +" + XP + "XP";
   }
 
   buttons.forEach(function (b) {

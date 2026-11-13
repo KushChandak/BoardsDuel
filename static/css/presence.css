@@ -13,7 +13,7 @@
   top: -1px;
   flex: none;
 }
-.pdot.on { background: var(--good); box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.18); }
+.pdot.on { background: var(--good); box-shadow: 0 0 0 3px rgba(var(--good-rgb), 0.18); }
 .pdot.off { background: transparent; border: 2px solid var(--muted); }
 
 /* the word under the name on a profile: "Online" or "Offline" */

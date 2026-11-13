@@ -1,5 +1,12 @@
 /* JEE Duel: shared stylesheet for home, duel, lobby, result, leaderboard, profile */
-:root {
+:root, [data-theme="default"], .theme-swatch[data-t="default"] {
+  /* profile record chart colours */
+  --win: #4f8cf0;
+  --draw: #e3c45c;
+  --loss: #c2455b;
+  --on-win: #0b1020;
+  --on-draw: #2a2108;
+  --on-loss: #fff;
   --bg: #0e1116;
   --surface: #171b22;
   --border: #262c36;
@@ -10,12 +17,119 @@
   --rival: #5cd6e0;
   --good: #4ade80;
   --bad: #ff6b6b;
+  /* the same colours as "r, g, b" so a see-through tint can follow the theme:
+     rgba(var(--accent-rgb), 0.1). Every theme sets these together with the colours above. */
+  --bg-rgb: 14, 17, 22;
+  --accent-rgb: 255, 181, 71;
+  --good-rgb: 74, 222, 128;
+  --bad-rgb: 255, 107, 107;
+  --win-rgb: 79, 140, 240;
+  --shadow-rgb: 0, 0, 0;
+  /* text on the fixed gold / silver / bronze / league colours: always dark, in every theme */
+  --on-medal: #0e1116;
   /* The question PNGs are light grey text on a transparent background,
      so the board uses the page colour. Change this one value to retint it. */
   --question-bg: var(--bg);
   --font-body: Inter, system-ui, sans-serif;
   --font-display: "Space Grotesk", Inter, sans-serif;
 }
+
+/* ---------- themes ----------
+   The Default look is the :root block above. Every other theme sets the same variables on <html data-theme="...">
+   (the server writes the player's saved theme there, see set_theme() in app.py).
+   The ".theme-swatch" lines let the picker on the profile page draw a small preview of each theme with its own colours.
+   Gold / silver / bronze and the league badge colours stay the same in every theme. */
+
+/* Blue & Cream: warm paper, ink-blue text, a vivid cobalt accent, teal for the rival.
+   The question images are light text, so the question board stays a deep navy "slate" on the cream page. */
+[data-theme="modern-blue-cream"], .theme-swatch[data-t="modern-blue-cream"] {
+  --bg: #f5f1e8;
+  --surface: #fffdf8;
+  --border: #e4dcca;
+  --border-strong: #cfc4ad;
+  --text: #101b3a;
+  --muted: #566080;
+  --accent: #2b50e6;
+  --rival: #0e7f8c;
+  --good: #15803d;
+  --bad: #c62f3e;
+  --win: #2b50e6;
+  --draw: #d9a21b;
+  --loss: #c2455b;
+  --on-win: #ffffff;
+  --on-draw: #2a2108;
+  --on-loss: #ffffff;
+  --bg-rgb: 245, 241, 232;
+  --accent-rgb: 43, 80, 230;
+  --good-rgb: 21, 128, 61;
+  --bad-rgb: 198, 47, 62;
+  --win-rgb: 43, 80, 230;
+  --shadow-rgb: 16, 27, 58;
+  --question-bg: #13204a;
+  color-scheme: light;
+}
+
+/* Blue & Black: ink-black with a blue tint, electric blue accent, warm amber for the rival. */
+[data-theme="modern-blue-black"], .theme-swatch[data-t="modern-blue-black"] {
+  --bg: #080c16;
+  --surface: #0f1626;
+  --border: #1b2742;
+  --border-strong: #2d3f66;
+  --text: #e8eeff;
+  --muted: #8c9bc0;
+  --accent: #4c8dff;
+  --rival: #ffb454;
+  --good: #34d399;
+  --bad: #ff5c7a;
+  --win: #4c8dff;
+  --draw: #f2c94c;
+  --loss: #e0526e;
+  --on-win: #06101f;
+  --on-draw: #2a2108;
+  --on-loss: #ffffff;
+  --bg-rgb: 8, 12, 22;
+  --accent-rgb: 76, 141, 255;
+  --good-rgb: 52, 211, 153;
+  --bad-rgb: 255, 92, 122;
+  --win-rgb: 76, 141, 255;
+  --shadow-rgb: 0, 0, 0;
+  color-scheme: dark;
+}
+
+/* Violet Night: deep plum, orchid accent, peach for the rival. */
+[data-theme="modern-violet-night"], .theme-swatch[data-t="modern-violet-night"] {
+  --bg: #120e1b;
+  --surface: #1b1527;
+  --border: #2c2340;
+  --border-strong: #43375f;
+  --text: #f2edff;
+  --muted: #a094be;
+  --accent: #b38cff;
+  --rival: #ff9f80;
+  --good: #4ade9f;
+  --bad: #ff6b8a;
+  --win: #b38cff;
+  --draw: #f4c95d;
+  --loss: #e5547a;
+  --on-win: #140c26;
+  --on-draw: #2a2108;
+  --on-loss: #ffffff;
+  --bg-rgb: 18, 14, 27;
+  --accent-rgb: 179, 140, 255;
+  --good-rgb: 74, 222, 159;
+  --bad-rgb: 255, 107, 138;
+  --win-rgb: 179, 140, 255;
+  --shadow-rgb: 0, 0, 0;
+  color-scheme: dark;
+}
+
+/* Gold / silver / bronze text needs darker shades on the cream page to stay readable */
+[data-theme="modern-blue-cream"] .stats > div.rank-1 { --m1: #d9a21b; --m2: #9a6b00; --glow: rgba(217, 162, 27, 0.25); }
+[data-theme="modern-blue-cream"] .stats > div.rank-2 { --m1: #8a97a8; --m2: #5d6b7e; --glow: rgba(93, 107, 126, 0.20); }
+[data-theme="modern-blue-cream"] .stats > div.rank-3 { --m1: #d07a3a; --m2: #9a4d17; --glow: rgba(176, 96, 40, 0.25); }
+[data-theme="modern-blue-cream"] .lx-stat.main.r1 { --rk: #a97800; }
+[data-theme="modern-blue-cream"] .lx-stat.main.r2 { --rk: #66758a; }
+[data-theme="modern-blue-cream"] .lx-stat.main.r3 { --rk: #b4561d; }
 
 * { box-sizing: border-box; }
 
@@ -50,14 +164,18 @@ h1 {
 h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
 .subtitle { text-align: center; color: var(--muted); margin: 0 16px 8px; }
 
-/* ---------- nav ---------- */
+/* ---------- nav: slim top bar + page menu ---------- */
 .topbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 24px;
-  padding: 16px clamp(16px, 4vw, 48px);
+  gap: 14px;
+  padding: 10px clamp(16px, 4vw, 48px);
   border-bottom: 1px solid var(--border);
+  /* follows the screen: always at the very top while you scroll */
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: var(--bg);
 }
 .topbar .brand {
   display: inline-flex;
@@ -75,7 +193,6 @@ h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
   height: 14px;
   background: var(--accent);
 }
-.topbar a:not(.brand) { font-size: 18px; padding: 10px 0; }
 .topbar .inline { margin: 0; }
 .navbtn {
   min-height: 40px;
@@ -88,6 +205,230 @@ h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
   cursor: pointer;
 }
 .navbtn:hover { border-color: var(--muted); }
+
+/* the page menu: part of the page, right under the top bar
+   (on the home page daily.css pushes it below the daily challenge bar) */
+.menu-row { padding: 14px clamp(16px, 4vw, 48px) 0; }
+
+/* a soft panel: close to the page colour, but you can still tell it apart */
+.menu-panel {
+  max-width: 360px;
+  padding: 16px;
+  background: color-mix(in srgb, var(--surface) 60%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+.menu-head { display: flex; align-items: center; gap: 16px; }
+
+/* the 3-line button: big and easy to see */
+.menu-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 60px;
+  height: 60px;
+  padding: 0;
+  background: color-mix(in srgb, var(--accent) 82%, var(--bg));   /* a touch softer than the full accent */
+  color: var(--bg);
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(var(--accent-rgb), 0.22);
+  cursor: pointer;
+}
+.menu-btn:hover { filter: brightness(1.1); }
+.menu-bars {
+  display: block;
+  width: 30px;
+  height: 4px;
+  background: currentColor;
+  border-radius: 2px;
+  box-shadow: 0 -10px 0 currentColor, 0 10px 0 currentColor;
+}
+
+/* folding: the body eases to zero height */
+.menu-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.menu-inner { min-height: 0; overflow: hidden; }
+.menu-panel.closed .menu-body {
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 0.35s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.35s;
+}
+
+.menu-links { display: flex; flex-direction: column; gap: 18px; padding: 22px 4px 4px; }
+.menu-links a {
+  position: relative;
+  display: block;
+  padding: 16px 16px;
+  border-left: 3px solid transparent;
+  border-radius: 10px;
+  color: var(--muted);
+  font: 500 20px var(--font-body);
+  overflow-wrap: anywhere;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+.menu-links a:hover { background: var(--bg); color: var(--text); }
+.menu-links a[aria-current="page"] {
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 600;
+}
+/* the yellow line of the current page. When you go to another page, the small script in _nav.html
+   slides it from the old option to the new one (it works in every browser) */
+.menu-links a[aria-current="page"]::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  transform-origin: top;            /* the sliding script stretches it from the top */
+}
+
+.menu-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 24px 4px 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+.menu-user { margin: 0; padding: 0 4px; color: var(--muted); font-size: 20px; overflow-wrap: anywhere; }
+.menu-user strong { color: var(--text); font-weight: 600; }
+.menu-foot form { margin: 0; }
+.menu-foot .navbtn { width: 100%; min-height: 44px; }
+
+/* ---------- smooth page changes ----------
+   Every page loads this file, so every page opts in. The top bar and the menu keep their own
+   names, so they stay put (or glide) while only the page itself fades and rises a little.
+   Browsers without support, and people who asked for less motion, get normal page loads. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+
+  .topbar { view-transition-name: topbar; }
+  .menu-panel { view-transition-name: menu; }
+
+  /* the page: NO fade. The old page stays until the new one is ready, then it swaps at once.
+     (The old fade-out/fade-in dipped the whole page to transparent for a moment: that was the flicker.) */
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+  /* the menu glides to its new place (on pages where it sits lower or higher). Only the NEW menu is
+     shown, at full strength from the first frame: a fading copy of the old menu would leave a ghost
+     of the yellow line behind while the real one slides. */
+  ::view-transition-group(menu) {
+    animation-duration: 0.45s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  ::view-transition-old(menu) { display: none; }
+  ::view-transition-new(menu) { animation: none; }
+}
+
+/* ---------- where the menu goes: the same layout at every window size ----------
+   860px and wider: the menu is a column on the left and the page sits to its right. --col is the room
+     the menu takes. Folding the menu gives the room back and the page glides to the middle.
+   Under 860px there is no room beside it, so the menu becomes a drawer: its 3-line button sits on the
+     top bar, always at the same spot (open or folded), and the menu opens OVER the page. Nothing on the
+     page moves or drops down. */
+@media (min-width: 860px) {
+  body {
+    --col: 296px;
+    padding-inline: var(--col) 0;
+    transition: padding 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  body.menu-folded { --col: 0px; }
+  .topbar {
+    margin-inline: calc(-1 * var(--col)) 0;
+    transition: margin 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .menu-row {
+    position: fixed;                 /* follows the screen: stays at the same spot while you scroll */
+    z-index: 90;                     /* under the top bar and the invite popups */
+    left: 0;
+    width: 296px;
+    padding: 14px 8px 0 8px;         /* only 8px from the left edge of the screen */
+    pointer-events: none;            /* the empty part never blocks the page */
+  }
+  .menu-panel {
+    max-width: none;
+    pointer-events: auto;
+    max-height: calc(100vh - 110px);   /* a tall menu on a short screen scrolls instead of running off it */
+    overflow-y: auto;
+  }
+  .menu-panel.closed { width: fit-content; }
+}
+/* every page (home, practice, leaderboard, rules, ...): at 860px and wider the page is centred in the room
+   BESIDE the menu, at every window size. Folding the menu sets --col to 0 and the page glides to the screen centre. */
+
+@media (max-width: 859.98px) {
+  .topbar { padding-left: 72px; }                    /* room for the menu button on the left */
+  body > .menu-row {
+    position: fixed;
+    z-index: 110;                                    /* over the top bar and the daily challenge bar */
+    top: 0;
+    left: 10px;
+    width: min(340px, calc(100vw - 20px));
+    margin: 0;                                       /* (daily.css gives the stacked menu a 1 cm margin) */
+    padding: 0;
+    pointer-events: none;
+  }
+  /* the dimmed page behind an open drawer; pressing it folds the menu */
+  body > .menu-row::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: rgba(6, 8, 12, 0.62);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.3s ease, visibility 0s linear 0.3s;
+  }
+  body > .menu-row:has(.menu-panel:not(.closed))::before {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transition: opacity 0.3s ease;
+  }
+  .menu-panel {
+    pointer-events: auto;
+    max-width: none;
+    width: 56px;                                     /* folded: just the button (44px + 6px around it) */
+    padding: 6px;
+    background: transparent;
+    border-color: transparent;
+    max-height: calc(100vh - 12px);
+    max-height: calc(100dvh - 12px);                 /* a tall menu on a short phone scrolls */
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+  }
+  .menu-panel:not(.closed) {
+    width: 100%;
+    background: var(--surface);
+    border-color: var(--border-strong);
+    box-shadow: 0 18px 48px rgba(var(--shadow-rgb), 0.6);
+  }
+  .menu-btn { width: 44px; height: 44px; border-radius: 10px; box-shadow: none; }
+  .menu-bars { width: 22px; height: 3px; box-shadow: 0 -7px 0 currentColor, 0 7px 0 currentColor; }
+  .menu-links { gap: 6px; padding: 14px 2px 2px; }
+  .menu-links a { padding: 13px 14px; font-size: 19px; }
+  .menu-links a[aria-current="page"]::before { top: 8px; bottom: 8px; }
+  .menu-foot { margin: 16px 2px 2px; }
+  .menu-user { font-size: 18px; }
+}
+/* while the page loads the menu is put in its starting state without animating */
+.menu-panel.no-anim, .menu-panel.no-anim * { transition: none !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-body, .menu-panel.closed .menu-body { transition: none; }
+  body, .topbar, .menu-panel, .menu-row::before { transition: none; }
+}
 
 /* ---------- layout ---------- */
 .container {
@@ -111,7 +452,7 @@ h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
   padding: 12px 14px;
   border: 1px solid var(--bad);
   border-radius: 8px;
-  background: rgba(255, 107, 107, 0.08);
+  background: rgba(var(--bad-rgb), 0.08);
   color: var(--bad);
   font-size: 17px;
 }
@@ -324,7 +665,7 @@ input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 0; 
   color: var(--bg);
   border-radius: 12px;
   font: 600 16px/1.3 var(--font-body);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 14px rgba(var(--shadow-rgb), 0.4);
   animation: bubble-pop 0.18s ease-out;
 }
 .bubble.theirs { left: auto; right: 0; background: var(--rival); }
@@ -352,7 +693,7 @@ table { width: 100%; border-collapse: collapse; font-size: 18px; }
 th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
 th { font-size: 16px; font-weight: 500; color: var(--muted); }
 td:first-child, th:first-child { width: 56px; }
-tr.me td { background: rgba(255, 181, 71, 0.08); }
+tr.me td { background: rgba(var(--accent-rgb), 0.08); }
 tr.me td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 tr.gap td { text-align: center; color: var(--muted); }
 td a { color: var(--text); }
@@ -421,7 +762,7 @@ td.draw { color: var(--muted); font-weight: 600; }
   font-family: var(--font-display);
   font-size: 28px;
   font-weight: 700;
-  color: var(--bg);
+  color: var(--on-medal);
 }
 .league-title { margin-right: auto; min-width: 0; }
 .league-title h2 { margin: 0; }
@@ -446,7 +787,7 @@ td.draw { color: var(--muted); font-weight: 600; }
 .tier.current {
   background: var(--bronze);
   border-color: var(--bronze);
-  color: var(--bg);
+  color: var(--on-medal);
   font-weight: 600;
   opacity: 1;
 }
@@ -459,12 +800,12 @@ td.draw { color: var(--muted); font-weight: 600; }
 .league tr.zone td { padding: 10px 14px 6px; border-bottom: 0; font-size: 15px; font-weight: 600; }
 .league tr.zone.up td { color: var(--good); }
 .league tr.zone.down td { color: var(--bad); }
-.league tr.up td { background: rgba(74, 222, 128, 0.05); }
-.league tr.down td { background: rgba(255, 107, 107, 0.05); }
+.league tr.up td { background: rgba(var(--good-rgb), 0.05); }
+.league tr.down td { background: rgba(var(--bad-rgb), 0.05); }
 .league tr.zone td { background: transparent; }
 .league tr.up td:first-child { box-shadow: inset 3px 0 0 var(--good); }
 .league tr.down td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
-.league tr.me td { background: rgba(255, 181, 71, 0.1); }
+.league tr.me td { background: rgba(var(--accent-rgb), 0.1); }
 .league tr.me td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .mv { margin-left: 8px; font-size: 12px; }
 .mv.up { color: var(--good); }
@@ -475,47 +816,77 @@ td.draw { color: var(--muted); font-weight: 600; }
   .league-timer { align-items: flex-start; }
 }
 
-/* ---------- profile: rank medal, record ring, verdict ---------- */
-/* medal colours for rank 1 / 2 / 3 (the ring and crown read --m1 and --m2) */
-.rank-1 { --m1: #ffe08a; --m2: #e0a21a; --mt: rgba(224, 162, 26, 0.16); }
-.rank-2 { --m1: #eef2f6; --m2: #9aa7b6; --mt: rgba(154, 167, 182, 0.16); }
-.rank-3 { --m1: #ecaa6a; --m2: #a8672a; --mt: rgba(168, 103, 42, 0.18); }
-.stats .rank { position: relative; }
-.stats .rank[class*="rank-"] {
+/* ---------- profile: rank medal, record ring, verdict, tabs ---------- */
+/* rank 1 / 2 / 3: gold, silver, bronze. Looped and subtle: the colour of the number flows
+   through the metal and the glow around the box slowly breathes. No hover movement. */
+.stats > div.rank-1 { --m1: #fff0a8; --m2: #f2b705; --glow: rgba(242, 183, 5, 0.30); }
+.stats > div.rank-2 { --m1: #f4f7fb; --m2: #aeb8c6; --glow: rgba(190, 200, 215, 0.26); }
+.stats > div.rank-3 { --m1: #f0b27a; --m2: #c2702d; --glow: rgba(205, 127, 50, 0.30); }
+.stats > div.rank-1, .stats > div.rank-2, .stats > div.rank-3 {
   border-color: var(--m2);
-  background: linear-gradient(160deg, var(--mt), var(--bg) 75%);
+  background: linear-gradient(160deg, var(--glow), transparent 70%), var(--bg);
+  animation: medal-glow 3.6s ease-in-out infinite;
 }
-.stats .rank[class*="rank-"] strong { color: var(--m1); }
-.crown { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; fill: url(#crown-grad); }
-
-.record { display: flex; flex-wrap: wrap; align-items: center; gap: 28px 44px; margin-top: 28px; }
-
-/* the ring: 3 circles drawn with only part of their outline showing (see profile.html) */
-.donut { position: relative; flex: none; width: 240px; max-width: 100%; aspect-ratio: 1; margin-inline: auto; }
-.ring { display: block; width: 100%; height: 100%; overflow: visible; }   /* visible: a hovered slice slides out of the box */
-.ring circle { fill: none; stroke-width: 15; }
-.ring .track { stroke: var(--border); }
-.arc { transition: transform 0.2s ease; }
-.arc.win circle { stroke: var(--good); }
-.arc.draw circle { stroke: var(--muted); }
-.arc.loss circle { stroke: var(--bad); }
-.arc text {
-  fill: var(--bg);
-  font: 700 6.4px var(--font-display);
-  text-anchor: middle;
-  dominant-baseline: central;
+.stats > div.rank-1 strong, .stats > div.rank-2 strong, .stats > div.rank-3 strong {
+  background: linear-gradient(100deg, var(--m2) 0%, var(--m1) 25%, var(--m2) 50%, var(--m1) 75%, var(--m2) 100%);
+  background-size: 200% 100%;              /* moving it by one box width = exactly one repeat, so the loop has no jump */
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: medal-flow 4.5s linear infinite;
+}
+/* crown in the top-right corner of the rank 1 / 2 / 3 box */
+.stats > div.rank { position: relative; }
+.crown {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 30px;
+  height: 30px;
+  fill: url(#crown-grad);
+  transform: rotate(10deg);
+  filter: drop-shadow(0 0 6px var(--glow));
   pointer-events: none;
 }
-/* invisible zones that catch the mouse; they never move, so the hover doesn't flicker */
-.ring .hit { stroke: transparent; pointer-events: stroke; }
-/* a hovered slice (or its legend row) slides outwards along its middle angle (--a) */
-.ring:has(.hit.win:hover) .arc.win,
-.record:has(.legend li.win:hover) .arc.win,
-.ring:has(.hit.draw:hover) .arc.draw,
-.record:has(.legend li.draw:hover) .arc.draw,
-.ring:has(.hit.loss:hover) .arc.loss,
-.record:has(.legend li.loss:hover) .arc.loss {
-  transform: translate(calc(sin(var(--a)) * 2.5px), calc(cos(var(--a)) * -2.5px));
+@keyframes medal-flow { from { background-position: 0% 0; } to { background-position: 100% 0; } }
+@keyframes medal-glow {
+  0%, 100% { box-shadow: 0 0 10px var(--glow); }
+  50%      { box-shadow: 0 0 26px var(--glow); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stats > div.rank-1, .stats > div.rank-2, .stats > div.rank-3,
+  .stats > div.rank-1 strong, .stats > div.rank-2 strong, .stats > div.rank-3 strong { animation: none; }
+  .stats > div.rank-1, .stats > div.rank-2, .stats > div.rank-3 { box-shadow: 0 0 18px var(--glow); }
+}
+
+/* record donut (profile) */
+.record {
+  margin-top: 28px;
+  padding: 20px 24px 36px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.donut {
+  --size: min(300px, calc(100vw - 112px));
+  --ring: calc(var(--size) * 0.23);                  /* thickness of the coloured band (23 of the 100 svg units) */
+  position: relative;
+  flex: none;
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  box-shadow:
+    0 18px 48px rgba(var(--shadow-rgb), 0.55),
+    0 0 72px rgba(var(--win-rgb), 0.14);
+}
+/* the hole: same colour as the box behind the chart */
+.donut::before {
+  content: "";
+  position: absolute;
+  inset: var(--ring);
+  border-radius: 50%;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border), 0 0 18px rgba(var(--shadow-rgb), 0.5);
 }
 .donut-center {
   position: absolute;
@@ -524,53 +895,61 @@ td.draw { color: var(--muted); font-weight: 600; }
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  pointer-events: none;
+  pointer-events: none;              /* so the slices underneath can be hovered */
 }
-.donut-center strong { font: 700 44px/1 var(--font-display); }
-.donut-center small { color: var(--muted); font-size: 16px; }
+.donut-center strong { font-family: var(--font-display); font-size: 48px; line-height: 1.05; }
+.donut-center small { color: var(--muted); font-size: 17px; }
 
-.side { flex: 1 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+/* the ring: drawn as SVG so the edges are smooth and each slice can move on its own */
+.ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ring circle { fill: none; stroke: var(--c); stroke-width: 23; }
+.ring .track { stroke: var(--border); }
+.arc { transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), filter 0.35s ease; }
+.arc.win  { --c: var(--win);  --on: var(--on-win); }
+.arc.draw { --c: var(--draw); --on: var(--on-draw); }
+.arc.loss { --c: var(--loss); --on: var(--on-loss); }
+.arc text {
+  fill: var(--on);
+  font: 700 6.6px var(--font-display);       /* px here = svg units: 6.6 units is about 20px on screen */
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+/* invisible hover zones on top of the slices; they stay still while the slices move */
+.ring .hit { stroke: transparent; pointer-events: stroke; }
+/* hovered slice eases out along its own middle angle (--a); the other slices dim */
+.ring:has(.hit.win:hover)  .arc.win,
+.ring:has(.hit.draw:hover) .arc.draw,
+.ring:has(.hit.loss:hover) .arc.loss {
+  /* scale about the ring's centre (50, 50): the slice stays a part of the ring and grows evenly along its whole length */
+  transform: translate(50px, 50px) scale(1.07) translate(-50px, -50px);
+  filter: drop-shadow(0 3px 6px rgba(var(--shadow-rgb), 0.6));
+}
+.ring:has(.hit.win:hover)  .arc:not(.win),
+.ring:has(.hit.draw:hover) .arc:not(.draw),
+.ring:has(.hit.loss:hover) .arc:not(.loss) { filter: brightness(0.55); }   /* not opacity: that would show the overlap between slices */
+@media (prefers-reduced-motion: reduce) { .arc { transition: none; } }
+
+.side { display: flex; flex-direction: column; gap: 20px; min-width: 260px; max-width: 380px; }
 .legend { list-style: none; margin: 0; padding: 0; }
 .legend li {
   display: grid;
-  grid-template-columns: 14px 1fr auto 3.4em;
+  grid-template-columns: 16px 1fr auto 72px;
   align-items: center;
-  gap: 12px;
-  padding: 10px 0;
+  gap: 16px;
+  padding: 16px 0;
   border-bottom: 1px solid var(--border);
-  font-size: 18px;
 }
 .legend li:last-child { border-bottom: 0; }
-.legend .dot { width: 14px; height: 14px; border-radius: 3px; background: var(--muted); }
-.legend .win .dot { background: var(--good); }
-.legend .loss .dot { background: var(--bad); }
+.legend .dot { width: 16px; height: 16px; border-radius: 5px; background: var(--c); }
+.legend .win  { --c: var(--win); }
+.legend .draw { --c: var(--draw); }
+.legend .loss { --c: var(--loss); }
 .legend .lbl { color: var(--muted); }
-.legend li:hover .lbl { color: var(--text); }
-.legend .num { font: 700 22px var(--font-display); }
-.legend .pct { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.legend .num { font-family: var(--font-display); font-weight: 700; font-size: 26px; }
+.legend .pct { text-align: right; font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
-/* the comment next to the ring (own profile only) */
-.verdict {
-  padding: 14px 16px;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-left: 4px solid var(--muted);
-  border-radius: 8px;
-}
-.verdict strong { display: block; font: 700 21px var(--font-display); }
-.verdict p { margin: 4px 0 0; color: var(--muted); font-size: 17px; }
-.verdict.good { border-left-color: var(--good); }
-.verdict.good strong { color: var(--good); }
-.verdict.even { border-left-color: var(--rival); }
-.verdict.even strong { color: var(--rival); }
-.verdict.push { border-left-color: var(--accent); }
-.verdict.push strong { color: var(--accent); }
-
-@media (max-width: 560px) {
-  .donut { width: 210px; }
-  .legend li { font-size: 17px; }
-}
-@media (prefers-reduced-motion: reduce) { .arc { transition: none; } }
 /* ---------- league tiers: colours, badges, tabs ---------- */
 /* Each .lg-N sets the three colours the badge icons read (see _league_icons.html):
    --lg1 light, --lg2 main, --lgd dark. Put the class on the badge or any parent. */
@@ -589,23 +968,23 @@ td.draw { color: var(--muted); font-weight: 600; }
 
 .tiers .tier { display: inline-flex; align-items: center; opacity: 1; }
 .tiers a.tier:hover { border-color: var(--lg2); color: var(--text); }
-.tier.current { background: var(--lg2); border-color: var(--lg2); color: var(--bg); font-weight: 600; }
-.tiers a.tier.current { color: var(--bg); }
+.tier.current { background: var(--lg2); border-color: var(--lg2); color: var(--on-medal); font-weight: 600; }
+.tiers a.tier.current { color: var(--on-medal); }
 .tier.locked { opacity: 0.45; border-style: dashed; }
 .tier .you {
   margin-left: 8px; padding: 0 7px; border-radius: 6px;
   background: var(--border); color: var(--text); font-size: 13px; font-weight: 600;
 }
-.tier.current .you { background: rgba(14, 17, 22, 0.25); color: var(--bg); }
+.tier.current .you { background: rgba(var(--bg-rgb), 0.25); color: var(--on-medal); }
 .league-stats > div:first-child strong { color: var(--lg2, var(--bronze)); }
 
 .pos {
   display: inline-grid; place-items: center; min-width: 34px; height: 34px; padding: 0 8px;
   border-radius: 17px; font-family: var(--font-display); font-weight: 700;
 }
-.pos.p1 { background: linear-gradient(160deg, #ffe08a, #e0a21a); color: var(--bg); }
-.pos.p2 { background: linear-gradient(160deg, #eef2f6, #9aa7b6); color: var(--bg); }
-.pos.p3 { background: linear-gradient(160deg, #ecaa6a, #a8672a); color: var(--bg); }
+.pos.p1 { background: linear-gradient(160deg, #ffe08a, #e0a21a); color: var(--on-medal); }
+.pos.p2 { background: linear-gradient(160deg, #eef2f6, #9aa7b6); color: var(--on-medal); }
+.pos.p3 { background: linear-gradient(160deg, #ecaa6a, #a8672a); color: var(--on-medal); }
 .you-tag {
   margin-left: 8px; padding: 1px 9px; border: 1px solid var(--accent); border-radius: 8px;
   color: var(--accent); font-size: 13px; font-weight: 600;
@@ -656,15 +1035,15 @@ td.act form { margin: 0; }
 .btn.off { opacity: 0.4; cursor: not-allowed; }
 
 /* ---------- league zones: clear green (moves up) and red (moves down) ---------- */
-.league tr.up td { background: rgba(74, 222, 128, 0.12); }
-.league tr.down td { background: rgba(255, 107, 107, 0.12); }
+.league tr.up td { background: rgba(var(--good-rgb), 0.12); }
+.league tr.down td { background: rgba(var(--bad-rgb), 0.12); }
 .league tr.up td:first-child { box-shadow: inset 4px 0 0 var(--good); }
 .league tr.down td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
 .league tr.zone td { padding: 10px 14px; border-bottom: 0; font-size: 15px; font-weight: 700; }
-.league tr.zone.up td { background: rgba(74, 222, 128, 0.22); color: var(--good); }
-.league tr.zone.down td { background: rgba(255, 107, 107, 0.22); color: var(--bad); }
+.league tr.zone.up td { background: rgba(var(--good-rgb), 0.22); color: var(--good); }
+.league tr.zone.down td { background: rgba(var(--bad-rgb), 0.22); color: var(--bad); }
 /* your own row keeps its amber tint, but the bar on its left still shows the zone */
-.league tr.up.me td, .league tr.down.me td { background: rgba(255, 181, 71, 0.14); }
+.league tr.up.me td, .league tr.down.me td { background: rgba(var(--accent-rgb), 0.14); }
 .league tr.up.me td:first-child { box-shadow: inset 4px 0 0 var(--good); }
 .league tr.down.me td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
 
@@ -690,7 +1069,7 @@ td.act form { margin: 0; }
   background: var(--surface);
   border: 1px solid var(--border-strong);
   border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 12px 32px rgba(var(--shadow-rgb), 0.55);
   animation: invite-in 0.2s ease-out;
   transition: opacity 0.18s, transform 0.18s;
 }
@@ -720,3 +1099,333 @@ td.act form { margin: 0; }
 .invite-timer { margin: 0 0 4px; color: var(--muted); font-size: 17px; }
 .invite-result { margin: 12px 0 0; color: var(--muted); }
 #inviteActions { justify-content: center; }
+
+/* ---------- profile tabs (Online Duels / Solo Practice) ----------
+   Two hidden radio buttons come first and the labels act as the tab buttons. The two panels sit on top of each
+   other inside .panels: the one for the checked radio is in the normal flow, the other one is laid over it and
+   faded out. Switching cross-fades them and slides them sideways a little (Online Duels is the left page, Solo
+   Practice the right one). The page script eases the height between a tall and a short panel. */
+.ptabs { position: relative; margin-top: 32px; }
+.ptabs > input { position: absolute; opacity: 0; pointer-events: none; }
+.tablabels { display: flex; gap: 8px; border-bottom: 1px solid var(--border); }
+.tablabels label {
+  position: relative;
+  padding: 12px 20px;
+  color: var(--muted);
+  font: 600 20px var(--font-display);
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.25s ease;
+}
+.tablabels label::after {                      /* the underline grows out of the middle of the chosen tab */
+  content: "";
+  position: absolute; left: 0; right: 0; bottom: -1px; height: 3px;
+  background: var(--accent);
+  border-radius: 3px 3px 0 0;
+  transform: scaleX(0);
+  transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.tablabels label:hover { color: var(--text); }
+#tab-duels:checked ~ .tablabels label[for="tab-duels"],
+#tab-practice:checked ~ .tablabels label[for="tab-practice"] { color: var(--text); }
+#tab-duels:checked ~ .tablabels label[for="tab-duels"]::after,
+#tab-practice:checked ~ .tablabels label[for="tab-practice"]::after { transform: scaleX(1); }
+#tab-duels:focus-visible ~ .tablabels label[for="tab-duels"],
+#tab-practice:focus-visible ~ .tablabels label[for="tab-practice"] { outline: 2px solid var(--text); outline-offset: 2px; }
+
+.panels { position: relative; overflow: hidden; }      /* hidden: a panel that is faded out never adds scroll space */
+.panels > .panel {
+  position: absolute; top: 0; left: 0; right: 0;
+  padding-top: 24px;
+  opacity: 0;
+  visibility: hidden;                          /* also takes it out of keyboard focus and screen readers */
+  pointer-events: none;
+  transform: translateX(var(--shift, 0px));
+  /* leaving: fade quickly, then hide it once the fade has finished */
+  transition: opacity 0.22s ease, transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.4s;
+}
+.panel-duels { --shift: -20px; }
+.panel-practice { --shift: 20px; }
+#tab-duels:checked ~ .panels .panel-duels,
+#tab-practice:checked ~ .panels .panel-practice {
+  position: relative;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  /* arriving: starts a moment after the other one starts to leave, so they do not pile up */
+  transition: opacity 0.3s ease 0.08s, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.05s, visibility 0s;
+}
+@media (max-width: 560px) {
+  .tablabels { gap: 0; }
+  .tablabels label { flex: 1; text-align: center; padding-inline: 8px; font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tablabels label, .tablabels label::after, .panels > .panel { transition: none !important; }
+}
+
+/* ---------- the record box: header, donut view, trend (line graph) view ---------- */
+.rec-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }
+.seg button {
+  display: inline-flex; align-items: center; gap: 7px;
+  min-height: 38px; padding: 0 14px;
+  background: transparent; border: 0; border-radius: 7px;
+  color: var(--muted); font: 600 16px var(--font-body); cursor: pointer; white-space: nowrap;
+}
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { background: var(--border); color: var(--text); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.seg button:focus-visible, .chip:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.rec-note { margin: 14px 2px 0; color: var(--muted); font-size: 16px; }
+.rec-view.view-record { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 32px 72px; padding-top: 28px; }
+.rec-view.view-trend { padding-top: 14px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 36px; padding: 0 14px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 999px;
+  color: var(--text); font: 600 15px var(--font-body); cursor: pointer;
+}
+.chip[aria-pressed="false"] { opacity: 0.45; }
+.chip i { width: 10px; height: 10px; border-radius: 50%; }
+.chip i.m0, .tip-row i.m0 { background: var(--win); }
+.chip i.m1, .tip-row i.m1 { background: var(--accent); }
+
+.chart { position: relative; width: 100%; min-height: 240px; }
+.chart svg { display: block; overflow: visible; touch-action: pan-y; }
+.chart .grid { stroke: var(--border); stroke-width: 1; }
+.chart text { fill: var(--muted); font: 500 13px var(--font-body); font-variant-numeric: tabular-nums; }
+.chart .ylab { text-anchor: end; dominant-baseline: central; }
+.chart .xlab { text-anchor: middle; }
+.chart .nodata { text-anchor: middle; dominant-baseline: central; font-size: 16px; }
+.chart .line { fill: none; stroke-width: 2.75; stroke-linecap: round; stroke-linejoin: round; }
+.chart .line.m0 { stroke: var(--win); }
+.chart .line.m1 { stroke: var(--accent); }
+.chart .stop.m0 { stop-color: var(--win); }
+.chart .stop.m1 { stop-color: var(--accent); }
+.chart .dot { stroke: var(--bg); stroke-width: 1.5; }
+.chart .dot.m0, .chart .hdot.m0 { fill: var(--win); }
+.chart .dot.m1, .chart .hdot.m1 { fill: var(--accent); }
+.chart .hdot { stroke: var(--bg); stroke-width: 2.5; }
+.chart .guide { stroke: var(--border-strong); stroke-width: 1; stroke-dasharray: 3 4; }
+.chart .overlay { fill: transparent; }
+.chart [hidden] { display: none; }
+
+.tip {
+  position: absolute; z-index: 2; min-width: 150px; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--border-strong); border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(var(--shadow-rgb), 0.5);
+  font-size: 15px; white-space: nowrap; pointer-events: none;
+}
+.tip-title { margin-bottom: 6px; color: var(--muted); font-size: 14px; }
+.tip-row { display: flex; align-items: center; gap: 8px; }
+.tip-row i { width: 9px; height: 9px; border-radius: 50%; }
+.tip-row b { margin-left: auto; padding-left: 16px; font-family: var(--font-display); font-size: 17px; }
+.tip-sub { margin-top: 6px; color: var(--muted); font-size: 13px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .chart.anim .area { animation: chart-fade 0.9s ease both; }
+  .chart.anim .dot { animation: chart-fade 0.5s ease 0.45s both; }
+}
+@keyframes chart-fade { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-width: 560px) {
+  .record { padding: 16px 14px 28px; }
+  .rec-head { flex-direction: column; align-items: stretch; }
+  .seg { display: flex; }
+  .seg button { flex: 1; justify-content: center; padding: 0 4px; font-size: 15px; white-space: nowrap; }
+}
+
+/* Record <-> Trend: the view that appears (the script gives it .enter) fades in and rises a little. .resizing is set by the page script while the box eases to its new height. */
+.record.resizing { overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .rec-view.enter { animation: view-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+}
+@keyframes view-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+
+/* ---------- league + leaderboard redesign (all classes start with lx-) ----------
+   Used by league.html and leaderboard.html. The tier colours (--lg1 / --lg2 / --lgd) come from
+   the lg-1 ... lg-5 class on the section; without one the accent colour is used. */
+.lx { --tint: var(--lg2, var(--accent)); isolation: isolate; position: relative; }
+.lx::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 240px; z-index: -1;
+  border-radius: inherit; pointer-events: none;
+  background: radial-gradient(ellipse 70% 100% at 14% 0, color-mix(in srgb, var(--tint) 20%, transparent), transparent 72%);
+}
+
+/* hero: big badge on a soft glow, title, week timer */
+.lx-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
+.lx-badge { position: relative; display: grid; place-items: center; width: 112px; height: 124px; flex: none; }
+.lx-badge::before {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--lg2) 42%, transparent), transparent 68%);
+}
+.lx-badge .lg-icon.big { position: relative; width: 88px; height: 99px; filter: drop-shadow(0 6px 14px rgba(var(--shadow-rgb), 0.5)); }
+.lx-hero .league-title h2 { font-size: clamp(30px, 6vw, 44px); line-height: 1.05; }
+.lx-hero .league-timer {
+  align-items: flex-start; padding: 10px 16px; background: var(--bg);
+  border: 1px solid var(--border-strong); border-radius: 12px;
+}
+.lx-hero .league-timer strong { color: var(--lg2); }
+
+/* ladder: five steps joined by a line that is filled up to YOUR league */
+.lx-ladder { --mh: 62px; display: flex; list-style: none; margin: 28px 0 0; padding: 0; }
+.lx-li { position: relative; flex: 1 1 0; min-width: 0; text-align: center; }
+.lx-li + .lx-li::before {
+  content: ""; position: absolute; z-index: 0; right: 50%; left: -50%;
+  top: calc(var(--mh) / 2 - 2px); height: 4px; border-radius: 2px; background: var(--border-strong);
+}
+.lx-li.reached + .lx-li.reached::before { background: var(--lg2); transform-origin: left; animation: lx-draw 0.8s ease-out both; }
+@keyframes lx-draw { from { transform: scaleX(0); } }
+
+.lx-step {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 2px 4px;
+  color: var(--muted); border-radius: 12px;
+}
+a.lx-step:hover .lx-name { color: var(--text); }
+.lx-medal { position: relative; z-index: 1; display: grid; place-items: center; height: var(--mh); }
+.lx-medal .lg-icon { width: 40px; height: 45px; transition: transform 0.15s; }
+a.lx-step:hover .lg-icon { transform: scale(1.08); }
+.lx-li:not(.reached) .lx-medal .lg-icon { opacity: 0.55; filter: saturate(0.5); }
+.lx-step.current .lx-medal .lg-icon { width: 52px; height: 58px; opacity: 1; filter: drop-shadow(0 0 10px var(--lg2)); }
+.lx-name { font-family: var(--font-display); font-weight: 500; font-size: clamp(13px, 2.8vw, 17px); line-height: 1.2; color: var(--muted); }
+.lx-li.reached .lx-name { color: var(--text); }
+.lx-step.current .lx-name { color: var(--lg1); font-weight: 700; }
+.lx-step .you {
+  margin-top: 2px; padding: 0 8px; border-radius: 8px; background: var(--accent); color: var(--bg);
+  font-size: 12px; font-weight: 700; line-height: 18px;
+}
+.lx-step.current::after { content: ""; width: 24px; height: 3px; margin-top: 4px; border-radius: 2px; background: var(--lg2); }
+.lx-li.locked .lx-step { opacity: 0.55; }
+.lx-li.locked .lock {
+  width: 36px; height: 36px; margin: 0; padding: 8px; color: var(--muted);
+  border: 1.5px dashed var(--border-strong); border-radius: 50%; background: var(--surface);
+}
+
+/* stat cards: the first one (your rank / your place) is coloured by RANK only: gold, silver, bronze
+   for 1st, 2nd, 3rd (the page puts the class r1 / r2 / r3 on it), plain for everyone else.
+   The league colour is NOT used here. */
+.lx-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 26px; }
+.lx-stat { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; background: var(--bg); border: 1px solid var(--border); border-radius: 12px; }
+.lx-stat strong { font-family: var(--font-display); font-size: clamp(24px, 5vw, 34px); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.lx-stat small { color: var(--muted); font-size: 16px; }
+.lx-stat.main strong { color: var(--text); }
+.lx-stat.main.r1 { --rk: #f2b705; }   /* gold */
+.lx-stat.main.r2 { --rk: #c9d3df; }   /* silver */
+.lx-stat.main.r3 { --rk: #e08f4f; }   /* bronze */
+.lx-stat.main.r1, .lx-stat.main.r2, .lx-stat.main.r3 {
+  border-color: var(--rk);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--rk) 18%, var(--bg)), var(--bg) 75%);
+}
+.lx-stat.main.r1 strong, .lx-stat.main.r2 strong, .lx-stat.main.r3 strong { color: var(--rk); }
+
+/* board: one rounded band per player, an XP bar to the leader, clear zones */
+.lx-board { border-collapse: separate; border-spacing: 0 6px; margin-top: -6px; }
+.lx-board th, .lx-board td { border-bottom: 0; }
+.lx-board thead th { padding: 6px 14px; }
+.lx-board tbody td { padding: 10px 14px; background: var(--bg); }
+.lx-board tbody td:first-child { border-radius: 12px 0 0 12px; }
+.lx-board tbody td:last-child { border-radius: 0 12px 12px 0; }
+.lx-board tr.up td { background: rgba(var(--good-rgb), 0.09); }
+.lx-board tr.down td { background: rgba(var(--bad-rgb), 0.09); }
+.lx-board tr.up td:first-child { box-shadow: inset 4px 0 0 var(--good); }
+.lx-board tr.down td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
+.lx-board tr.me td { background: rgba(var(--accent-rgb), 0.15); }
+.lx-board tr.me td:first-child { box-shadow: inset 4px 0 0 var(--accent); }
+.lx-board tr.up.me td:first-child { box-shadow: inset 4px 0 0 var(--good); }
+.lx-board tr.down.me td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
+.lx-board tbody tr.zone td { padding: 8px 14px; border-radius: 10px; font-size: 15px; font-weight: 700; }
+.lx-board tbody tr.zone.up td { background: rgba(var(--good-rgb), 0.18); color: var(--good); box-shadow: none; }
+.lx-board tbody tr.zone.down td { background: rgba(var(--bad-rgb), 0.18); color: var(--bad); box-shadow: none; }
+.lx-board tr.gap td { background: transparent; text-align: center; color: var(--muted); padding: 0; }
+.lx-board td.xpcell { min-width: 150px; }
+.xpnum { display: inline-block; min-width: 3ch; margin-right: 10px; font-weight: 600; font-variant-numeric: tabular-nums; vertical-align: middle; }
+.xpbar { display: inline-block; width: 72px; height: 6px; border-radius: 3px; background: var(--border); vertical-align: middle; overflow: hidden; }
+.xpbar i { display: block; height: 100%; border-radius: 3px; background: var(--tint); }
+
+@media (max-width: 560px) {
+  .lx-ladder { --mh: 52px; }
+  .lx-medal .lg-icon { width: 32px; height: 36px; }
+  .lx-step.current .lx-medal .lg-icon { width: 42px; height: 47px; }
+  .lx-badge { width: 92px; height: 102px; }
+  .lx-badge .lg-icon.big { width: 72px; height: 81px; }
+  .lx-stats { gap: 8px; }
+  .lx-stat { padding: 12px; }
+  .lx-stat small { font-size: 14px; }
+  .lx-board th, .lx-board td { padding-left: 8px; padding-right: 8px; }
+  .lx-board td:first-child, .lx-board th:first-child { width: 44px; }
+  .lx-board td.xpcell { min-width: 0; }
+  .xpnum { min-width: 0; margin-right: 0; }
+  .xpbar { display: none; }      /* no room for the bar on a phone: the number stays */
+  .lx-board { font-size: 16px; }
+  .lx-board th { font-size: 14px; }
+  .lx-board .followbtn { min-height: 32px; padding: 0 10px; font-size: 15px; }
+  .lx-board .lg-icon.mini { margin-right: 6px; }
+  .lx-board .pos { min-width: 30px; height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lx-li.reached + .lx-li.reached::before { animation: none; }
+  .lx-medal .lg-icon { transition: none; }
+}
+
+/* ---------- profile: comment next to the record ring (own profile only) ----------
+   Restored: profile.html still draws <div class="verdict good|even|push">, but these rules were missing. */
+.verdict {
+  padding: 14px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--muted);
+  border-radius: 8px;
+}
+.verdict strong { display: block; font: 700 21px var(--font-display); }
+.verdict p { margin: 4px 0 0; color: var(--muted); font-size: 17px; }
+.verdict.good { border-left-color: var(--good); }
+.verdict.good strong { color: var(--good); }
+.verdict.even { border-left-color: var(--rival); }
+.verdict.even strong { color: var(--rival); }
+.verdict.push { border-left-color: var(--accent); }
+.verdict.push strong { color: var(--accent); }
+
+/* ---------- scrollbars: dark track, soft amber thumb (the accent colour, toned down) ---------- */
+:root {
+  --scroll-thumb: color-mix(in srgb, var(--accent) 42%, var(--bg));
+  --scroll-thumb-hover: color-mix(in srgb, var(--accent) 72%, var(--bg));
+  --scroll-track: color-mix(in srgb, var(--surface) 70%, var(--bg));
+}
+* { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
+html { scrollbar-width: auto; }                      /* the page's own bar stays a bit wider */
+/* Chrome / Edge / Safari that do not know scrollbar-color yet */
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-track { background: var(--scroll-track); }
+  ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border: 3px solid var(--scroll-track); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+  ::-webkit-scrollbar-corner { background: var(--scroll-track); }
+}
+
+/* ---------- theme picker (profile page, your own profile only) ---------- */
+.theme-picker { margin: 4px 0 24px; }
+.theme-picker .field-label { display: block; margin-bottom: 10px; color: var(--muted); font-size: 17px; }
+.theme-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.theme-opt {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 10px; min-height: 48px;
+  background: transparent; color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: 12px;
+  font: 500 17px var(--font-body); text-align: left; cursor: pointer;
+}
+.theme-opt:hover { border-color: var(--muted); }
+.theme-opt[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); font-weight: 600; }
+.theme-opt[aria-pressed="true"] .theme-name::after { content: " \2713"; color: var(--accent); }
+/* the preview: its own theme's page colour, with chips for accent, rival and card colour */
+.theme-swatch {
+  display: flex; gap: 6px; height: 44px; padding: 8px;
+  background: var(--bg); border: 1px solid var(--border-strong); border-radius: 8px;
+}
+.theme-swatch i { flex: 1; border-radius: 5px; }
+.theme-swatch i:nth-child(1) { background: var(--accent); }
+.theme-swatch i:nth-child(2) { background: var(--rival); }
+.theme-swatch i:nth-child(3) { background: var(--surface); border: 1px solid var(--border-strong); }
+.theme-note { min-height: 24px; margin: 8px 0 0; color: var(--muted); font-size: 16px; }

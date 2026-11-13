@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="{{ theme }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,25 +11,26 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/presence.css') }}">
 </head>
 <body>
+    {% include "_league_icons.html" %}
     {% include "_nav.html" %}
     <h1>Leaderboard</h1>
     {% with tab = 'following' if view == 'following' else 'all' %}{% include "_board_tabs.html" %}{% endwith %}
 
     <main class="container">
-      <section class="card wide">
+      <section class="card wide lx{% if leagues_open > 1 %} lg-{{ my_tier }}{% endif %}">
         {% for m in get_flashed_messages() %}<p class="error">{{ m }}</p>{% endfor %}
         <p>{% if view == 'following' %}You and the players you follow, ranked by all-time XP.{% else %}Everyone, ranked by all-time XP.{% endif %}</p>
 
-        <div class="stats league-stats">
-          <div>
+        <div class="lx-stats">
+          <div class="lx-stat main{% if my_rank is not none and my_rank <= 3 %} r{{ my_rank }}{% endif %}">
             <strong>{% if my_rank is not none %}#{{ my_rank }}{% else %}-{% endif %}</strong>
             <small>Your rank</small>
           </div>
-          <div>
+          <div class="lx-stat">
             <strong>{{ my_xp|default(0) }}</strong>
             <small>XP</small>
           </div>
-          <div>
+          <div class="lx-stat">
             <strong>{{ my_wins|default(0) }}</strong>
             <small>Wins</small>
           </div>
@@ -40,16 +41,17 @@
         {% endif %}
 
         {% if board %}
+        {% set top = board[0].xp %}
         <div class="tablewrap">
-          <table>
+          <table class="lx-board">
             <thead><tr><th>#</th><th>Player</th><th>Wins</th><th>XP</th><th></th></tr></thead>
             <tbody>
               {% for b in board %}
               <tr class="{% if b.me %}me{% endif %}">
                 <td><span class="pos{% if b.rank <= 3 %} p{{ b.rank }}{% endif %}">{{ b.rank }}</span></td>
-                <td><span class="pdot {{ 'on' if b.online else 'off' }}" role="img" aria-label="{{ 'Online' if b.online else 'Offline' }}" title="{{ 'Online' if b.online else 'Offline' }}"></span><a href="{{ url_for('public_profile', username=b.username) if not b.me else url_for('profile') }}">{{ b.username }}</a>{% if b.me %} <span class="you-tag">you</span>{% endif %}</td>
+                <td><span class="pdot {{ 'on' if b.online else 'off' }}" role="img" aria-label="{{ 'Online' if b.online else 'Offline' }}" title="{{ 'Online' if b.online else 'Offline' }}"></span>{% if leagues_open > 1 %}<svg class="lg-icon mini lg-{{ b.tier }}" viewBox="0 0 64 72" role="img" aria-label="{{ league_names[b.tier] }}"><title>{{ league_names[b.tier] }}</title><use href="#lg-{{ b.tier }}"/></svg>{% endif %}<a href="{{ url_for('public_profile', username=b.username) if not b.me else url_for('profile') }}">{{ b.username }}</a>{% if b.me %} <span class="you-tag">you</span>{% endif %}</td>
                 <td>{{ b.wins }}</td>
-                <td>{{ b.xp }}</td>
+                <td class="xpcell"><span class="xpnum">{{ b.xp }}</span><span class="xpbar" aria-hidden="true"><i style="width: {{ ((b.xp * 100 / top) | round(1)) if top else 0 }}%"></i></span></td>
                 <td class="act">
                   {% if not b.me %}
                   <form method="post" action="{{ url_for('unfollow' if b.following else 'follow', username=b.username) }}">
@@ -65,9 +67,9 @@
               <tr class="gap"><td colspan="5">...</td></tr>
               <tr class="me">
                 <td><span class="pos">{{ my_rank }}</span></td>
-                <td><span class="pdot on" role="img" aria-label="Online" title="Online"></span><a href="{{ url_for('profile') }}">{{ me }}</a> <span class="you-tag">you</span></td>
+                <td><span class="pdot on" role="img" aria-label="Online" title="Online"></span>{% if leagues_open > 1 %}<svg class="lg-icon mini lg-{{ my_tier }}" viewBox="0 0 64 72" role="img" aria-label="{{ league_names[my_tier] }}"><title>{{ league_names[my_tier] }}</title><use href="#lg-{{ my_tier }}"/></svg>{% endif %}<a href="{{ url_for('profile') }}">{{ me }}</a> <span class="you-tag">you</span></td>
                 <td>{{ my_wins }}</td>
-                <td>{{ my_xp }}</td>
+                <td class="xpcell"><span class="xpnum">{{ my_xp }}</span><span class="xpbar" aria-hidden="true"><i style="width: {{ ((my_xp * 100 / top) | round(1)) if top else 0 }}%"></i></span></td>
                 <td></td>
               </tr>
               {% endif %}

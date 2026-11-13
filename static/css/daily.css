@@ -1,46 +1,58 @@
-/* JEE Duel: daily challenge (the pull-out "window shade" on the home page).
+/* JEE Duel: daily challenge (the pull-down "window shade" on the home page).
    Loaded after game.css and uses the same colours and classes. */
 
 /* ---------- the home page itself ---------- */
-/* leave 1 cm on the left so the bar never covers the content */
-#homeContent { padding-left: 1cm; }
+/* The daily bar covers the 1 cm right under the top bar, so the page menu (from game.css)
+   starts below it: nothing is ever hidden behind the bar.
+   The menu is now beside the page (or a drawer over it) at every size, so the page makes the room itself;
+   the menu's margin only moves the fixed column below the bar. */
+.menu-row { margin-top: 1cm; }
+#homeContent { padding-top: 1cm; }
 body.daily-open { overflow: hidden; }
 
 /* ---------- the shade ----------
-   A full-width panel that sits off-screen to the left. Only its right-hand 1 cm (the bar)
-   shows. --p is how far it is pulled out: 0 = just the bar, 1 = covering the page.
-   --daily-top is set by daily.js to the bottom edge of the navigation bar. */
+   .daily-shade is a see-through window that starts under the top bar and fills the rest of the
+   screen. It clips the .daily-sheet, which waits above it so only its bottom 1 cm (the bar) shows.
+   --p is how far it is pulled down: 0 = just the bar, 1 = covering the page.
+   --daily-top is set by daily.js to the bottom edge of the top bar. */
 .daily-shade {
   --p: 0;
   position: fixed;
-  top: var(--daily-top, 0px);
+  top: var(--daily-top, 55.5px);
   left: 0;
-  bottom: 0;
-  width: 100%;
-  z-index: 50;
-  background: var(--bg);
-  transform: translateX(calc((1 - var(--p)) * (1cm - 100%)));
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-  box-shadow: 10px 0 36px rgba(0, 0, 0, 0.55);       /* the soft edge of the shade */
-  will-change: transform;
-}
-.daily-shade.dragging { transition: none; }
-
-/* ---------- the bar (1 cm, text reads upward toward the navigation bar) ---------- */
-.daily-tab {
-  position: absolute;
-  top: 0;
   right: 0;
   bottom: 0;
-  width: 1cm;
+  z-index: 50;
+  overflow: hidden;
+  pointer-events: none;                              /* the empty part never blocks the page */
+}
+.daily-sheet {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  background: var(--bg);
+  transform: translateY(calc((1 - var(--p)) * (1cm - 100%)));
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  box-shadow: 0 10px 36px rgba(var(--shadow-rgb), 0.55);       /* the soft edge of the shade */
+  will-change: transform;
+}
+.daily-shade.dragging .daily-sheet { transition: none; }
+
+/* ---------- the bar (1 cm, along the bottom edge of the sheet) ---------- */
+.daily-tab {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1cm;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
+  padding: 0 16px 3px;
   background: var(--accent);
   color: var(--bg);
   border: 0;
-  border-left: 1px solid rgba(0, 0, 0, 0.25);
+  border-top: 1px solid rgba(var(--shadow-rgb), 0.25);
   cursor: grab;
   touch-action: none;                                /* so a finger drags the bar instead of scrolling */
   user-select: none;
@@ -49,45 +61,45 @@ body.daily-open { overflow: hidden; }
 .daily-shade.dragging .daily-tab { cursor: grabbing; }
 .daily-tab:focus-visible { outline: 3px solid var(--text); outline-offset: -4px; }
 .daily-tab-text {
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);                         /* reads from the bottom up */
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
   font: 700 18px var(--font-display);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
 }
-/* three little grip lines near the bottom: "pull me" */
+/* a small grip line at the bottom edge: "pull me down" */
 .daily-tab::after {
   content: "";
   position: absolute;
-  bottom: 16px;
+  bottom: 4px;
   left: 50%;
-  width: 2px;
-  height: 34px;
+  width: 44px;
+  height: 3px;
   transform: translateX(-50%);
   background: currentColor;
   border-radius: 2px;
   opacity: 0.4;
-  box-shadow: -7px 0 currentColor, 7px 0 currentColor;
 }
 .daily-tab.done {
   background: var(--surface);
-  color: var(--muted);
-  border-left: 1px solid var(--border-strong);
+  color: var(--good);
+  border-top: 1px solid var(--border-strong);
 }
 .daily-tab.done::after { opacity: 0.25; }
 
 /* a small nudge the first time, so people see that it can be pulled */
-.daily-shade.hint { animation: daily-nudge 1.1s ease-in-out; }
+.daily-shade.hint .daily-sheet { animation: daily-nudge 1.1s ease-in-out; }
 @keyframes daily-nudge {
   0%, 100% { translate: 0 0; }
-  35% { translate: 14px 0; }
-  65% { translate: 4px 0; }
+  35% { translate: 0 14px; }
+  65% { translate: 0 4px; }
 }
 
 /* ---------- the content of the panel ---------- */
 .daily-body {
   position: absolute;
-  inset: 0 1cm 0 0;
+  inset: 0 0 1cm 0;
   overflow-y: auto;
   padding: clamp(16px, 4vw, 40px);
 }
@@ -132,9 +144,9 @@ body.daily-open { overflow: hidden; }
 }
 
 @media (max-width: 560px) {
-  .daily-tab-text { font-size: 16px; }
+  .daily-tab-text { font-size: 15px; letter-spacing: 0.02em; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .daily-shade { transition: none; }
-  .daily-shade.hint, .daily-body.shake { animation: none; }
+  .daily-sheet { transition: none; }
+  .daily-shade.hint .daily-sheet, .daily-body.shake { animation: none; }
 }

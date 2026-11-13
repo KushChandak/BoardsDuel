@@ -125,6 +125,12 @@ LEAGUE_DEMOTE_SHARE = 0.20     # ... and the bottom 20% move down
 LEAGUE_MIN_ACTIVE = 5          # a league only moves anybody when this many players earned XP that week
 LEAGUE_ORDER = "league_xp DESC, xp DESC, username"   # ties: more all-time XP first, then name
 USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,20}$")
+# bcrypt only reads the first 72 BYTES of a password, and the bcrypt library now raises an error
+# for anything longer (that would be a 500 page on signup and login). So longer ones are refused.
+PASSWORD_MAX_BYTES = 72
+# The only values the signup form may send in the "class" field. They must be the same as the
+# option values in signup.html (profile.html also uses these three names).
+GRADES = ("class11", "class12", "dropper")
 
 
 def load_secret_key():
@@ -153,17 +159,42 @@ def make_session_permanent():
     session.permanent = True
 
 
+# The colour themes a player can pick on their profile. The colours themselves live in
+# static/css/game.css ([data-theme="..."]); this list only says which names are allowed.
+THEME_CHOICES = (
+    ("default", "Default"),
+    ("modern-blue-cream", "Blue & Cream"),
+    ("modern-blue-black", "Blue & Black"),
+    ("modern-violet-night", "Violet Night"),
+)
+THEMES = {key for key, _ in THEME_CHOICES}
+DEFAULT_THEME = "default"
+
+
+def add_theme_column(conn):
+    """Adds users.theme if the table does not have it yet (safe to call again)."""
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)")]
+    if "theme" not in cols:
+        conn.execute("ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'default'")
+
+
 @app.before_request
 def check_account():
     """A banned or deleted account is logged out on its very next request. Also
-    remembers (for this request only) whether the user is an admin."""
+    remembers (for this request only) whether the user is an admin and which theme they use."""
     g.is_admin = False
+    g.theme = DEFAULT_THEME
     me = session.get("username")
     if not me or request.endpoint == "static":
         return
     now = time.time()
     with db() as conn:
-        row = conn.execute("SELECT banned, is_admin, last_seen FROM users WHERE username = ?", (me,)).fetchone()
+        query = "SELECT banned, is_admin, last_seen, theme FROM users WHERE username = ?"
+        try:
+            row = conn.execute(query, (me,)).fetchone()
+        except sqlite3.OperationalError:          # users.theme is missing (a fresh init_db.py ran): add it once
+            add_theme_column(conn)
+            row = conn.execute(query, (me,)).fetchone()
         if row is not None and not row["banned"]:
             if row["last_seen"] is None or now - row["last_seen"] >= PRESENCE_WRITE_SECONDS:
                 conn.execute("UPDATE users SET last_seen = ? WHERE username = ?", (now, me))
@@ -171,12 +202,15 @@ def check_account():
         session.clear()
         return
     g.is_admin = bool(row["is_admin"])
+    g.theme = row["theme"] if row["theme"] in THEMES else DEFAULT_THEME
 
 
 @app.context_processor
 def inject_admin():
-    """Templates get is_admin (show the Admin link only to admins) and csrf_token()."""
-    return {"is_admin": g.get("is_admin", False), "csrf_token": csrf_token}
+    """Templates get is_admin (show the Admin link only to admins), csrf_token(), and the
+    player's colour theme (the pages write it on <html data-theme="...">)."""
+    return {"is_admin": g.get("is_admin", False), "csrf_token": csrf_token,
+            "theme": g.get("theme", DEFAULT_THEME), "theme_choices": THEME_CHOICES}
 
 
 # ---------------------------------------------------------------- database
@@ -201,6 +235,7 @@ def db():
 def check_schema():
     """Stop with a clear message if the lobbies table is from the old version."""
     with db() as conn:
+        add_theme_column(conn)       # the colour theme column is added here by itself, no init_db.py needed
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(lobbies)")]
         duel_cols = [r["name"] for r in conn.execute("PRAGMA table_info(duels)")]
         q_cols = [r["name"] for r in conn.execute("PRAGMA table_info(questions)")]
@@ -379,6 +414,10 @@ def register():
         return signup_page("Fill in every field.")
     if not USERNAME_RE.match(username):
         return signup_page("Username: 3-20 letters, numbers or underscores.")
+    if grade not in GRADES:
+        return signup_page("Pick your class from the list.")
+    if len(password.encode("utf-8")) > PASSWORD_MAX_BYTES:    # bytes, not characters: 'é' is 2 bytes
+        return signup_page(f"Password is too long. Use at most {PASSWORD_MAX_BYTES} characters.")
     if create_user(username, password, grade):
         session["username"] = username
         session["grade"] = grade
@@ -406,7 +445,9 @@ def validatelogin():
         user = conn.execute(
             "SELECT password_hash, grade, banned FROM users WHERE username = ?", (username,)
         ).fetchone()
-    if user is None or not bcrypt.check_password_hash(user["password_hash"], password):
+    # (a password over the bcrypt limit can't be anybody's, and checking it would raise an error)
+    if (user is None or len(password.encode("utf-8")) > PASSWORD_MAX_BYTES
+            or not bcrypt.check_password_hash(user["password_hash"], password)):
         return render_template("login.html", error="Wrong username or password.")
     if user["banned"]:      # (only said after a correct password; the reason stays private)
         return render_template("login.html", error="This account has been banned.")
@@ -1274,9 +1315,11 @@ def leaderboard():
     if view not in ("all", "following"):
         return redirect(url_for("league_page"))
     with db() as conn:
+        league_tick(conn)                   # so the league badges shown are this week's
+        linfo = league_info(conn)
         if view == "following":
             rows = conn.execute(
-                """SELECT username, xp, last_seen,
+                """SELECT username, xp, last_seen, league,
                           (SELECT COUNT(*) FROM duels WHERE winner = users.username) AS wins
                    FROM users
                    WHERE banned = 0 AND (username = :me
@@ -1284,11 +1327,11 @@ def leaderboard():
                    ORDER BY xp DESC, username LIMIT 50""", {"me": me}).fetchall()
         else:
             rows = conn.execute(
-                """SELECT username, xp, last_seen,
+                """SELECT username, xp, last_seen, league,
                           (SELECT COUNT(*) FROM duels WHERE winner = users.username) AS wins
                    FROM users WHERE xp > 0 AND banned = 0 ORDER BY xp DESC, username LIMIT 50""").fetchall()
         mine = conn.execute(
-            """SELECT xp, (SELECT COUNT(*) FROM duels WHERE winner = users.username) AS wins
+            """SELECT xp, league, (SELECT COUNT(*) FROM duels WHERE winner = users.username) AS wins
                FROM users WHERE username = ?""", (me,)).fetchone()
         my_xp = mine["xp"] if mine else 0
         if view == "following":      # your place among yourself and the players you follow
@@ -1309,11 +1352,15 @@ def leaderboard():
         board.append({"rank": rank, "username": r["username"], "xp": r["xp"],
                       "wins": r["wins"], "me": r["username"] == me,
                       "online": r["username"] == me or is_online(r["last_seen"]),
+                      "tier": r["league"] or 1,
                       "following": r["username"] in following})
     show_mine = my_rank is not None and not any(b["me"] for b in board)
     return render_template("leaderboard.html", board=board, show_mine=show_mine, me=me,
                            my_rank=my_rank, my_xp=my_xp, my_wins=mine["wins"] if mine else 0,
                            view=view, following_count=len(following), invite=invite,
+                           my_tier=(mine["league"] if mine else None) or 1,
+                           league_names={l["tier"]: l["name"] for l in linfo["leagues"]},
+                           leagues_open=linfo["open_count"],
                            next_url=request.full_path.rstrip("?"))
 
 
@@ -1337,6 +1384,51 @@ def duel_history(conn, username, limit=20):
     return history
 
 
+def build_practice(conn, username):
+    """Solo practice numbers for the profile: totals over ALL finished runs, plus the latest runs."""
+    st = conn.execute(
+        """SELECT COUNT(*) AS runs,
+                  COALESCE(SUM(correct_count), 0) AS correct,
+                  COALESCE(SUM(wrong_count), 0) AS wrong,
+                  COALESCE(SUM(skipped_count), 0) AS skipped,
+                  MAX(score) AS best_score
+           FROM practice_sessions WHERE username = ? AND status = 'finished'""",
+        (username,)).fetchone()
+    rows = conn.execute(
+        "SELECT * FROM practice_sessions WHERE username = ? AND status = 'finished' "
+        "ORDER BY id DESC LIMIT ?", (username, PRACTICE_HISTORY)).fetchall()
+    return {"runs": st["runs"], "correct": st["correct"], "wrong": st["wrong"],
+            "skipped": st["skipped"], "best_score": st["best_score"],
+            "history": [dict(practice_summary(r), date=r["created_at"][:10]) for r in rows]}
+
+
+ACTIVITY_LIMIT = 3000           # newest duels / runs sent to the profile graph (the totals are always exact)
+
+
+def build_activity(conn, username):
+    """One small row per finished duel and per finished practice run, oldest first. The profile page
+    works out Day / Week / Month and the line graph from these (t = unix seconds, UTC).
+    Duel: r = W / D / L, c = questions this player WON (points scored, from host_score /
+    guest_score; not "answers that were correct", which can differ), n = questions in the duel.
+    Practice run: c / w / s = correct / wrong / skipped questions."""
+    duels = []
+    for d in conn.execute(
+            """SELECT CAST(strftime('%s', finished_at) AS INTEGER) AS t, host, winner,
+                      host_score, guest_score, num_questions
+               FROM duels WHERE host = ? OR guest = ? ORDER BY id DESC LIMIT ?""",
+            (username, username, ACTIVITY_LIMIT)):
+        duels.append({"t": d["t"],
+                      "r": "D" if d["winner"] is None else ("W" if d["winner"] == username else "L"),
+                      "c": d["host_score"] if d["host"] == username else d["guest_score"],
+                      "n": d["num_questions"]})
+    runs = [{"t": int(s["finished_at"]), "c": s["correct_count"], "w": s["wrong_count"], "s": s["skipped_count"]}
+            for s in conn.execute(
+                """SELECT finished_at, correct_count, wrong_count, skipped_count FROM practice_sessions
+                   WHERE username = ? AND status = 'finished' ORDER BY id DESC LIMIT ?""",
+                (username, ACTIVITY_LIMIT))]
+    return {"duels": duels[::-1], "practice": runs[::-1]}
+
+
 def build_profile(conn, username, viewer=None):
     league_tick(conn)                       # so the league shown is this week's
     user = conn.execute("SELECT username, grade, xp, banned, league, last_seen FROM users WHERE username = ?",
@@ -1357,6 +1449,7 @@ def build_profile(conn, username, viewer=None):
             "draws": draws, "losses": played - wins - draws,
             "win_rate": round(100 * wins / played) if played else 0,
             "correct": st["correct"], "history": duel_history(conn, username),
+            "practice": build_practice(conn, username), "activity": build_activity(conn, username),
             "followers": followers, "following": following,
             "i_follow": False, "follows_me": False,
             # leagues_open: with only Bronze open every player is in it, so a page may hide the badge
@@ -1376,6 +1469,24 @@ def profile():
         data = build_profile(conn, session["username"])
         invite = invite_info(conn, session["username"])
     return render_template("profile.html", is_self=True, invite=invite, **data)
+
+
+@app.route("/api/theme", methods=["POST"])
+@login_required
+def set_theme():
+    """Saves the colour theme chosen on the profile page. The page sends it with fetch (JSON
+    answer); without JavaScript the form posts here and is sent back to the profile."""
+    wants_json = "application/json" in request.headers.get("Accept", "")
+    theme = request.form.get("theme", "")
+    if not csrf_ok() or theme not in THEMES:
+        if wants_json:
+            return jsonify(error="bad request"), 400
+        abort(400)
+    with db() as conn:
+        conn.execute("UPDATE users SET theme = ? WHERE username = ?", (theme, session["username"]))
+    if wants_json:
+        return jsonify(theme=theme)
+    return redirect(url_for("profile"))
 
 
 @app.route("/profile/<username>")
