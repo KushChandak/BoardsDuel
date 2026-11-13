@@ -1,8 +1,0 @@
-.env
-*.sql
-*.db
-__pycache__/
-*.pdf
-*.db-wal
-*.db-shm
-.secret_key
