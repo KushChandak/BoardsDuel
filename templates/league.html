@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="{{ theme }}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -23,11 +23,11 @@
     {% set mine = board | selectattr('me') | first %}
 
     <main class="container">
-      <section class="card wide league lg-{{ tier }}">
+      <section class="card wide lx lg-{{ tier }}">
         {% for m in get_flashed_messages() %}<p class="error">{{ m }}</p>{% endfor %}
 
-        <div class="league-head">
-          <svg class="lg-icon big" viewBox="0 0 64 72" aria-hidden="true"><use href="#lg-{{ tier }}"/></svg>
+        <div class="lx-hero">
+          <div class="lx-badge"><svg class="lg-icon big" viewBox="0 0 64 72" aria-hidden="true"><use href="#lg-{{ tier }}"/></svg></div>
           <div class="league-title">
             <h2>{{ name }} League</h2>
             <p>
@@ -43,21 +43,31 @@
           </div>
         </div>
 
-        <ol class="tiers" aria-label="Leagues">
+        {# The ladder: the line fills up to YOUR league; the big step is the league on screen. #}
+        <ol class="lx-ladder" aria-label="Leagues">
           {% for l in info.leagues %}
             {% if l.unlocked %}
-            <li><a class="tier lg-{{ l.tier }}{% if l.tier == tier %} current{% endif %}" href="{{ url_for('league_page', tier=l.tier) }}"{% if l.tier == tier %} aria-current="page"{% endif %}>
-              <svg class="lg-icon mini" viewBox="0 0 64 72" aria-hidden="true"><use href="#lg-{{ l.tier }}"/></svg>{{ l.name }}{% if l.tier == my_tier %}<span class="you">you</span>{% endif %}</a></li>
+            <li class="lx-li lg-{{ l.tier }}{% if l.tier <= my_tier %} reached{% endif %}">
+              <a class="lx-step{% if l.tier == tier %} current{% endif %}{% if l.tier == my_tier %} mine{% endif %}" href="{{ url_for('league_page', tier=l.tier) }}"{% if l.tier == tier %} aria-current="page"{% endif %}>
+                <span class="lx-medal"><svg class="lg-icon" viewBox="0 0 64 72" aria-hidden="true"><use href="#lg-{{ l.tier }}"/></svg></span>
+                <span class="lx-name">{{ l.name }}</span>{% if l.tier == my_tier %}<span class="you">you</span>{% endif %}
+              </a>
+            </li>
             {% else %}
-            <li class="tier locked" title="Not open yet"><svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><use href="#lg-lock"/></svg>{{ l.name }}<span class="sr"> (locked)</span></li>
+            <li class="lx-li locked" title="Not open yet">
+              <span class="lx-step">
+                <span class="lx-medal"><svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><use href="#lg-lock"/></svg></span>
+                <span class="lx-name">{{ l.name }}</span><span class="sr"> (locked)</span>
+              </span>
+            </li>
             {% endif %}
           {% endfor %}
         </ol>
 
-        <div class="stats league-stats">
-          <div><strong>{% if mine %}#{{ mine.rank }}{% else %}-{% endif %}</strong><small>Your place</small></div>
-          <div><strong>{{ my_league_xp }}</strong><small>XP this week</small></div>
-          <div><strong>{{ players }}</strong><small>Players</small></div>
+        <div class="lx-stats">
+          <div class="lx-stat main{% if mine and mine.rank <= 3 and mine.league_xp > 0 %} r{{ mine.rank }}{% endif %}"><strong>{% if mine %}#{{ mine.rank }}{% else %}-{% endif %}</strong><small>Your place</small></div>
+          <div class="lx-stat"><strong>{{ my_league_xp }}</strong><small>XP this week</small></div>
+          <div class="lx-stat"><strong>{{ players }}</strong><small>Players</small></div>
         </div>
 
         {% if needs_active and (can_promote or can_demote) %}
@@ -65,8 +75,9 @@
         {% endif %}
 
         {% if board %}
+        {% set top = board[0].league_xp %}
         <div class="tablewrap">
-          <table>
+          <table class="lx-board">
             <thead><tr><th>#</th><th>Player</th><th>XP this week</th><th></th></tr></thead>
             <tbody>
               {% for b in board %}
@@ -83,7 +94,7 @@
                   {% if b.me %}<span class="you-tag">you</span>{% endif %}
                   {% if b.move == 'up' %}<span class="mv up" title="Moved up last week">&#9650;</span>{% elif b.move == 'down' %}<span class="mv down" title="Moved down last week">&#9660;</span>{% endif %}
                 </td>
-                <td>{{ b.league_xp }}</td>
+                <td class="xpcell"><span class="xpnum">{{ b.league_xp }}</span><span class="xpbar" aria-hidden="true"><i style="width: {{ ((b.league_xp * 100 / top) | round(1)) if top else 0 }}%"></i></span></td>
                 <td class="act">
                   {% if not b.me %}
                   <form method="post" action="{{ url_for('unfollow' if b.following else 'follow', username=b.username) }}">
