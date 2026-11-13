@@ -34,6 +34,25 @@
     {# which tab is open first: /profile?tab=practice opens Solo Practice #}
     {% set open_tab = 'practice' if request.args.get('tab') == 'practice' else 'duels' %}
 
+    {# ---- theme picker: saved on your account, so it follows you to every page and device. It is drawn above
+          "Your recent duels" and above "Your recent runs" (one per tab), so every id has the tab name in it. ---- #}
+    {% macro theme_picker(pid) %}
+    <form class="theme-picker" id="themePicker-{{ pid }}" method="post" action="{{ url_for('set_theme') }}"
+          data-csrf="{{ csrf_token() }}" role="group" aria-labelledby="themeLabel-{{ pid }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <span class="field-label" id="themeLabel-{{ pid }}">Theme</span>
+      <div class="theme-options">
+        {% for key, label in theme_choices %}
+        <button class="theme-opt" type="submit" name="theme" value="{{ key }}" aria-pressed="{{ 'true' if key == theme else 'false' }}">
+          <span class="theme-swatch" data-t="{{ key }}" aria-hidden="true"></span>
+          <span class="theme-name">{{ label }}</span>
+        </button>
+        {% endfor %}
+      </div>
+      <p class="theme-note" role="status" aria-live="polite"></p>
+    </form>
+    {% endmacro %}
+
     <main class="container">
       <section class="card wide">
         {% for m in get_flashed_messages() %}<p class="error">{{ m }}</p>{% endfor %}
@@ -43,22 +62,6 @@
             <span>Username: <strong>{{ user.username }}</strong></span>
             <span>Class: <strong>{{ {'class11': 'Class 11', 'class12': 'Class 12', 'dropper': 'Dropper'}.get(user.grade, user.grade) }}</strong></span>
           </div>
-
-          {# ---- theme: saved on your account, so it follows you to every page and device ---- #}
-          <form id="themePicker" class="theme-picker" method="post" action="{{ url_for('set_theme') }}"
-                data-csrf="{{ csrf_token() }}" role="group" aria-labelledby="themeLabel">
-            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-            <span class="field-label" id="themeLabel">Theme</span>
-            <div class="theme-options">
-              {% for key, label in theme_choices %}
-              <button class="theme-opt" type="submit" name="theme" value="{{ key }}" aria-pressed="{{ 'true' if key == theme else 'false' }}">
-                <span class="theme-swatch" data-t="{{ key }}" aria-hidden="true"><i></i><i></i><i></i></span>
-                <span class="theme-name">{{ label }}</span>
-              </button>
-              {% endfor %}
-            </div>
-            <p id="themeNote" class="theme-note" role="status" aria-live="polite"></p>
-          </form>
         {% endif %}
 
         {# ---- followers / following, and the Follow and Challenge buttons ---- #}
@@ -173,6 +176,7 @@
 
             <div class="record" data-kind="duel"><noscript><p>Turn on JavaScript to see the charts.</p></noscript></div>
 
+            {% if is_self %}{{ theme_picker("duels") }}{% endif %}
             <hr class="divider" />
             <h2>{{ "Your recent duels" if is_self else "Recent duels" }}</h2>
 
@@ -214,6 +218,7 @@
             <div class="record" data-kind="practice"><noscript><p>Turn on JavaScript to see the charts.</p></noscript></div>
 
             {% if is_self %}
+              {{ theme_picker("practice") }}
               <hr class="divider" />
               <h2>Your recent runs</h2>
               {% if pr.history %}
@@ -266,34 +271,37 @@
       // theme picker: the colours change at once, and the choice is saved on your account.
       // Without JavaScript the buttons still work: the form posts and the page reloads.
       (function () {
-        var form = document.getElementById("themePicker");
-        if (!form || !window.fetch) return;
-        var note = document.getElementById("themeNote");
-        var buttons = form.querySelectorAll(".theme-opt");
+        var forms = document.querySelectorAll(".theme-picker");
+        if (!forms.length || !window.fetch) return;
+        var buttons = document.querySelectorAll(".theme-opt");
+        var notes = document.querySelectorAll(".theme-note");
+        function say(text) { notes.forEach(function (n) { n.textContent = text; }); }
         function mark(theme) {
           buttons.forEach(function (b) { b.setAttribute("aria-pressed", b.value === theme ? "true" : "false"); });
         }
-        form.addEventListener("click", function (e) {
-          var btn = e.target.closest(".theme-opt");
-          if (!btn) return;
-          e.preventDefault();
-          var root = document.documentElement, before = root.getAttribute("data-theme"), theme = btn.value;
-          if (theme === before) return;
-          root.setAttribute("data-theme", theme);
-          mark(theme);
-          note.textContent = "Saving...";
-          fetch(form.action, {
-            method: "POST",
-            credentials: "same-origin",
-            headers: { "Content-Type": "application/x-www-form-urlencoded", "X-CSRF-Token": form.dataset.csrf, "Accept": "application/json" },
-            body: "theme=" + encodeURIComponent(theme)
-          }).then(function (r) {
-            if (!r.ok) throw new Error("save failed");
-            note.textContent = "Theme saved.";
-          }).catch(function () {
-            root.setAttribute("data-theme", before);
-            mark(before);
-            note.textContent = "Couldn't save the theme. Try again.";
+        forms.forEach(function (form) {
+          form.addEventListener("click", function (e) {
+            var btn = e.target.closest(".theme-opt");
+            if (!btn) return;
+            e.preventDefault();
+            var root = document.documentElement, before = root.getAttribute("data-theme"), theme = btn.value;
+            if (theme === before) return;
+            root.setAttribute("data-theme", theme);
+            mark(theme);
+            say("Saving...");
+            fetch(form.action, {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/x-www-form-urlencoded", "X-CSRF-Token": form.dataset.csrf, "Accept": "application/json" },
+              body: "theme=" + encodeURIComponent(theme)
+            }).then(function (r) {
+              if (!r.ok) throw new Error("save failed");
+              say("Theme saved.");
+            }).catch(function () {
+              root.setAttribute("data-theme", before);
+              mark(before);
+              say("Couldn't save the theme. Try again.");
+            });
           });
         });
       })();

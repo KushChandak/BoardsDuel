@@ -43,26 +43,26 @@
 /* Blue & Cream: warm paper, ink-blue text, a vivid cobalt accent, teal for the rival.
    The question images are light text, so the question board stays a deep navy "slate" on the cream page. */
 [data-theme="modern-blue-cream"], .theme-swatch[data-t="modern-blue-cream"] {
-  --bg: #f5f1e8;
-  --surface: #fffdf8;
-  --border: #e4dcca;
-  --border-strong: #cfc4ad;
+  --bg: #ebe4d2;
+  --surface: #f6f1e3;
+  --border: #d8ceb4;
+  --border-strong: #c0b393;
   --text: #101b3a;
   --muted: #566080;
   --accent: #2b50e6;
-  --rival: #0e7f8c;
-  --good: #15803d;
-  --bad: #c62f3e;
+  --rival: #0a6d7a;
+  --good: #12733a;
+  --bad: #b92a38;
   --win: #2b50e6;
   --draw: #d9a21b;
   --loss: #c2455b;
   --on-win: #ffffff;
   --on-draw: #2a2108;
   --on-loss: #ffffff;
-  --bg-rgb: 245, 241, 232;
+  --bg-rgb: 235, 228, 210;
   --accent-rgb: 43, 80, 230;
-  --good-rgb: 21, 128, 61;
-  --bad-rgb: 198, 47, 62;
+  --good-rgb: 18, 115, 58;
+  --bad-rgb: 185, 42, 56;
   --win-rgb: 43, 80, 230;
   --shadow-rgb: 16, 27, 58;
   --question-bg: #13204a;
@@ -124,12 +124,12 @@
 }
 
 /* Gold / silver / bronze text needs darker shades on the cream page to stay readable */
-[data-theme="modern-blue-cream"] .stats > div.rank-1 { --m1: #d9a21b; --m2: #9a6b00; --glow: rgba(217, 162, 27, 0.25); }
-[data-theme="modern-blue-cream"] .stats > div.rank-2 { --m1: #8a97a8; --m2: #5d6b7e; --glow: rgba(93, 107, 126, 0.20); }
+[data-theme="modern-blue-cream"] .stats > div.rank-1 { --m1: #d9a21b; --m2: #865b00; --glow: rgba(217, 162, 27, 0.25); }
+[data-theme="modern-blue-cream"] .stats > div.rank-2 { --m1: #8a97a8; --m2: #55637a; --glow: rgba(93, 107, 126, 0.20); }
 [data-theme="modern-blue-cream"] .stats > div.rank-3 { --m1: #d07a3a; --m2: #9a4d17; --glow: rgba(176, 96, 40, 0.25); }
-[data-theme="modern-blue-cream"] .lx-stat.main.r1 { --rk: #a97800; }
-[data-theme="modern-blue-cream"] .lx-stat.main.r2 { --rk: #66758a; }
-[data-theme="modern-blue-cream"] .lx-stat.main.r3 { --rk: #b4561d; }
+[data-theme="modern-blue-cream"] .lx-stat.main.r1 { --rk: #856000; }
+[data-theme="modern-blue-cream"] .lx-stat.main.r2 { --rk: #566579; }
+[data-theme="modern-blue-cream"] .lx-stat.main.r3 { --rk: #a24d17; }
 
 * { box-sizing: border-box; }
 
@@ -1406,26 +1406,23 @@ html { scrollbar-width: auto; }                      /* the page's own bar stays
 }
 
 /* ---------- theme picker (profile page, your own profile only) ---------- */
-.theme-picker { margin: 4px 0 24px; }
+.theme-picker { margin: 24px 0 4px; }
 .theme-picker .field-label { display: block; margin-bottom: 10px; color: var(--muted); font-size: 17px; }
-.theme-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.theme-options { display: flex; flex-wrap: wrap; gap: 8px; }
 .theme-opt {
-  display: flex; flex-direction: column; gap: 10px;
-  padding: 10px; min-height: 48px;
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 6px 16px 6px 10px; min-height: 40px;
   background: transparent; color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: 12px;
-  font: 500 17px var(--font-body); text-align: left; cursor: pointer;
+  border: 1px solid var(--border-strong); border-radius: 999px;
+  font: 500 16px var(--font-body); cursor: pointer;
 }
 .theme-opt:hover { border-color: var(--muted); }
 .theme-opt[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); font-weight: 600; }
 .theme-opt[aria-pressed="true"] .theme-name::after { content: " \2713"; color: var(--accent); }
-/* the preview: its own theme's page colour, with chips for accent, rival and card colour */
+/* the circle: the theme's accent colour, with a ring of its page colour so Blue & Cream and Blue & Black differ */
 .theme-swatch {
-  display: flex; gap: 6px; height: 44px; padding: 8px;
-  background: var(--bg); border: 1px solid var(--border-strong); border-radius: 8px;
+  flex: none; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent);
+  box-shadow: inset 0 0 0 4px var(--bg), 0 0 0 1px var(--border-strong);
 }
-.theme-swatch i { flex: 1; border-radius: 5px; }
-.theme-swatch i:nth-child(1) { background: var(--accent); }
-.theme-swatch i:nth-child(2) { background: var(--rival); }
-.theme-swatch i:nth-child(3) { background: var(--surface); border: 1px solid var(--border-strong); }
 .theme-note { min-height: 24px; margin: 8px 0 0; color: var(--muted); font-size: 16px; }
