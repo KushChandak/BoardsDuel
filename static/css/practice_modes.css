@@ -1,0 +1,36 @@
+/* Practice mode picker (/practice) and bot setup (/practice/bot).
+   Uses the colour variables from game.css: --accent is "you", --rival is the opponent. */
+
+.container.modes-wrap { max-width: 880px; }
+
+.modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+@media (max-width: 720px) { .modes { grid-template-columns: 1fr; } }
+
+.card.mode {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 4px solid var(--mode, var(--accent));
+}
+.card.mode.bot { --mode: var(--rival); }
+.card.mode h2 { margin: 0; }
+.card.mode > p { margin: 0; color: var(--muted); }
+.card.mode > p.mode-status { color: var(--text); font-size: 17px; font-weight: 600; }
+.card.mode .btn-row { margin-top: auto; padding-top: 12px; }
+
+/* the "Resume" state keeps the colour of its card */
+.card.mode.solo .mode-status { color: var(--accent); }
+.card.mode.bot .mode-status { color: var(--rival); }
+
+/* bot setup */
+.bot-setup { border-top: 4px solid var(--rival); }
+.bot-setup .form-gap { margin-top: 24px; }
+.bot-setup .note { margin: 24px 0 0; color: var(--muted); font-size: 17px; }
+.bot-setup .pills input:checked + label {
+  background: var(--rival);
+  border-color: var(--rival);
+}

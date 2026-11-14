@@ -91,6 +91,9 @@ function render(s) {
   if (s.phase === "waiting")  { window.location.replace("/lobby/" + CODE);  return; }
 
   $("oppName").textContent = s.opponent;
+  // a bot can't be reported, and a bot match gives no XP: hide the button, show the note
+  reportBtn.hidden = !!s.vs_bot;
+  $("botNote").hidden = !s.vs_bot;
   $("myScore").textContent = s.my_score;
   $("oppScore").textContent = s.opp_score;
   // display_no skips the skipped questions ("Question 2 of 3"); question_no is the
@@ -199,6 +202,7 @@ function clockText(secs) {                        // 75 -> "1:15"
 
 function renderTimer() {                           // runs 5 times a second
   if (!state) return;
+  renderBotBubble();
   renderAwayNote();
   if (reportArmedUntil && Date.now() > reportArmedUntil && !reportBtn.disabled) {
     reportArmedUntil = 0;                          // nobody confirmed: back to normal
@@ -332,6 +336,50 @@ function renderReactions(s) {
     const left = REACT_SHOW - r.age;               // age is measured by the server
     if (left > 0) showBubble(bubble, r.key, left);
   });
+}
+
+// ---- the bot's bubble. A bot has no reaction buttons, so its bubble shows what it is "doing":
+// a message that changes every few seconds while the question is open, then a short remark
+// when the question is over. It is only a look: the server decides the bot's answer and time.
+const BOT_WORKING = ["Reading the question", "Thinking", "Applying the concept", "Calculating",
+                     "Eliminating options", "Double-checking"];
+const BOT_WON  = ["Got it!", "Easy one", "Yes!"];
+const BOT_LOST = ["Well played", "Nice one", "Ah, you got me"];
+const BOT_NONE = ["Tough one", "Hmm..."];
+const BOT_STEP = 4;        // seconds each "working" message stays
+
+function botMessage() {
+  const s = state;
+  if (!s || !s.vs_bot) return "";
+  const pick = (list) => list[s.question_no % list.length];     // same question = same remark
+  if (s.phase === "question") {
+    const step = Math.floor(Math.max(0, Date.now() - qStartMs) / 1000 / BOT_STEP);
+    // always start with "Reading the question", then go through the others in turn
+    const i = step === 0 ? 0 : 1 + ((step - 1 + s.question_no) % (BOT_WORKING.length - 1));
+    return BOT_WORKING[i] + "...";
+  }
+  if (s.phase === "reveal") {
+    if (s.skipped) return "Okay, skipping";
+    if (s.q_winner === "opponent") return pick(BOT_WON);
+    if (s.q_winner === "me") return pick(BOT_LOST);
+    return pick(BOT_NONE);
+  }
+  return "";                                                    // countdown: nothing yet
+}
+
+function renderBotBubble() {
+  if (!state || !state.vs_bot) return;
+  const msg = botMessage();
+  if (!msg) { oppBubble.hidden = true; oppBubble._bot = ""; return; }
+  if (oppBubble._bot === msg && !oppBubble.hidden) return;      // nothing changed
+  oppBubble._bot = msg;
+  clearTimeout(oppBubble._timer);
+  oppBubble.textContent = msg;
+  oppBubble.classList.remove("emoji");
+  oppBubble.hidden = false;
+  oppBubble.style.animation = "none";                           // replay the little pop so a new
+  void oppBubble.offsetWidth;                                   // message is noticed
+  oppBubble.style.animation = "";
 }
 
 function toggleTray(open) {

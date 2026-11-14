@@ -32,11 +32,26 @@ body.daily-open { overflow: hidden; }
   pointer-events: auto;
   background: var(--bg);
   transform: translateY(calc((1 - var(--p)) * (1cm - 100%)));
-  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-  box-shadow: 0 10px 36px rgba(var(--shadow-rgb), 0.55);       /* the soft edge of the shade */
+  /* the shadow grows as the shade drops: a heavier, higher thing casts a bigger shadow */
+  box-shadow: 0 calc(4px + 10px * var(--p)) calc(12px + 28px * var(--p)) rgba(var(--shadow-rgb), calc(0.3 + 0.3 * var(--p)));
   will-change: transform;
 }
-.daily-shade.dragging .daily-sheet { transition: none; }
+/* the page below dims as the shade comes down */
+.daily-shade::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: calc(var(--p) * 0.45);
+  pointer-events: none;
+}
+/* the weight lands: the content drops a few px and comes back */
+.daily-shade.thud .daily-inner { animation: daily-thud 0.38s cubic-bezier(0.3, 0, 0.2, 1); }
+@keyframes daily-thud {
+  0%, 100% { translate: 0 0; }
+  30% { translate: 0 6px; }
+  60% { translate: 0 -2px; }
+}
 
 /* ---------- the bar (1 cm, along the bottom edge of the sheet) ---------- */
 .daily-tab {
@@ -59,6 +74,7 @@ body.daily-open { overflow: hidden; }
   -webkit-user-select: none;
 }
 .daily-shade.dragging .daily-tab { cursor: grabbing; }
+.daily-tab:active { padding-top: 2px; }                  /* the bar dips under the finger */
 .daily-tab:focus-visible { outline: 3px solid var(--text); outline-offset: -4px; }
 .daily-tab-text {
   max-width: 100%;
@@ -147,6 +163,5 @@ body.daily-open { overflow: hidden; }
   .daily-tab-text { font-size: 15px; letter-spacing: 0.02em; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .daily-sheet { transition: none; }
-  .daily-shade.hint .daily-sheet, .daily-body.shake { animation: none; }
+  .daily-shade.hint .daily-sheet, .daily-body.shake, .daily-shade.thud .daily-inner { animation: none; }
 }

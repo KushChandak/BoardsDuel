@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ theme }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Play the bot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/practice_modes.css') }}">
+</head>
+<body>
+    {% include "_nav.html" %}
+
+    <h1>Play the bot</h1>
+    <p class="subtitle">It answers at about your pace and accuracy in the subject you pick.</p>
+
+    <main class="container">
+      <section class="card bot-setup">
+        <h2>Set up your match</h2>
+        <form method="post" action="/duel/bot/start" id="botForm">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+
+          <div class="group">
+            <span class="field-label">Subject</span>
+            <div class="pills" role="radiogroup" aria-label="Subject">
+              <input type="radio" name="subject" value="physics" id="bs-physics" checked />
+              <label for="bs-physics">Physics</label>
+              <input type="radio" name="subject" value="chemistry" id="bs-chemistry" />
+              <label for="bs-chemistry">Chemistry</label>
+              <input type="radio" name="subject" value="math" id="bs-math" />
+              <label for="bs-math">Math</label>
+            </div>
+          </div>
+
+          <div class="group form-gap">
+            <span class="field-label">Syllabus</span>
+            <div class="pills" role="radiogroup" aria-label="Syllabus">
+              <input type="radio" name="syllabus" value="11" id="bs-11" />
+              <label for="bs-11">11th</label>
+              <input type="radio" name="syllabus" value="12" id="bs-12" />
+              <label for="bs-12">12th</label>
+              <input type="radio" name="syllabus" value="JE" id="bs-JE" checked />
+              <label for="bs-JE">Full JEE</label>
+            </div>
+          </div>
+
+          <div class="group form-gap">
+            <span class="field-label">Number of questions</span>
+            <div class="pills" role="radiogroup" aria-label="Number of questions">
+              <input type="radio" name="amount" value="1" id="ba-1" />
+              <label for="ba-1">1</label>
+              <input type="radio" name="amount" value="2" id="ba-2" />
+              <label for="ba-2">2</label>
+              <input type="radio" name="amount" value="3" id="ba-3" checked />
+              <label for="ba-3">3</label>
+            </div>
+          </div>
+
+          <p class="note">Bot matches pay a fraction of the usual XP, with a daily limit, and none of it counts toward your league.</p>
+
+          <div class="btn-row">
+            <button class="btn blue" type="submit" id="botStart">Start match</button>
+            <a class="btn ghost" href="{{ url_for('practice') }}">Back</a>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <script>
+      // one tap = one match: stop a double click from sending the form twice
+      document.getElementById("botForm").addEventListener("submit", function () {
+        var b = document.getElementById("botStart");
+        b.disabled = true;
+        b.textContent = "Starting...";
+      });
+      // coming back with the browser's Back button should not leave it stuck on "Starting..."
+      addEventListener("pageshow", function (e) {
+        if (!e.persisted) return;
+        var b = document.getElementById("botStart");
+        b.disabled = false;
+        b.textContent = "Start match";
+      });
+    </script>
+</body>
+</html>
