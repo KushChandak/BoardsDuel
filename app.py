@@ -93,6 +93,9 @@ PRACTICE_HISTORY = 20           # runs shown in the history list
 NOTEBOOK_MASTER_STREAK = 3      # this many right answers IN A ROW and the entry becomes "mastered"
 NOTEBOOK_MAX_ENTRIES = 500      # most questions one player can keep (active + mastered)
 NOTEBOOK_NOTE_MAX = 300         # longest note (schema.sql has the same limit)
+NOTEBOOK_MAX_NOTEBOOKS = 20     # named notebooks one player can make
+NOTEBOOK_NAME_MAX = 40          # longest notebook name
+DEFAULT_NOTEBOOK_NAME = "My notebook"
 NOTEBOOK_SOURCES = ("duel", "bot", "solo", "daily")   # where a question was saved from (schema.sql has no CHECK on this)
 
 # Community tab: posts like "X just beat Y in a duel!" from the players you follow (and your own),
@@ -288,10 +291,22 @@ BOT_XP_SQL = ("CREATE TABLE IF NOT EXISTS bot_xp ("
               "finished_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
 
 
+def add_notebooks_schema(conn):
+    """Named notebooks: a notebooks table and notebook_entries.notebook_id. Added here by itself,
+    no init_db.py needed. Old entries (no notebook yet) land in each player's first notebook."""
+    conn.execute("CREATE TABLE IF NOT EXISTS notebooks ("
+                 "id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, name TEXT NOT NULL, "
+                 "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (username, name))")
+    ecols = [r["name"] for r in conn.execute("PRAGMA table_info(notebook_entries)")]
+    if ecols and "notebook_id" not in ecols:
+        conn.execute("ALTER TABLE notebook_entries ADD COLUMN notebook_id INTEGER")
+
+
 def check_schema():
     """Stop with a clear message if the lobbies table is from the old version."""
     with db() as conn:
         add_theme_column(conn)       # the colour theme column is added here by itself, no init_db.py needed
+        add_notebooks_schema(conn)   # so are the named notebooks
         conn.execute(BOT_XP_SQL)     # so is the table that records bot-match XP
         conn.execute("CREATE INDEX IF NOT EXISTS idx_bot_xp_user ON bot_xp(username, finished_at)")
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(lobbies)")]
@@ -2316,11 +2331,19 @@ def practice_bot():
     return render_template("practice_bot.html", username=session["username"])
 
 
+@app.route("/notebook")
+@login_required
+def notebook_page():
+    """The Notebook page (in the menu): your notebooks, and the saved questions of the one you open.
+    Everything is drawn by static/js/notebook_page.js."""
+    return render_template("notebook.html", username=session["username"])
+
+
 @app.route("/practice/notebook")
 @login_required
 def practice_notebook():
-    """The mistakes notebook (list, filters and practice round are drawn by static/js/notebook_page.js)."""
-    return render_template("practice_notebook.html", username=session["username"])
+    """Old address of the notebook page: keep old links and bookmarks working."""
+    return redirect(url_for("notebook_page"))
 
 
 @app.route("/api/goals")
@@ -2599,6 +2622,104 @@ def my_entry(conn, entry_id):
     return e
 
 
+def ensure_notebooks(conn, me):
+    """Make sure the player has a first notebook, move any old loose entries into it, return its id."""
+    first = conn.execute("SELECT id FROM notebooks WHERE username = ? ORDER BY id LIMIT 1", (me,)).fetchone()
+    if first is None:
+        cur = conn.execute("INSERT INTO notebooks (username, name) VALUES (?, ?)", (me, DEFAULT_NOTEBOOK_NAME))
+        first_id = cur.lastrowid
+    else:
+        first_id = first["id"]
+    conn.execute("UPDATE notebook_entries SET notebook_id = ? WHERE username = ? AND notebook_id IS NULL",
+                 (first_id, me))
+    return first_id
+
+
+def notebooks_json(conn, me):
+    ensure_notebooks(conn, me)
+    return [{"id": r["id"], "name": r["name"], "count": r["n"]} for r in conn.execute(
+        "SELECT b.id, b.name, COUNT(e.id) AS n FROM notebooks b "
+        "LEFT JOIN notebook_entries e ON e.notebook_id = b.id "
+        "WHERE b.username = ? GROUP BY b.id ORDER BY b.id", (me,))]
+
+
+def notebook_entry_json(conn, me, qid):
+    """What the bookmark panel needs about one saved question (never the answer)."""
+    r = conn.execute(
+        "SELECT n.id, n.question_id, n.notebook_id, n.source, n.note, n.status, n.correct_streak "
+        "FROM notebook_entries n WHERE n.username = ? AND n.question_id = ?", (me, qid)).fetchone()
+    if r is None:
+        return None
+    return {"id": r["id"], "question_id": r["question_id"], "notebook_id": r["notebook_id"],
+            "source": r["source"], "note": r["note"], "status": r["status"],
+            "correct_streak": r["correct_streak"],
+            "master_streak": NOTEBOOK_MASTER_STREAK, "note_max": NOTEBOOK_NOTE_MAX}
+
+
+@app.route("/api/notebook/question/<int:qid>")
+@login_required
+def notebook_by_question(qid):
+    """Everything the bookmark panel needs for one question: its subject / chapter / grade (read
+    from the question itself, so the player never types them), the saved entry (or null) and the
+    player's notebooks. Only for a question the player has met (or already saved)."""
+    me = session["username"]
+    with db() as conn:
+        e = notebook_entry_json(conn, me, qid)
+        if e is None and not seen_sources(conn, me, qid):
+            return jsonify(error="not found"), 404
+        q = conn.execute("SELECT subject, chapter, grade FROM questions WHERE id = ?", (qid,)).fetchone()
+        books = notebooks_json(conn, me)
+        if e is not None and e["notebook_id"] is None:
+            e = notebook_entry_json(conn, me, qid)
+    return no_store(jsonify(entry=e, notebooks=books, name_max=NOTEBOOK_NAME_MAX, note_max=NOTEBOOK_NOTE_MAX,
+                            question={"subject": q["subject"], "chapter": q["chapter"], "grade": q["grade"]}))
+
+
+@app.route("/api/notebooks", methods=["GET", "POST"])
+@login_required
+def notebooks_create():
+    """GET: the player's notebooks with how many questions each holds (the Notebook page).
+    POST: make a new named notebook. JSON: name."""
+    if request.method == "GET":
+        with db() as conn:
+            books = notebooks_json(conn, session["username"])
+        return no_store(jsonify(notebooks=books, name_max=NOTEBOOK_NAME_MAX, note_max=NOTEBOOK_NOTE_MAX))
+    data = request.get_json(silent=True) or {}
+    name = data.get("name")
+    name = " ".join(name.split()) if isinstance(name, str) else ""
+    if not name or len(name) > NOTEBOOK_NAME_MAX:
+        return jsonify(error="bad name", limit=NOTEBOOK_NAME_MAX), 400
+    me = session["username"]
+    with db() as conn:
+        ensure_notebooks(conn, me)
+        have = conn.execute("SELECT name FROM notebooks WHERE username = ?", (me,)).fetchall()
+        if len(have) >= NOTEBOOK_MAX_NOTEBOOKS:
+            return jsonify(error="full", limit=NOTEBOOK_MAX_NOTEBOOKS), 409
+        if any(r["name"].lower() == name.lower() for r in have):
+            return jsonify(error="exists"), 409
+        cur = conn.execute("INSERT INTO notebooks (username, name) VALUES (?, ?)", (me, name))
+    return jsonify(notebook={"id": cur.lastrowid, "name": name, "count": 0}), 201
+
+
+@app.route("/api/notebook/<int:entry_id>/status", methods=["POST"])
+@login_required
+def notebook_status(entry_id):
+    """Set an entry to 'active' (to practice) or 'mastered' by hand. JSON: status."""
+    status = (request.get_json(silent=True) or {}).get("status")
+    if status not in ("active", "mastered"):
+        return jsonify(error="bad request"), 400
+    with db() as conn:
+        my_entry(conn, entry_id)
+        if status == "mastered":
+            conn.execute("UPDATE notebook_entries SET status = 'mastered', correct_streak = ?, "
+                         "mastered_at = COALESCE(mastered_at, CURRENT_TIMESTAMP) WHERE id = ?",
+                         (NOTEBOOK_MASTER_STREAK, entry_id))
+        else:
+            conn.execute("UPDATE notebook_entries SET status = 'active', mastered_at = NULL, "
+                         "correct_streak = 0 WHERE id = ?", (entry_id,))
+    return jsonify(result="ok", status=status, correct_streak=NOTEBOOK_MASTER_STREAK if status == "mastered" else 0)
+
+
 @app.route("/api/notebook/toggle", methods=["POST"])
 @login_required
 def notebook_toggle():
@@ -2607,11 +2728,18 @@ def notebook_toggle():
     the player really met the question there). Saving twice or removing twice is harmless."""
     data = request.get_json(silent=True) or {}
     qid, want, source = data.get("question_id"), data.get("saved"), data.get("source")
+    book = data.get("notebook_id")
     if (not int_in_range(qid, 1, 2**31 - 1) or not (want is None or isinstance(want, bool))
-            or not (source is None or source in NOTEBOOK_SOURCES)):
+            or not (source is None or source in NOTEBOOK_SOURCES)
+            or not (book is None or int_in_range(book, 1, 2**31 - 1))):
         return jsonify(error="bad request"), 400
     me = session["username"]
     with db() as conn:
+        first_book = ensure_notebooks(conn, me)
+        if book is None:
+            book = first_book
+        elif conn.execute("SELECT 1 FROM notebooks WHERE id = ? AND username = ?", (book, me)).fetchone() is None:
+            return jsonify(error="not found"), 404
         row = conn.execute("SELECT id FROM notebook_entries WHERE username = ? AND question_id = ?",
                            (me, qid)).fetchone()
         if want is None:
@@ -2620,8 +2748,10 @@ def notebook_toggle():
             if row is not None:
                 conn.execute("DELETE FROM notebook_entries WHERE id = ?", (row["id"],))
             return jsonify(result="removed", saved=False)
-        if row is not None:
-            return jsonify(result="saved", saved=True)
+        if row is not None:                      # already saved: this just moves it to that notebook
+            if data.get("notebook_id") is not None:
+                conn.execute("UPDATE notebook_entries SET notebook_id = ? WHERE id = ?", (book, row["id"]))
+            return jsonify(result="saved", saved=True, entry=notebook_entry_json(conn, me, qid))
         sources = seen_sources(conn, me, qid)
         if not sources:
             return jsonify(error="not found"), 404
@@ -2630,11 +2760,11 @@ def notebook_toggle():
         if total >= NOTEBOOK_MAX_ENTRIES:
             return jsonify(result="full", saved=False, limit=NOTEBOOK_MAX_ENTRIES), 409
         try:
-            conn.execute("INSERT INTO notebook_entries (username, question_id, source) VALUES (?, ?, ?)",
-                         (me, qid, source if source in sources else sources[0]))
+            conn.execute("INSERT INTO notebook_entries (username, question_id, source, notebook_id) VALUES (?, ?, ?, ?)",
+                         (me, qid, source if source in sources else sources[0], book))
         except sqlite3.IntegrityError:           # two taps / two tabs at the same instant: it is saved
             pass
-        return jsonify(result="saved", saved=True)
+        return jsonify(result="saved", saved=True, entry=notebook_entry_json(conn, me, qid))
 
 
 @app.route("/api/notebook")
@@ -2646,6 +2776,12 @@ def notebook_list():
     subject = request.args.get("subject") or None
     chapter = request.args.get("chapter") or None
     status = request.args.get("status", "active")
+    book = request.args.get("notebook") or None
+    if book is not None:
+        # a query value is text: turn it into a number first (int_in_range only accepts real numbers)
+        book = int(book) if book.isdigit() and len(book) < 12 else 0
+        if not int_in_range(book, 1, 2**31 - 1):
+            return jsonify(error="bad request"), 400
     if ((subject is not None and subject not in SUBJECTS) or status not in ("active", "mastered", "all")
             or (chapter is not None and len(chapter) > 100)):
         return jsonify(error="bad request"), 400
@@ -2657,9 +2793,13 @@ def notebook_list():
     if subject:
         where.append("q.subject = ?")
         args.append(subject)
+    if book is not None:
+        where.append("n.notebook_id = ?")
+        args.append(int(book))
     base = ("FROM notebook_entries n JOIN questions q ON q.id = n.question_id WHERE "
             + " AND ".join(where))
     with db() as conn:
+        books = notebooks_json(conn, me)         # also moves old loose entries into the first notebook
         counts = {"active": 0, "mastered": 0}
         for r in conn.execute("SELECT status, COUNT(*) AS n FROM notebook_entries WHERE username = ? "
                               "GROUP BY status", (me,)):
@@ -2668,7 +2808,7 @@ def notebook_list():
         chapters = conn.execute("SELECT q.subject, q.chapter, COUNT(*) AS n " + base
                                 + " GROUP BY q.subject, q.chapter ORDER BY q.subject, q.chapter",
                                 args).fetchall()
-        rows_sql = ("SELECT n.id, n.question_id, n.source, n.note, n.status, n.correct_streak, "
+        rows_sql = ("SELECT n.id, n.question_id, n.notebook_id, n.source, n.note, n.status, n.correct_streak, "
                     "n.times_practiced, n.last_practiced_at, n.mastered_at, n.created_at, "
                     "q.image_path, q.subject, q.chapter, q.grade " + base)
         rows_args = list(args)
@@ -2678,10 +2818,10 @@ def notebook_list():
         rows = conn.execute(rows_sql + " ORDER BY n.id DESC", rows_args).fetchall()
         live = live_question_ids(conn, me)
     return no_store(jsonify(
-        counts=counts, master_streak=NOTEBOOK_MASTER_STREAK, limit=NOTEBOOK_MAX_ENTRIES,
+        counts=counts, notebooks=books, master_streak=NOTEBOOK_MASTER_STREAK, limit=NOTEBOOK_MAX_ENTRIES,
         note_max=NOTEBOOK_NOTE_MAX,
         chapters=[{"subject": r["subject"], "chapter": r["chapter"], "count": r["n"]} for r in chapters],
-        entries=[{"id": r["id"], "question_id": r["question_id"],
+        entries=[{"id": r["id"], "question_id": r["question_id"], "notebook_id": r["notebook_id"],
                   "image": url_for("static", filename=r["image_path"]),
                   "subject": r["subject"], "chapter": r["chapter"], "grade": r["grade"],
                   "source": r["source"], "note": r["note"], "status": r["status"],
