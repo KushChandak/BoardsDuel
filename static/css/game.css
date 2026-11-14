@@ -1522,3 +1522,8 @@ html { scrollbar-width: auto; }                      /* the page's own bar stays
 .heat-tip b { display: block; font-family: var(--font-display); }
 .heat-tip small { color: var(--muted); font-size: 14px; }
 @media (max-width: 560px) { .activity { padding: 16px 14px 14px; } }
+/* ---------- Community badge in the page menu (the unread count) ---------- */
+.nav-badge {
+  display: inline-block; min-width: 22px; margin-left: 8px; padding: 0 7px; border-radius: 11px;
+  background: var(--bad); color: #fff; font-size: 14px; font-weight: 700; line-height: 22px; text-align: center;
+}

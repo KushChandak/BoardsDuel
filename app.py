@@ -1,4 +1,5 @@
 import hmac
+import json
 import math
 import os
 import random
@@ -93,6 +94,17 @@ NOTEBOOK_MASTER_STREAK = 3      # this many right answers IN A ROW and the entry
 NOTEBOOK_MAX_ENTRIES = 500      # most questions one player can keep (active + mastered)
 NOTEBOOK_NOTE_MAX = 300         # longest note (schema.sql has the same limit)
 NOTEBOOK_SOURCES = ("duel", "bot", "solo", "daily")   # where a question was saved from (schema.sql has no CHECK on this)
+
+# Community tab: posts like "X just beat Y in a duel!" from the players you follow (and your own),
+# each with a congratulations button and comments. Practice-bot matches never make a post.
+FEED_KINDS = ("duel_win", "league_up")   # kinds of post (schema.sql has no CHECK on this)
+FEED_PAGE = 20                  # posts sent per request
+FEED_KEEP_DAYS = 30             # older posts (with their cheers and comments) are deleted
+FEED_COMMENT_MAX = 300          # longest comment (schema.sql has the same limit)
+FEED_COMMENT_COOLDOWN = 3       # least seconds between two comments from one player
+FEED_COMMENTS_PER_HOUR = 30     # most comments one player can write in an hour
+FEED_COMMENTS_SHOWN = 100       # newest comments loaded under one post
+FEED_NOTIFICATIONS = 30         # notifications listed
 
 # Practice bot ("Vs. Bot" mode on the practice page): a computer opponent. Before each question
 # it decides what it will answer and when; the answer is only submitted when somebody polls
@@ -322,6 +334,9 @@ def check_schema():
                          "Stop the app and run:  python init_db.py\n")
     if "referrals" not in tables:
         raise SystemExit("\nThe referrals table is missing.\n"
+                         "Stop the app and run:  python init_db.py\n")
+    if not {"feed_events", "feed_cheers", "feed_comments", "feed_state"} <= set(tables):
+        raise SystemExit("\nThe community feed tables are missing.\n"
                          "Stop the app and run:  python init_db.py\n")
     if "notebook_entries" not in tables:
         raise SystemExit("\nThe mistakes notebook table is missing.\n"
@@ -988,10 +1003,18 @@ def on_duel_finished(conn, d, winner, reason):
          host_score, guest_score,
          correct[host], correct[guest], winner, reason, host_xp, guest_xp))
     if cur.rowcount == 1:
+        duel_id = cur.lastrowid                # the id of the duel row just saved
         add_xp(conn, host, host_xp)            # all-time XP and this week's league XP
         add_xp(conn, guest, guest_xp)
         check_answer_speed(conn, d["id"], host)       # flag only, no effect on the result
         check_answer_speed(conn, d["id"], guest)
+        # A post in the Community feed: only for a decided, completed duel, and not when the
+        # repeat-opponent guard says these two have played too often (no XP = no post).
+        if reason == "completed" and winner is not None and factor > 0:
+            loser = guest if winner == host else host
+            won, lost = (host_score, guest_score) if winner == host else (guest_score, host_score)
+            post_feed_event(conn, winner, "duel_win", loser, duel_id,
+                            {"subject": d["subject"], "score": f"{won}-{lost}"})
 
 
 def finish(conn, code, winner, reason):
@@ -2915,6 +2938,14 @@ def close_league_week(conn, week_no):
                      "(week_no, username, from_tier, to_tier, rank, league_size, league_xp) "
                      "VALUES (?, ?, ?, ?, ?, ?, ?)", history)
     conn.execute("UPDATE users SET league_xp = 0 WHERE league_xp != 0")
+    # a Community post for everybody who moved UP this week
+    names = {r["tier"]: r["name"] for r in conn.execute("SELECT tier, name FROM leagues")}
+    feed_tidy(conn)
+    for r in conn.execute("SELECT id, username, from_tier, to_tier FROM league_history "
+                          "WHERE week_no = ? AND to_tier > from_tier", (week_no,)).fetchall():
+        post_feed_event(conn, r["username"], "league_up", None, r["id"],
+                        {"from_tier": r["from_tier"], "to_tier": r["to_tier"],
+                         "league": names.get(r["to_tier"])}, tidy=False)
 
 
 def league_tick(conn):
@@ -3009,6 +3040,256 @@ def league_page():
                            info=info, invite=invite, promote_pct=round(LEAGUE_PROMOTE_SHARE * 100),
                            demote_pct=round(LEAGUE_DEMOTE_SHARE * 100),
                            next_url=request.full_path.rstrip("?"), **data)
+
+
+# ---------------------------------------------------------------- community feed
+# Posts (feed_events) are made by app.py the moment something happens (on_duel_finished,
+# close_league_week). A player sees their own posts and those of the players they follow. Every
+# change from the page needs the CSRF token (header X-CSRF-Token, from csrf_token()), like invites.
+def feed_tidy(conn):
+    """Delete posts older than FEED_KEEP_DAYS (their cheers and comments go with them)."""
+    conn.execute("DELETE FROM feed_events WHERE created_at < datetime('now', ?)",
+                 (f"-{FEED_KEEP_DAYS} days",))
+
+
+def post_feed_event(conn, actor, kind, other_user, ref_id, detail, tidy=True):
+    """Make one post. (kind, ref_id) is UNIQUE and this is INSERT OR IGNORE, so the same duel or
+    league move can never post twice. detail is a small dict (stored as JSON). The bot never
+    has posts."""
+    if kind not in FEED_KINDS or BOT_USERNAME in (actor, other_user):
+        return
+    if tidy:
+        feed_tidy(conn)
+    conn.execute("INSERT OR IGNORE INTO feed_events (actor, kind, other_user, ref_id, detail) "
+                 "VALUES (?, ?, ?, ?, ?)", (actor, kind, other_user, ref_id, json.dumps(detail)))
+
+
+# Which posts a player may see: their own and those of the players they follow. Posts of a banned
+# player (or where the second player is banned) are left out. Needs the parameter :me.
+FEED_FROM = """
+    FROM feed_events e
+    JOIN users a ON a.username = e.actor AND a.banned = 0 AND a.is_bot = 0
+    LEFT JOIN users o ON o.username = e.other_user
+    WHERE (e.actor = :me OR e.actor IN (SELECT followee FROM follows WHERE follower = :me))
+      AND (e.other_user IS NULL OR o.banned = 0)"""
+
+
+def visible_post(conn, me, event_id):
+    """The post, only if this player is allowed to see it (otherwise None)."""
+    return conn.execute(f"SELECT e.id, e.actor {FEED_FROM} AND e.id = :id",
+                        {"me": me, "id": event_id}).fetchone()
+
+
+def feed_json(text):
+    try:
+        data = json.loads(text) if text else {}
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+@app.route("/community")
+@login_required
+def community():
+    """The Community tab (the page draws the feed and the notifications with its JavaScript)."""
+    return render_template("community.html", username=session["username"],
+                           comment_max=FEED_COMMENT_MAX)
+
+
+@app.route("/api/feed")
+@login_required
+def feed_list():
+    """Newest posts first, FEED_PAGE at a time. ?before=<id of the last post you have> loads the
+    next page. has_more says whether there is another page."""
+    me = session["username"]
+    before = request.args.get("before", type=int)
+    with db() as conn:
+        rows = conn.execute(f"""
+            SELECT e.id, e.actor, e.kind, e.other_user, e.detail,
+                   CAST(strftime('%s', 'now') AS INTEGER) - CAST(strftime('%s', e.created_at) AS INTEGER) AS age,
+                   (SELECT COUNT(*) FROM feed_cheers c JOIN users cu ON cu.username = c.username
+                     WHERE c.event_id = e.id AND cu.banned = 0) AS cheers,
+                   EXISTS(SELECT 1 FROM feed_cheers c WHERE c.event_id = e.id AND c.username = :me) AS i_cheered,
+                   (SELECT COUNT(*) FROM feed_comments m JOIN users mu ON mu.username = m.username
+                     WHERE m.event_id = e.id AND m.hidden = 0 AND mu.banned = 0) AS comments
+            {FEED_FROM} AND (:before IS NULL OR e.id < :before)
+            ORDER BY e.id DESC LIMIT :n""",
+            {"me": me, "before": before, "n": FEED_PAGE + 1}).fetchall()
+    return no_store(jsonify(
+        has_more=len(rows) > FEED_PAGE,
+        posts=[{"id": r["id"], "kind": r["kind"], "actor": r["actor"], "other_user": r["other_user"],
+                "detail": feed_json(r["detail"]), "age_seconds": max(0, r["age"]),
+                "mine": r["actor"] == me, "cheers": r["cheers"], "i_cheered": bool(r["i_cheered"]),
+                "comments": r["comments"]} for r in rows[:FEED_PAGE]]))
+
+
+@app.route("/api/feed/<int:event_id>/cheer", methods=["POST"])
+@login_required
+def feed_cheer(event_id):
+    """The congratulations button: press once to cheer, again to take it back. You can't cheer
+    your own post. Answers {"result": "added" | "removed", "cheered": bool, "cheers": int}."""
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    me = session["username"]
+    with db() as conn:
+        post = visible_post(conn, me, event_id)
+        if post is None:
+            return jsonify(error="not found"), 404
+        if post["actor"] == me:
+            return jsonify(result="own"), 400
+        removed = conn.execute("DELETE FROM feed_cheers WHERE event_id = ? AND username = ?",
+                               (event_id, me)).rowcount == 1
+        if not removed:      # (UNIQUE: two fast taps can't count twice)
+            conn.execute("INSERT OR IGNORE INTO feed_cheers (event_id, username) VALUES (?, ?)",
+                         (event_id, me))
+        cheers = conn.execute("SELECT COUNT(*) FROM feed_cheers c JOIN users u ON u.username = c.username "
+                              "WHERE c.event_id = ? AND u.banned = 0", (event_id,)).fetchone()[0]
+    return jsonify(result="removed" if removed else "added", cheered=not removed, cheers=cheers)
+
+
+def comment_json(r, me):
+    return {"id": r["id"], "username": r["username"], "body": r["body"],
+            "age_seconds": max(0, r["age"]), "mine": r["username"] == me}
+
+
+@app.route("/api/feed/<int:event_id>/comments")
+@login_required
+def feed_comments_list(event_id):
+    """The newest FEED_COMMENTS_SHOWN comments under a post, oldest first. Hidden comments and
+    comments of banned players are left out. The page must show `body` as plain text."""
+    me = session["username"]
+    with db() as conn:
+        if visible_post(conn, me, event_id) is None:
+            return jsonify(error="not found"), 404
+        rows = conn.execute(
+            """SELECT * FROM (
+                   SELECT m.id, m.username, m.body,
+                          CAST(strftime('%s', 'now') AS INTEGER) - CAST(strftime('%s', m.created_at) AS INTEGER) AS age
+                   FROM feed_comments m JOIN users u ON u.username = m.username AND u.banned = 0
+                   WHERE m.event_id = ? AND m.hidden = 0 ORDER BY m.id DESC LIMIT ?)
+               ORDER BY id""", (event_id, FEED_COMMENTS_SHOWN)).fetchall()
+    return no_store(jsonify(comments=[comment_json(r, me) for r in rows]))
+
+
+@app.route("/api/feed/<int:event_id>/comment", methods=["POST"])
+@login_required
+def feed_comment_add(event_id):
+    """Write a comment. JSON: {"body": "..."}. Line breaks and repeated spaces are squeezed into
+    single spaces. Answers {"result": "added", "comment": {...}}, or an error with result
+    "slow_down" (comment cooldown) / "limit" (too many in the last hour)."""
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    body = (request.get_json(silent=True) or {}).get("body")
+    if not isinstance(body, str):
+        return jsonify(error="bad request"), 400
+    body = " ".join(body.split())
+    if not 1 <= len(body) <= FEED_COMMENT_MAX:
+        return jsonify(error="bad comment", max=FEED_COMMENT_MAX), 400
+    me = session["username"]
+    with db() as conn:
+        if visible_post(conn, me, event_id) is None:
+            return jsonify(error="not found"), 404
+        recent = conn.execute(
+            """SELECT COUNT(*) AS n,
+                      COALESCE(MIN(CAST(strftime('%s', 'now') AS INTEGER) - CAST(strftime('%s', created_at) AS INTEGER)), 999999) AS since_last
+               FROM feed_comments WHERE username = ? AND created_at > datetime('now', '-1 hour')""",
+            (me,)).fetchone()
+        if recent["since_last"] < FEED_COMMENT_COOLDOWN:
+            return jsonify(result="slow_down"), 429
+        if recent["n"] >= FEED_COMMENTS_PER_HOUR:
+            return jsonify(result="limit"), 429
+        cid = conn.execute("INSERT INTO feed_comments (event_id, username, body) VALUES (?, ?, ?)",
+                           (event_id, me, body)).lastrowid
+        row = conn.execute("SELECT id, username, body, 0 AS age FROM feed_comments WHERE id = ?",
+                           (cid,)).fetchone()
+    return jsonify(result="added", comment=comment_json(row, me))
+
+
+@app.route("/api/feed/comments/<int:comment_id>/delete", methods=["POST"])
+@login_required
+def feed_comment_delete(comment_id):
+    """A player deletes their own comment (for real)."""
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    with db() as conn:
+        gone = conn.execute("DELETE FROM feed_comments WHERE id = ? AND username = ?",
+                            (comment_id, session["username"])).rowcount
+    if not gone:
+        return jsonify(error="not found"), 404
+    return jsonify(result="deleted")
+
+
+# Notifications are not stored: they are the cheers and comments that happened to YOU, found with
+# one query. 'cheer' = somebody congratulated your post, 'comment' = somebody commented on your post,
+# 'reply' = somebody commented on a post where you had already commented. Only what is newer than
+# feed_state.seen_at counts as new. Hidden comments and banned players are left out; your own
+# actions never notify you.
+FEED_NOTIFY_SQL = """
+    SELECT 'cheer' AS type, c.id AS item_id, c.username AS from_user, c.event_id, e.actor AS owner, c.created_at
+      FROM feed_cheers c JOIN feed_events e ON e.id = c.event_id
+      JOIN users u ON u.username = c.username AND u.banned = 0
+     WHERE e.actor = :me AND c.username != :me
+    UNION ALL
+    SELECT 'comment', m.id, m.username, m.event_id, e.actor, m.created_at
+      FROM feed_comments m JOIN feed_events e ON e.id = m.event_id
+      JOIN users u ON u.username = m.username AND u.banned = 0
+     WHERE e.actor = :me AND m.username != :me AND m.hidden = 0
+    UNION ALL
+    SELECT 'reply', m.id, m.username, m.event_id, e.actor, m.created_at
+      FROM feed_comments m JOIN feed_events e ON e.id = m.event_id
+      JOIN users u ON u.username = m.username AND u.banned = 0
+     WHERE e.actor != :me AND m.username != :me AND m.hidden = 0
+       AND EXISTS (SELECT 1 FROM feed_comments mine
+                    WHERE mine.event_id = m.event_id AND mine.username = :me AND mine.id < m.id)"""
+NEVER_SEEN = "1970-01-01 00:00:00"     # for a player who has never opened the Community tab
+
+
+def feed_seen_at(conn, me):
+    row = conn.execute("SELECT seen_at FROM feed_state WHERE username = ?", (me,)).fetchone()
+    return row["seen_at"] if row else NEVER_SEEN
+
+
+@app.route("/api/feed/unread")
+@login_required
+def feed_unread():
+    """How many new notifications there are (for the badge on the menu). Cheap enough to ask
+    every 30 seconds or so."""
+    me = session["username"]
+    with db() as conn:
+        n = conn.execute(f"SELECT COUNT(*) FROM ({FEED_NOTIFY_SQL}) WHERE created_at > :seen",
+                         {"me": me, "seen": feed_seen_at(conn, me)}).fetchone()[0]
+    return no_store(jsonify(unread=n))
+
+
+@app.route("/api/feed/notifications")
+@login_required
+def feed_notifications():
+    """The newest FEED_NOTIFICATIONS notifications, newest first; `new` marks the ones that
+    arrived after the player last opened the tab (see /api/feed/seen)."""
+    me = session["username"]
+    with db() as conn:
+        seen = feed_seen_at(conn, me)
+        rows = conn.execute(
+            f"""SELECT *, CAST(strftime('%s', 'now') AS INTEGER) - CAST(strftime('%s', created_at) AS INTEGER) AS age
+                FROM ({FEED_NOTIFY_SQL}) ORDER BY created_at DESC, item_id DESC LIMIT :n""",
+            {"me": me, "n": FEED_NOTIFICATIONS}).fetchall()
+        unread = conn.execute(f"SELECT COUNT(*) FROM ({FEED_NOTIFY_SQL}) WHERE created_at > :seen",
+                              {"me": me, "seen": seen}).fetchone()[0]
+    return no_store(jsonify(unread=unread, notifications=[
+        {"type": r["type"], "from": r["from_user"], "post_id": r["event_id"], "post_owner": r["owner"],
+         "age_seconds": max(0, r["age"]), "new": r["created_at"] > seen} for r in rows]))
+
+
+@app.route("/api/feed/seen", methods=["POST"])
+@login_required
+def feed_mark_seen():
+    """The player has looked at their notifications: everything so far counts as read."""
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    with db() as conn:
+        conn.execute("INSERT OR REPLACE INTO feed_state (username, seen_at) VALUES (?, CURRENT_TIMESTAMP)",
+                     (session["username"],))
+    return jsonify(result="ok", unread=0)
 
 
 # ---------------------------------------------------------------- admin

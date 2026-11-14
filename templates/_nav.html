@@ -21,9 +21,10 @@
           <a href="{{ url_for('home') }}"{% if ep == 'home' %} aria-current="page"{% endif %}>Home</a>
           <a href="{{ url_for('practice') }}"{% if ep in ('practice', 'practice_solo', 'practice_bot') %} aria-current="page"{% endif %}>Practice</a>
           <a href="{{ url_for('leaderboard') }}"{% if ep in ('leaderboard', 'league_page') %} aria-current="page"{% endif %}>Leaderboard</a>
+          <a href="{{ url_for('community') }}"{% if ep == 'community' %} aria-current="page"{% endif %}>Community<span class="nav-badge" data-community-badge hidden>0</span></a>
           <a href="{{ url_for('rules') }}"{% if ep == 'rules' %} aria-current="page"{% endif %}>Rules</a>
           {% if is_admin %}<a href="{{ url_for('admin_home') }}"{% if ep.startswith('admin') %} aria-current="page"{% endif %}>Admin</a>{% endif %}
-          <a href="{{ url_for('profile') }}"{% if ep == 'profile' %} aria-current="page"{% endif %}>Profile and stats</a>
+          <a href="{{ url_for('profile') }}"{% if ep == 'profile' %} aria-current="page"{% endif %}>Profile</a>
         </div>
         <div class="menu-foot">
           <p class="menu-user">Signed in as <strong>{{ session['username'] }}</strong></p>
@@ -126,3 +127,4 @@
 {# duel invite popups: the script reads these two values; the nav is not on the duel or lobby pages #}
 <div id="duelInviteConfig" hidden data-poll="{{ url_for('invites_poll') }}" data-csrf="{{ csrf_token() }}"></div>
 <script src="{{ url_for('static', filename='js/invites.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/community-badge.js') }}" defer></script>
