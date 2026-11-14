@@ -19,12 +19,13 @@
 
 /* ---- shared small things ---- */
 .nb-hint { margin: 16px 0 0; text-align: center; opacity: .75; font-size: 16px; }
-.nb-hint.left { text-align: left; margin-top: 12px; font-size: 15px; }
+.nb-hint.left { text-align: left; margin: -6px 0 18px; font-size: 15px; }
 .nb-err { margin: 8px 0 0; color: var(--bad, #dc3545); font-size: 15px; min-height: 0; }
 .nb-err:empty { display: none; }
-.nb-newbtn { width: 100%; min-height: 48px; padding: 0 14px; text-align: left; background: transparent; color: var(--accent, inherit);
-  border: 1px dashed var(--border-strong, rgba(128,128,128,.6)); border-radius: 10px; font: 600 17px var(--font-body, inherit); cursor: pointer; }
-.nb-newbtn:hover { border-color: var(--accent, currentColor); }
+.nb-newbtn { width: 100%; height: 100%; min-height: 88px; padding: 0 14px; text-align: center; background: transparent; color: var(--accent, inherit);
+  border: 1px dashed var(--border-strong, rgba(128,128,128,.6)); border-radius: 12px; font: 600 17px var(--font-body, inherit); cursor: pointer;
+  transition: background .15s, border-color .15s; }
+.nb-newbtn:hover { border-color: var(--accent, currentColor); background: rgba(128, 128, 128, .08); }
 .nb-newbtn:focus-visible, .nb-notebtn:focus-visible, .nb-book:focus-visible, .nb-bookcard:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
 .nb-newform { display: flex; gap: 8px; }
 .nb-newform[hidden], .nb-newbtn[hidden] { display: none; }
@@ -51,11 +52,19 @@
 .nb-counts { opacity: .8; }
 .nb-empty { text-align: center; padding: 24px 8px; opacity: .8; }
 
-.nb-booklist { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; margin-bottom: 8px; }
+/* the notebook cards (filled in by notebook_page.js) and the "+ New notebook" tile share one grid */
+.nb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.nb-booklist { display: contents; }
+.nb-new { display: flex; flex-direction: column; min-width: 0; }
+.nb-new:has(.nb-newform:not([hidden])) { grid-column: 1 / -1; }
 .nb-booklist:empty { display: none; }
 .nb-bookcard { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-radius: 12px; text-decoration: none;
   background: var(--bg, transparent); color: var(--text, inherit); border: 1px solid var(--border-strong, rgba(128,128,128,.5)); }
-.nb-bookcard:hover { border-color: var(--accent, currentColor); }
+.nb-bookcard { position: relative; min-height: 88px; justify-content: center; padding-right: 44px; transition: border-color .15s, transform .15s; }
+.nb-bookcard::after { content: "\203A"; position: absolute; right: 18px; top: 50%; transform: translateY(-52%); font-size: 28px; line-height: 1; color: var(--muted, inherit); transition: color .15s, right .15s; }
+.nb-bookcard:hover { border-color: var(--accent, currentColor); transform: translateY(-2px); }
+.nb-bookcard:hover::after { color: var(--accent, currentColor); right: 14px; }
+@media (prefers-reduced-motion: reduce) { .nb-bookcard, .nb-bookcard::after { transition: none; } .nb-bookcard:hover { transform: none; } }
 .nb-bookcard-name { font: 700 20px var(--font-display, inherit); overflow-wrap: anywhere; }
 .nb-bookcard-n { color: var(--muted, inherit); font-size: 16px; }
 
@@ -140,5 +149,5 @@
 .nb-dlg-btns .navbtn, .nb-dlg-btns .nb-dlg-save { min-height: 46px; padding: 0 22px; font-size: 17px; }
 .nb-dlg-save:disabled { opacity: .6; cursor: default; }
 
-@media (max-width: 560px) { .nb-booklist { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .nb-grid { grid-template-columns: 1fr; } .nb-newbtn { min-height: 56px; } }
 @media print { .nb-panel, .nb-dialog { display: none !important; } }

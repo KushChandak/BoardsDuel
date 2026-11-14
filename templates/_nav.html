@@ -2,6 +2,16 @@
 {# Slim top bar: just the brand. On the home page the daily challenge bar hangs under it. #}
 <nav class="topbar">
   <a class="brand" href="{{ url_for('home') }}">JEE Duel</a>
+  {# Day / night switch, top right. Saved on the account (set_theme in app.py) so it follows you to every page and device. #}
+  {% set next_theme = 'default' if theme == 'modern-blue-cream' else 'modern-blue-cream' %}
+  <form class="inline" id="themeForm" method="post" action="{{ url_for('set_theme') }}" data-csrf="{{ csrf_token() }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <button class="theme-toggle" id="themeToggle" type="submit" name="theme" value="{{ next_theme }}"
+            aria-label="{{ 'Switch to night mode' if theme == 'modern-blue-cream' else 'Switch to day mode' }}">
+      <svg class="tt-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+      <svg class="tt-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+  </form>
 </nav>
 
 {# The page menu is part of the page, right under the top bar (and under the daily challenge bar
@@ -120,6 +130,35 @@
         { duration: ms, easing: "cubic-bezier(0.35, 0, 1, 0.85)", fill: "backwards", pseudoElement: "::before" }
       );
     } catch (e) {}
+  })();
+</script>
+
+<script>
+  // day / night button: the colours change at once and the choice is saved on the account.
+  // Without JavaScript the button still works: the form posts and the page reloads.
+  (function () {
+    var form = document.getElementById("themeForm");
+    var btn = document.getElementById("themeToggle");
+    if (!form || !btn || !window.fetch) return;
+    var DAY = "modern-blue-cream", NIGHT = "default";
+    function label(theme) { btn.setAttribute("aria-label", theme === DAY ? "Switch to night mode" : "Switch to day mode"); }
+    function apply(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      btn.value = theme === DAY ? NIGHT : DAY;
+      label(theme);
+    }
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var root = document.documentElement, before = root.getAttribute("data-theme") === DAY ? DAY : NIGHT, next = btn.value;
+      apply(next);
+      fetch(form.action, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/x-www-form-urlencoded", "X-CSRF-Token": form.dataset.csrf, "Accept": "application/json" },
+        body: "theme=" + encodeURIComponent(next)
+      }).then(function (r) { if (!r.ok) throw new Error("save failed"); })
+        .catch(function () { apply(before); });                // could not save: go back to what it was
+    });
   })();
 </script>
 

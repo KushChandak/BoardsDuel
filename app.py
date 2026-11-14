@@ -211,13 +211,13 @@ def make_session_permanent():
     session.permanent = True
 
 
-# The colour themes a player can pick on their profile. The colours themselves live in
-# static/css/game.css ([data-theme="..."]); this list only says which names are allowed.
+# The two colour themes: Night (the default) and Day (blue & cream). A player switches with the sun / moon
+# button in the top bar. The colours themselves live in static/css/game.css ([data-theme="..."]); this list
+# only says which names are allowed. A saved theme that is not listed (the removed Blue & Black and Violet
+# Night) is treated as Night, see check_account().
 THEME_CHOICES = (
-    ("default", "Default"),
-    ("modern-blue-cream", "Blue & Cream"),
-    ("modern-blue-black", "Blue & Black"),
-    ("modern-violet-night", "Violet Night"),
+    ("default", "Night"),
+    ("modern-blue-cream", "Day"),
 )
 THEMES = {key for key, _ in THEME_CHOICES}
 DEFAULT_THEME = "default"
@@ -446,7 +446,8 @@ def invite_info(conn, me):
            WHERE r.referrer = ? AND u.banned = 0""", (me,)).fetchone()
     paid = conn.execute("SELECT COUNT(*) FROM referrals WHERE referrer = ? AND referrer_xp > 0",
                         (me,)).fetchone()[0]
-    return {"link": url_for("signup", ref=me, _external=True), "reward": REFERRAL_XP,
+    link = url_for("signup", ref=me, _external=True, _scheme="https")
+    return {"link": link, "reward": REFERRAL_XP,
             "friends": row["friends"], "xp_earned": row["xp"],
             "cap": REFERRAL_CAP, "capped": paid >= REFERRAL_CAP}
 
@@ -1834,8 +1835,8 @@ def profile():
 @app.route("/api/theme", methods=["POST"])
 @login_required
 def set_theme():
-    """Saves the colour theme chosen on the profile page. The page sends it with fetch (JSON
-    answer); without JavaScript the form posts here and is sent back to the profile."""
+    """Saves the colour theme chosen with the day / night button in the top bar. The page sends it with
+    fetch (JSON answer); without JavaScript the form posts here and is sent back to the profile."""
     wants_json = "application/json" in request.headers.get("Accept", "")
     theme = request.form.get("theme", "")
     if not csrf_ok() or theme not in THEMES:
