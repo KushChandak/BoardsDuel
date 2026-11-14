@@ -44,6 +44,15 @@
             {% endif %}
           </div>
         </section>
+
+        <section class="card mode notebook" aria-labelledby="nbTitle">
+          <h2 id="nbTitle">Notebook</h2>
+          <p>Questions you bookmarked while playing. Solve them again until they stick.</p>
+          <p class="mode-status" id="nbStatus" hidden></p>
+          <div class="btn-row">
+            <a class="btn ghost" href="{{ url_for('practice_notebook') }}">Open notebook</a>
+          </div>
+        </section>
       </div>
     </main>
 
@@ -58,6 +67,19 @@
             document.getElementById("soloBtn").textContent = "Resume run";
           })
           .catch(function () { /* the card just keeps its normal button */ });
+      })();
+
+      // Notebook card: how many saved questions are waiting to be practised.
+      (function () {
+        fetch("/api/notebook?status=active")
+          .then(function (r) { return r.ok ? r.json() : null; })
+          .then(function (d) {
+            if (!d || !d.counts.active) return;
+            var n = d.counts.active, el = document.getElementById("nbStatus");
+            el.textContent = n + (n === 1 ? " question" : " questions") + " to practice.";
+            el.hidden = false;
+          })
+          .catch(function () { /* the card just stays without a count */ });
       })();
     </script>
 </body>

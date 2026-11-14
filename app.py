@@ -86,6 +86,14 @@ PRACTICE_MARKS_WRONG = -1       # an unanswered question scores 0
 PRACTICE_GRACE_SECONDS = 2      # an answer that reaches the server this long after the deadline still counts (network delay)
 PRACTICE_HISTORY = 20           # runs shown in the history list
 
+# Mistakes notebook: a player bookmarks a question while playing and practises it later.
+# The notebook gives NO XP and does not count for the goal meters or the activity calendar
+# (it is not a practice_sessions run), so re-solving known questions can't be farmed.
+NOTEBOOK_MASTER_STREAK = 3      # this many right answers IN A ROW and the entry becomes "mastered"
+NOTEBOOK_MAX_ENTRIES = 500      # most questions one player can keep (active + mastered)
+NOTEBOOK_NOTE_MAX = 300         # longest note (schema.sql has the same limit)
+NOTEBOOK_SOURCES = ("duel", "bot", "solo", "daily")   # where a question was saved from (schema.sql has no CHECK on this)
+
 # Practice bot ("Vs. Bot" mode on the practice page): a computer opponent. Before each question
 # it decides what it will answer and when; the answer is only submitted when somebody polls
 # the duel (see advance), so nothing runs in the background. Its pace and accuracy follow
@@ -314,6 +322,9 @@ def check_schema():
                          "Stop the app and run:  python init_db.py\n")
     if "referrals" not in tables:
         raise SystemExit("\nThe referrals table is missing.\n"
+                         "Stop the app and run:  python init_db.py\n")
+    if "notebook_entries" not in tables:
+        raise SystemExit("\nThe mistakes notebook table is missing.\n"
                          "Stop the app and run:  python init_db.py\n")
     if ("invited" not in cols or "invite_declines" not in user_cols
             or "invite_locked_until" not in user_cols or "duel_invites" not in tables):
@@ -1292,6 +1303,8 @@ def build_state(conn, d, me):
     q = conn.execute("SELECT image_path, correct_option FROM questions WHERE id = ?",
                      (d[f"q{n}_id"],)).fetchone()
     s["image"] = url_for("static", filename=q["image_path"])
+    s["question_id"] = d[f"q{n}_id"]                      # for the bookmark icon
+    s["bookmarked"] = is_bookmarked(conn, me, d[f"q{n}_id"])
     mine = conn.execute("SELECT choice FROM answers WHERE lobby_id = ? AND q_no = ? AND username = ?",
                         (d["id"], n, me)).fetchone()
     s["my_choice"] = mine["choice"] if mine else None
@@ -1510,6 +1523,8 @@ def result(code):
             if not skipped:
                 real_no += 1                   # skipped slots don't get a question number
             rows.append({"no": None if skipped else real_no, "image": qrow["image_path"],
+                         "question_id": d[f"q{i}_id"],
+                         "bookmarked": is_bookmarked(conn, me, d[f"q{i}_id"]),
                          "correct": qrow["correct_option"].upper(),
                          "who": who, "skipped": skipped,
                          "away": away_loss_of(conn, d, i, me)})
@@ -2214,16 +2229,19 @@ def practice_state(conn, s):
     """Everything the exam screen needs. Never includes a correct answer."""
     now = time.time()
     rows = conn.execute(
-        """SELECT pa.position, pa.choice, q.image_path
+        """SELECT pa.position, pa.choice, pa.question_id, q.image_path,
+                  EXISTS (SELECT 1 FROM notebook_entries n
+                          WHERE n.username = ? AND n.question_id = pa.question_id) AS bookmarked
            FROM practice_answers pa JOIN questions q ON q.id = pa.question_id
-           WHERE pa.session_id = ? ORDER BY pa.position""", (s["id"],)).fetchall()
+           WHERE pa.session_id = ? ORDER BY pa.position""", (s["username"], s["id"])).fetchall()
     return {"session_id": s["id"], "subject": s["subject"], "syllabus": s["syllabus"],
             "chapter": s["chapter"], "num_questions": s["num_questions"],
             "time_limit": s["time_limit"], "ends_at": s["ends_at"],
             # the browser works out its clock offset from server_now (see the clock note above)
             "server_now": now, "seconds_left": max(0.0, s["ends_at"] - now),
             "marks_correct": PRACTICE_MARKS_CORRECT, "marks_wrong": PRACTICE_MARKS_WRONG,
-            "questions": [{"position": r["position"],
+            "questions": [{"position": r["position"], "question_id": r["question_id"],
+                           "bookmarked": bool(r["bookmarked"]),
                            "image": url_for("static", filename=r["image_path"]),
                            "choice": r["choice"]} for r in rows]}
 
@@ -2273,6 +2291,13 @@ def practice_bot():
     if code:
         return redirect(url_for("duel", code=code))
     return render_template("practice_bot.html", username=session["username"])
+
+
+@app.route("/practice/notebook")
+@login_required
+def practice_notebook():
+    """The mistakes notebook (list, filters and practice round are drawn by static/js/notebook_page.js)."""
+    return render_template("practice_notebook.html", username=session["username"])
 
 
 @app.route("/api/goals")
@@ -2453,11 +2478,15 @@ def practice_result(sid):
         if s["status"] == "active":
             return jsonify(result="active")
         rows = conn.execute(
-            """SELECT pa.position, pa.choice, pa.is_correct, pa.time_spent,
-                      q.image_path, q.correct_option, q.chapter
+            """SELECT pa.position, pa.choice, pa.is_correct, pa.time_spent, pa.question_id,
+                      q.image_path, q.correct_option, q.chapter,
+                      EXISTS (SELECT 1 FROM notebook_entries n
+                              WHERE n.username = ? AND n.question_id = pa.question_id) AS bookmarked
                FROM practice_answers pa JOIN questions q ON q.id = pa.question_id
-               WHERE pa.session_id = ? ORDER BY pa.position""", (sid,)).fetchall()
-        review = [{"position": r["position"], "image": url_for("static", filename=r["image_path"]),
+               WHERE pa.session_id = ? ORDER BY pa.position""", (s["username"], sid)).fetchall()
+        review = [{"position": r["position"], "question_id": r["question_id"],
+                   "bookmarked": bool(r["bookmarked"]),
+                   "image": url_for("static", filename=r["image_path"]),
                    "chapter": r["chapter"], "your_choice": r["choice"],
                    "correct": r["correct_option"],
                    "status": ("skipped" if r["choice"] is None
@@ -2475,6 +2504,238 @@ def practice_history():
             "SELECT * FROM practice_sessions WHERE username = ? AND status = 'finished' "
             "ORDER BY id DESC LIMIT ?", (session["username"], PRACTICE_HISTORY)).fetchall()
     return jsonify(runs=[dict(practice_summary(r), date=r["created_at"][:10]) for r in rows])
+
+
+# ---------------------------------------------------------------- mistakes notebook
+# One entry = one question saved by one player (table notebook_entries). Rules that keep it
+# from being a way to read the answers early:
+#  * a question can only be SAVED if the player has already met it (a duel slot that was
+#    shown, a solo run of theirs, or a daily question they have answered), so nobody can
+#    save question ids at random to collect answers;
+#  * the answer is never given for a question that is IN PLAY for the player right now
+#    (an active solo run, a waiting/playing duel, today's daily question not yet answered):
+#    otherwise they could bookmark it, open the notebook in a second tab and read the answer.
+#  * the server marks the answer right or wrong (the browser only sends its choice).
+def is_bookmarked(conn, username, question_id):
+    return conn.execute("SELECT 1 FROM notebook_entries WHERE username = ? AND question_id = ?",
+                        (username, question_id)).fetchone() is not None
+
+
+def seen_sources(conn, me, qid):
+    """Where this player has already met the question, as notebook sources. Empty = never,
+    which also covers a question id that does not exist."""
+    found = []
+    now = time.time()
+    lobbies = conn.execute(
+        "SELECT * FROM lobbies WHERE (host_id = ? OR guest_id = ?) AND status != 'waiting' "
+        "AND ? IN (q1_id, q2_id, q3_id, q4_id)", (me, me, qid)).fetchall()
+    for d in lobbies:
+        for i in range(1, MAX_SLOTS + 1):
+            if d[f"q{i}_id"] != qid or i > d["cur_q"]:       # slots after cur_q were never shown
+                continue
+            if i == d["cur_q"] and d["status"] == "playing" and now < (d["q_started"] or 0):
+                continue                                      # still in the countdown: not shown yet
+            found.append("bot" if BOT_USERNAME in (d["host_id"], d["guest_id"]) else "duel")
+            break
+    if conn.execute("SELECT 1 FROM practice_answers pa JOIN practice_sessions ps ON ps.id = pa.session_id "
+                    "WHERE ps.username = ? AND pa.question_id = ? LIMIT 1", (me, qid)).fetchone():
+        found.append("solo")
+    if conn.execute("SELECT 1 FROM daily_attempts a JOIN daily_challenges c ON c.day = a.day "
+                    "WHERE a.username = ? AND c.question_id = ? LIMIT 1", (me, qid)).fetchone():
+        found.append("daily")
+    return found
+
+
+def live_question_ids(conn, me):
+    """Question ids that are in play for this player right now (their answers stay hidden)."""
+    live = set()
+    now = time.time()
+    for r in conn.execute(
+            "SELECT pa.question_id FROM practice_answers pa JOIN practice_sessions ps ON ps.id = pa.session_id "
+            "WHERE ps.username = ? AND ps.status = 'active' AND ps.ends_at + ? > ?",
+            (me, PRACTICE_GRACE_SECONDS, now)):
+        live.add(r["question_id"])
+    for d in conn.execute("SELECT q1_id, q2_id, q3_id, q4_id FROM lobbies "
+                          "WHERE (host_id = ? OR guest_id = ?) AND status IN ('waiting', 'playing')",
+                          (me, me)):
+        live.update(q for q in (d["q1_id"], d["q2_id"], d["q3_id"], d["q4_id"]) if q is not None)
+    r = conn.execute("SELECT c.question_id FROM daily_challenges c WHERE c.day = ? AND NOT EXISTS "
+                     "(SELECT 1 FROM daily_attempts a WHERE a.day = c.day AND a.username = ?)",
+                     (today_ist(), me)).fetchone()
+    if r is not None:
+        live.add(r["question_id"])
+    return live
+
+
+def my_entry(conn, entry_id):
+    """My notebook entry with this id. Somebody else's entry looks like it doesn't exist."""
+    e = conn.execute("SELECT * FROM notebook_entries WHERE id = ? AND username = ?",
+                     (entry_id, session["username"])).fetchone()
+    if e is None:
+        abort(404)
+    return e
+
+
+@app.route("/api/notebook/toggle", methods=["POST"])
+@login_required
+def notebook_toggle():
+    """The bookmark icon. JSON: question_id, optional saved (true = make sure it is saved,
+    false = make sure it is not; leave it out to flip), optional source (a hint, used only if
+    the player really met the question there). Saving twice or removing twice is harmless."""
+    data = request.get_json(silent=True) or {}
+    qid, want, source = data.get("question_id"), data.get("saved"), data.get("source")
+    if (not int_in_range(qid, 1, 2**31 - 1) or not (want is None or isinstance(want, bool))
+            or not (source is None or source in NOTEBOOK_SOURCES)):
+        return jsonify(error="bad request"), 400
+    me = session["username"]
+    with db() as conn:
+        row = conn.execute("SELECT id FROM notebook_entries WHERE username = ? AND question_id = ?",
+                           (me, qid)).fetchone()
+        if want is None:
+            want = row is None
+        if not want:
+            if row is not None:
+                conn.execute("DELETE FROM notebook_entries WHERE id = ?", (row["id"],))
+            return jsonify(result="removed", saved=False)
+        if row is not None:
+            return jsonify(result="saved", saved=True)
+        sources = seen_sources(conn, me, qid)
+        if not sources:
+            return jsonify(error="not found"), 404
+        total = conn.execute("SELECT COUNT(*) FROM notebook_entries WHERE username = ?",
+                             (me,)).fetchone()[0]
+        if total >= NOTEBOOK_MAX_ENTRIES:
+            return jsonify(result="full", saved=False, limit=NOTEBOOK_MAX_ENTRIES), 409
+        try:
+            conn.execute("INSERT INTO notebook_entries (username, question_id, source) VALUES (?, ?, ?)",
+                         (me, qid, source if source in sources else sources[0]))
+        except sqlite3.IntegrityError:           # two taps / two tabs at the same instant: it is saved
+            pass
+        return jsonify(result="saved", saved=True)
+
+
+@app.route("/api/notebook")
+@login_required
+def notebook_list():
+    """My notebook, newest first. Query: subject, chapter, status (active | mastered | all,
+    default active). Never includes a correct answer. locked = in play right now: the
+    practice page must skip it (its answer is not given out yet)."""
+    subject = request.args.get("subject") or None
+    chapter = request.args.get("chapter") or None
+    status = request.args.get("status", "active")
+    if ((subject is not None and subject not in SUBJECTS) or status not in ("active", "mastered", "all")
+            or (chapter is not None and len(chapter) > 100)):
+        return jsonify(error="bad request"), 400
+    me = session["username"]
+    where, args = ["n.username = ?"], [me]
+    if status != "all":
+        where.append("n.status = ?")
+        args.append(status)
+    if subject:
+        where.append("q.subject = ?")
+        args.append(subject)
+    base = ("FROM notebook_entries n JOIN questions q ON q.id = n.question_id WHERE "
+            + " AND ".join(where))
+    with db() as conn:
+        counts = {"active": 0, "mastered": 0}
+        for r in conn.execute("SELECT status, COUNT(*) AS n FROM notebook_entries WHERE username = ? "
+                              "GROUP BY status", (me,)):
+            counts[r["status"]] = r["n"]
+        # the chapter filter's choices: same status and subject, but every chapter
+        chapters = conn.execute("SELECT q.subject, q.chapter, COUNT(*) AS n " + base
+                                + " GROUP BY q.subject, q.chapter ORDER BY q.subject, q.chapter",
+                                args).fetchall()
+        rows_sql = ("SELECT n.id, n.question_id, n.source, n.note, n.status, n.correct_streak, "
+                    "n.times_practiced, n.last_practiced_at, n.mastered_at, n.created_at, "
+                    "q.image_path, q.subject, q.chapter, q.grade " + base)
+        rows_args = list(args)
+        if chapter:
+            rows_sql += " AND q.chapter = ?"
+            rows_args.append(chapter)
+        rows = conn.execute(rows_sql + " ORDER BY n.id DESC", rows_args).fetchall()
+        live = live_question_ids(conn, me)
+    return no_store(jsonify(
+        counts=counts, master_streak=NOTEBOOK_MASTER_STREAK, limit=NOTEBOOK_MAX_ENTRIES,
+        note_max=NOTEBOOK_NOTE_MAX,
+        chapters=[{"subject": r["subject"], "chapter": r["chapter"], "count": r["n"]} for r in chapters],
+        entries=[{"id": r["id"], "question_id": r["question_id"],
+                  "image": url_for("static", filename=r["image_path"]),
+                  "subject": r["subject"], "chapter": r["chapter"], "grade": r["grade"],
+                  "source": r["source"], "note": r["note"], "status": r["status"],
+                  "correct_streak": r["correct_streak"], "times_practiced": r["times_practiced"],
+                  "last_practiced_at": r["last_practiced_at"], "mastered_at": r["mastered_at"],
+                  "created_at": r["created_at"], "locked": r["question_id"] in live}
+                 for r in rows]))
+
+
+@app.route("/api/notebook/<int:entry_id>/result", methods=["POST"])
+@login_required
+def notebook_result(entry_id):
+    """One practice attempt. JSON: choice ("a" to "d"). The SERVER checks it. Right: the streak
+    goes up by 1 (at NOTEBOOK_MASTER_STREAK the entry becomes mastered). Wrong: the streak goes
+    back to 0, and a mastered entry becomes active again. No XP."""
+    data = request.get_json(silent=True) or {}
+    choice = data.get("choice")
+    choice = choice.lower() if isinstance(choice, str) else None
+    if choice not in ("a", "b", "c", "d"):
+        return jsonify(error="bad request"), 400
+    with db() as conn:
+        e = my_entry(conn, entry_id)
+        if e["question_id"] in live_question_ids(conn, session["username"]):
+            return jsonify(result="locked"), 409     # in play right now: no answer yet
+        q = conn.execute("SELECT correct_option FROM questions WHERE id = ?",
+                         (e["question_id"],)).fetchone()
+        is_correct = choice == q["correct_option"]
+        if is_correct:
+            conn.execute(
+                """UPDATE notebook_entries
+                   SET times_practiced = times_practiced + 1, last_practiced_at = CURRENT_TIMESTAMP,
+                       correct_streak = correct_streak + 1,
+                       status = CASE WHEN status = 'mastered' OR correct_streak + 1 >= ?
+                                     THEN 'mastered' ELSE 'active' END,
+                       mastered_at = CASE WHEN status = 'mastered' THEN mastered_at
+                                          WHEN correct_streak + 1 >= ? THEN CURRENT_TIMESTAMP END
+                   WHERE id = ?""", (NOTEBOOK_MASTER_STREAK, NOTEBOOK_MASTER_STREAK, entry_id))
+        else:
+            conn.execute(
+                """UPDATE notebook_entries
+                   SET times_practiced = times_practiced + 1, last_practiced_at = CURRENT_TIMESTAMP,
+                       correct_streak = 0, status = 'active', mastered_at = NULL
+                   WHERE id = ?""", (entry_id,))
+        new = conn.execute("SELECT status, correct_streak, times_practiced FROM notebook_entries "
+                           "WHERE id = ?", (entry_id,)).fetchone()
+    return jsonify(result="correct" if is_correct else "wrong", correct_option=q["correct_option"],
+                   streak=new["correct_streak"], status=new["status"],
+                   times_practiced=new["times_practiced"], master_streak=NOTEBOOK_MASTER_STREAK,
+                   just_mastered=e["status"] == "active" and new["status"] == "mastered")
+
+
+@app.route("/api/notebook/<int:entry_id>/note", methods=["POST"])
+@login_required
+def notebook_note(entry_id):
+    """Set or clear the one-line note. JSON: note (text, or null / empty to clear it)."""
+    data = request.get_json(silent=True) or {}
+    note = data.get("note")
+    if note is not None and not isinstance(note, str):
+        return jsonify(error="bad request"), 400
+    note = (note or "").strip() or None
+    if note is not None and len(note) > NOTEBOOK_NOTE_MAX:
+        return jsonify(error="note too long", limit=NOTEBOOK_NOTE_MAX), 400
+    with db() as conn:
+        my_entry(conn, entry_id)
+        conn.execute("UPDATE notebook_entries SET note = ? WHERE id = ?", (note, entry_id))
+    return jsonify(result="saved", note=note)
+
+
+@app.route("/api/notebook/<int:entry_id>/reactivate", methods=["POST"])
+@login_required
+def notebook_reactivate(entry_id):
+    """Move a mastered entry back to the active list (streak starts again from 0)."""
+    with db() as conn:
+        my_entry(conn, entry_id)
+        conn.execute("UPDATE notebook_entries SET status = 'active', mastered_at = NULL, correct_streak = 0 "
+                     "WHERE id = ? AND status = 'mastered'", (entry_id,))
+    return jsonify(result="active")
 
 
 # ---------------------------------------------------------------- daily challenge
@@ -2524,6 +2785,8 @@ def daily_result(conn, d, attempt):
     row = conn.execute("SELECT xp FROM users WHERE username = ?", (session["username"],)).fetchone()
     xp_total = row["xp"] if row else 0
     return {"choice": attempt["choice"], "correct": bool(attempt["is_correct"]),
+            "question_id": d["question_id"],
+            "bookmarked": is_bookmarked(conn, session["username"], d["question_id"]),
             "correct_option": d["correct_option"], "xp_awarded": attempt["xp_awarded"],
             "xp_total": xp_total, "rank": rank_of(conn, xp_total)}
 
