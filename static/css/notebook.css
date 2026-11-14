@@ -1,0 +1,48 @@
+/* Mistakes notebook: bookmark icon + the /practice/notebook page.
+   Colours come from the page (currentColor) so every theme works; only the saved
+   bookmark, and the right / wrong answer states, have fixed colours. */
+
+.bookmark { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
+  padding: 0; border: 0; border-radius: 10px; background: transparent; color: inherit; cursor: pointer;
+  flex: 0 0 auto; opacity: .75; transition: opacity .15s, transform .1s; }
+.bookmark:hover, .bookmark:focus-visible { opacity: 1; }
+.bookmark:active { transform: scale(.92); }
+.bookmark svg { fill: none; stroke: currentColor; }
+.bookmark[aria-pressed="true"] { opacity: 1; }
+.bookmark[aria-pressed="true"] svg { fill: #f5b301; stroke: #f5b301; }
+.bookmark[hidden] { display: none; }
+
+/* a row with text on the left and the icon on the right (duel review, solo review) */
+.nb-rowhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.nb-rowhead > p { margin: 0 0 8px; }
+
+/* ---- notebook page ---- */
+.nb-wrap { max-width: 760px; margin: 0 auto; padding: 0 16px 48px; }
+.nb-counts { margin: 0 0 12px; opacity: .8; }
+.nb-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 12px 0 16px; }
+.nb-empty { text-align: center; padding: 24px 8px; opacity: .8; }
+.nb-error { margin: 8px 0; }
+
+.nb-entry { margin-top: 16px; }
+.nb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; font-size: .9em; }
+.nb-meta .grow { flex: 1 1 auto; }
+.nb-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid currentColor; font-size: .85em; opacity: .85; }
+.nb-badge.mastered { color: #2e9d57; opacity: 1; }
+.nb-badge.locked { color: #c98a00; opacity: 1; }
+.nb-note { width: 100%; margin-top: 10px; }
+.nb-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.nb-img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+
+/* practice view */
+.nb-progress { display: flex; justify-content: space-between; margin: 0 0 12px; font-weight: 600; }
+.nb-opts { margin-top: 16px; }
+.nb-opts .opt.nb-right { background: rgba(46, 157, 87, .25); border-color: #2e9d57; }
+.nb-opts .opt.nb-wrong { background: rgba(220, 53, 69, .22); border-color: #dc3545; }
+.nb-opts .opt.nb-picked { outline: 2px solid currentColor; outline-offset: 2px; }
+.nb-opts .opt[disabled] { cursor: default; }
+.nb-feedback { margin: 12px 0 0; min-height: 1.4em; font-weight: 600; }
+.nb-feedback.right { color: #2e9d57; }
+.nb-feedback.wrong { color: #dc3545; }
+.nb-summary { text-align: center; }
+.nb-summary .big { font-size: 2.2em; font-weight: 800; margin: 8px 0; }
+.nb-hint { font-size: .9em; opacity: .75; text-align: center; margin-top: 10px; }

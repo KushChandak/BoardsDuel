@@ -526,3 +526,45 @@ CREATE TABLE IF NOT EXISTS bot_xp (
   finished_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_bot_xp_user ON bot_xp(username, finished_at);
+
+-- ============================================================================
+-- MISTAKES NOTEBOOK (bookmark a question while playing, practise it later)
+-- One row = one question saved by one player. The row stores only a REFERENCE to the
+-- question (the question itself stays in `questions`), plus how that player is doing
+-- with it. Tapping the bookmark icon again deletes the row.
+-- Nothing here changes an existing table, so  python init_db.py  is enough (no reset).
+--  * UNIQUE (username, question_id): a question can only be saved once per player (two
+--    fast taps or two tabs can't make a duplicate). It also answers "is this question
+--    bookmarked?", which is how the icon is drawn filled or empty.
+--  * source is where the player was when they saved it. It has NO CHECK on purpose:
+--    SQLite can't change a CHECK later, so the allowed values ('duel', 'solo', 'bot',
+--    'daily', 'review' ...) are a whitelist in app.py, like duel_reactions.reaction.
+--  * correct_streak = right answers in a row while practising from the notebook; a wrong
+--    answer sets it back to 0. When it reaches the limit set in app.py (a constant, so it
+--    can be changed without touching the database) the entry becomes 'mastered'.
+--    Mastered entries stay in the table (the player can still see them and move them back
+--    to 'active'); they are only hidden from the default practice list.
+--  * Cascades: the entries go when the user is deleted, or when the question is deleted.
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS notebook_entries (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  username          TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+  question_id       INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+  source            TEXT NOT NULL,              -- where it was saved (whitelist in app.py)
+  note              TEXT                        -- optional one-liner, e.g. "forgot the sign of dH"
+                    CHECK (note IS NULL OR length(note) <= 300),
+
+  status            TEXT NOT NULL DEFAULT 'active'
+                    CHECK (status IN ('active', 'mastered')),
+  correct_streak    INTEGER NOT NULL DEFAULT 0 CHECK (correct_streak >= 0),
+  times_practiced   INTEGER NOT NULL DEFAULT 0 CHECK (times_practiced >= 0),
+  last_practiced_at TEXT,                       -- NULL = never practised from the notebook yet
+  mastered_at       TEXT,                       -- NULL while active
+
+  created_at        TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+  UNIQUE (username, question_id),
+  CHECK ((status = 'mastered') = (mastered_at IS NOT NULL))   -- mastered <=> has a mastered date
+);
+-- the notebook list: one player's entries by status, newest first (id grows with time)
+CREATE INDEX IF NOT EXISTS idx_notebook_user ON notebook_entries(username, status, id);
