@@ -163,3 +163,33 @@ input:user-invalid { border-color: var(--bad); }
 
 .error { margin: 0; padding: 12px 14px; border: 1px solid var(--bad); border-radius: 8px;
         background: rgba(255,107,107,.08); color: var(--bad); font-size: 17px; }
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  15%      { transform: translateX(-10px); }
+  30%      { transform: translateX(9px); }
+  45%      { transform: translateX(-7px); }
+  60%      { transform: translateX(5px); }
+  75%      { transform: translateX(-3px); }
+  90%      { transform: translateX(2px); }
+}
+
+.auth-main.shake {
+  animation: shake 0.5s cubic-bezier(.36, .07, .19, .97) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-main.shake { animation: none; }
+}
+
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  font-size: 16px !important;
+  font-family: inherit !important;
+  -webkit-text-fill-color: #ffffff !important;
+  caret-color: #ffffff;
+  -webkit-box-shadow: 0 0 0 1000px #0f1217 inset !important;
+  transition: background-color 9999s ease-in-out 0s;
+}

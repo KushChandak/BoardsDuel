@@ -11,12 +11,15 @@
 </head>
 <body>
     {% include "_nav.html" %}
+    {# a bot match: the server may pass vs_bot; the bot's name is reserved, so it is also a safe fallback #}
+    {% set is_bot = vs_bot or opponent == 'PracticeBot' %}
     <h1>{{ headline }}</h1>
 
     <main class="container">
       <section class="card">
         {% if note %}<p>{{ note }}</p>{% endif %}
-        {% if xp_gain is not none %}<p><strong>+{{ xp_gain }} XP</strong></p>{% endif %}
+        {% if xp_gain is defined and xp_gain is not none %}<p><strong>+{{ xp_gain }} XP</strong></p>{% endif %}
+        {% if xp_note %}<p>{{ xp_note }}</p>{% endif %}
         <div class="score {{ outcome if outcome != 'draw' }}">
           {{ my_pts }} : {{ opp_pts }}
           <small>{{ me }} vs {{ opponent }}</small>
@@ -39,12 +42,18 @@
         </div>
 
         <div class="btn-row">
+          {% if is_bot %}
+          <a class="btn" href="{{ url_for('practice_bot') }}">Play the bot again</a>
+          <a class="btn ghost" href="{{ url_for('practice') }}">Practice</a>
+          {% else %}
           <a class="btn" href="{{ url_for('home') }}">Play again</a>
           <a class="btn ghost" href="{{ url_for('leaderboard') }}">Leaderboard</a>
           <button id="reportBtn" class="btn ghost" type="button" {% if reported %}disabled{% endif %}>{{ 'Player reported' if reported else 'Report player' }}</button>
+          {% endif %}
         </div>
       </section>
     </main>
+    {% if not is_bot %}
     <script>
       // report the rival: tap twice to confirm. The server only logs it for later review.
       (function () {
@@ -75,6 +84,7 @@
         });
       })();
     </script>
+    {% endif %}
     {% if outcome == 'win' %}
     <script src="{{ url_for('static', filename='js/confetti.js') }}"></script>
     <script>

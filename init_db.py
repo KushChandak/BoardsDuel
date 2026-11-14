@@ -52,6 +52,8 @@ add_column_if_missing("cheat_flags", "reviewed_at", "TEXT")
 add_column_if_missing("duels", "code", "TEXT")
 add_column_if_missing("users", "invite_declines", "INTEGER NOT NULL DEFAULT 0 CHECK (invite_declines >= 0)")
 add_column_if_missing("users", "invite_locked_until", "REAL")
+# Practice bot: a plain column, so no reset is needed. Existing users are not bots.
+add_column_if_missing("users", "is_bot", "INTEGER NOT NULL DEFAULT 0 CHECK (is_bot IN (0, 1))")
 add_column_if_missing("lobbies", "invited", "TEXT")              # lobby code for the admin lookup
 conn.commit()
 

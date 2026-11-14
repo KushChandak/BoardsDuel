@@ -39,19 +39,62 @@
   window.addEventListener("scroll", place, { passive: true });
   window.addEventListener("resize", place);
 
-  // ---------------------------------------------------------------- opening and closing
+  // ---------------------------------------------------------------- weight and motion
+  // The shade is moved by a spring (mass on a rope), not by a CSS transition:
+  //  - while dragging it trails the finger a little (lag = weight)
+  //  - it falls open fast, then settles; it is slow to lift and bounces a few px at the top
+  var reduce = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : { matches: false };
+  var SPRINGS = {
+    follow: { k: 220, c: 26 },   // dragging: trails the finger
+    open:   { k: 90,  c: 16 },   // falls open like a weight
+    close:  { k: 45,  c: 11 }    // heavier to lift, small bounce at the top
+  };
+  var pos = 0, vel = 0, target = 0, mode = "open", raf = 0, lastFrame = 0, latched = false;
+
   function setProgress(p) {
-    progress = Math.min(1, Math.max(0, p));
+    progress = Math.min(1, Math.max(-0.03, p));   // a tiny dip below 0 is the bounce
     shade.style.setProperty("--p", String(progress));
   }
 
+  function frame(t) {
+    var dt = Math.min(0.032, (t - lastFrame) / 1000 || 0.016);
+    lastFrame = t;
+    var s = SPRINGS[mode], n = 4, h = dt / n;
+    for (var i = 0; i < n; i++) {
+      vel += (-s.k * (pos - target) - s.c * vel) * h;
+      pos += vel * h;
+    }
+    setProgress(pos);
+    if (mode === "open" && !latched && pos >= 0.995) { latched = true; thud(); }
+    if (mode !== "follow" && Math.abs(pos - target) < 0.0005 && Math.abs(vel) < 0.01) {
+      pos = target; setProgress(pos); raf = 0; return;
+    }
+    raf = requestAnimationFrame(frame);
+  }
+
+  function run(m, tgt) {
+    mode = m; target = tgt;
+    if (m === "open") latched = false;
+    if (reduce.matches) { cancelAnimationFrame(raf); raf = 0; pos = tgt; vel = 0; setProgress(pos); return; }
+    if (!raf) { lastFrame = performance.now(); raf = requestAnimationFrame(frame); }
+  }
+
+  function thud() {                          // the weight lands: tiny shake of the content + buzz
+    shade.classList.add("thud");
+    setTimeout(function () { shade.classList.remove("thud"); }, 400);
+    try { if (navigator.vibrate) navigator.vibrate(8); } catch (err) { /* ignore */ }
+  }
+
+  // ---------------------------------------------------------------- opening and closing
   function setOpen(open) {
+    var changed = open !== isOpen;
     isOpen = open;
-    setProgress(open ? 1 : 0);
+    run(open ? "open" : "close", open ? 1 : 0);
     tab.setAttribute("aria-expanded", open ? "true" : "false");
     panel.inert = !open;                    // the closed panel can't be tabbed into
     if (home) home.inert = open;            // and the home page can't be while the shade covers it
     document.body.classList.toggle("daily-open", open);
+    if (!changed) return;
     if (open) {
       if (!state) loadDaily();
       title.focus({ preventScroll: true });
@@ -71,7 +114,7 @@
     if (e.key === "Escape" && isOpen) setOpen(false);
   });
 
-  // pulling the bar like a window shade (mouse or finger)
+  // pulling the bar like a heavy window shade (mouse or finger)
   var dragging = false, moved = false, startY = 0, startP = 0, travel = 1, lastY = 0, lastT = 0, vy = 0;
 
   tab.addEventListener("pointerdown", function (e) {
@@ -81,7 +124,9 @@
     startY = lastY = e.clientY;
     lastT = e.timeStamp;
     vy = 0;
-    startP = progress;
+    cancelAnimationFrame(raf); raf = 0;     // grab it mid-fall
+    vel = 0;
+    startP = Math.min(1, Math.max(0, pos));
     travel = Math.max(1, shade.offsetHeight - tab.offsetHeight);   // how far the bar can travel (down)
     try { tab.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
   });
@@ -92,14 +137,16 @@
     if (!moved) {
       if (Math.abs(dy) < 6) return;         // a tiny wobble is still a click
       moved = true;
-      shade.classList.add("dragging");      // follow the finger with no delay
+      shade.classList.add("dragging");
       panel.inert = false;                  // show the content while it is being pulled
     }
     var dt = Math.max(1, e.timeStamp - lastT);
     vy = (e.clientY - lastY) / dt;          // px per ms, for flicks
     lastY = e.clientY;
     lastT = e.timeStamp;
-    setProgress(startP + dy / travel);
+    // resistance: the first part of the pull moves only ~80% of the finger, easing to 100%
+    var raw = Math.min(1, Math.max(0, startP + dy / travel));
+    run("follow", raw * (0.8 + 0.2 * raw));
   });
 
   function endDrag(e, cancelled) {
@@ -112,9 +159,8 @@
     var open;
     if (cancelled) open = isOpen;
     else if (Math.abs(vy) > 0.5) open = vy > 0;                     // a quick flick down opens, up closes
-    else open = startP < 0.5 ? progress > 0.35 : progress > 0.65;   // otherwise how far it went
-    if (open === isOpen) { setProgress(open ? 1 : 0); panel.inert = !open; }   // springs back
-    else setOpen(open);
+    else open = startP < 0.5 ? pos > 0.4 : pos > 0.6;               // otherwise how far it went
+    setOpen(open);                          // the spring carries it from here (or back)
   }
   tab.addEventListener("pointerup", function (e) { endDrag(e, false); });
   tab.addEventListener("pointercancel", function (e) { endDrag(e, true); });

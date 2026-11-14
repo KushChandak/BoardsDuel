@@ -457,6 +457,18 @@ h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
   font-size: 17px;
 }
 
+/* a card that shows an error shakes once when the page loads (e.g. a wrong friend code on the home page) */
+.card:has(.error) { animation: card-shake 0.5s ease-in-out 0.15s; }
+@keyframes card-shake {
+  0%, 100% { translate: 0 0; }
+  15% { translate: -9px 0; }
+  30% { translate: 8px 0; }
+  45% { translate: -6px 0; }
+  60% { translate: 4px 0; }
+  75% { translate: -2px 0; }
+}
+@media (prefers-reduced-motion: reduce) { .card:has(.error) { animation: none; } }
+
 .divider { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
 
 /* ---------- buttons ---------- */

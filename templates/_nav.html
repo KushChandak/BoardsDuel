@@ -19,7 +19,7 @@
       <div class="menu-inner">
         <div class="menu-links">
           <a href="{{ url_for('home') }}"{% if ep == 'home' %} aria-current="page"{% endif %}>Home</a>
-          <a href="{{ url_for('practice') }}"{% if ep == 'practice' %} aria-current="page"{% endif %}>Practice</a>
+          <a href="{{ url_for('practice') }}"{% if ep in ('practice', 'practice_solo', 'practice_bot') %} aria-current="page"{% endif %}>Practice</a>
           <a href="{{ url_for('leaderboard') }}"{% if ep in ('leaderboard', 'league_page') %} aria-current="page"{% endif %}>Leaderboard</a>
           <a href="{{ url_for('rules') }}"{% if ep == 'rules' %} aria-current="page"{% endif %}>Rules</a>
           {% if is_admin %}<a href="{{ url_for('admin_home') }}"{% if ep.startswith('admin') %} aria-current="page"{% endif %}>Admin</a>{% endif %}

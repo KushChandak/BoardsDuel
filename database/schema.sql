@@ -24,6 +24,9 @@ CREATE TABLE IF NOT EXISTS users (
 
   -- admin page. is_admin is only ever set by make_admin.py on the server, never by the website.
   is_admin      INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1)),
+  -- practice bot: 1 = the computer opponent (a fixed row, made below). It never logs in,
+  -- and every leaderboard / search / follow query must skip it (WHERE is_bot = 0).
+  is_bot        INTEGER NOT NULL DEFAULT 0 CHECK (is_bot IN (0, 1)),
   -- a banned account stays in this table (so the username can't be taken again);
   -- it can't log in and is hidden from the leaderboard. Unbanning clears these.
   banned        INTEGER NOT NULL DEFAULT 0 CHECK (banned IN (0, 1)),
@@ -488,3 +491,38 @@ CREATE INDEX IF NOT EXISTS idx_dinv_lobby ON duel_invites(lobby_id);
 -- ONE pending invite per pair: a second one is refused by the database itself, so two
 -- fast clicks (or two tabs) can never put two popups in front of the same person
 CREATE UNIQUE INDEX IF NOT EXISTS idx_dinv_one_pending ON duel_invites(from_user, to_user) WHERE status = 'pending';
+
+-- ============================================================================
+-- PRACTICE BOT (a computer opponent for the Practice page, "Vs. Bot" mode)
+-- The bot is one fixed row in `users` (is_bot = 1). It is a real row because lobbies,
+-- answers and duels all store players by username. password_hash '!' is not a valid
+-- hash, so no password can ever match it. INSERT OR IGNORE: running init_db.py again
+-- never touches it, and nobody can sign up with this name (username is UNIQUE).
+-- ============================================================================
+INSERT OR IGNORE INTO users (username, password_hash, grade, is_bot)
+VALUES ('PracticeBot', '!', '12', 1);
+
+-- What the bot has decided to answer, made when a question opens (all in advance).
+-- app.py only checks "has answer_at passed?" when the player's browser asks for the
+-- duel state, so nothing runs in the background. done = 1 once the answer was submitted.
+-- The rows go away with the lobby (the daily cleanup).
+CREATE TABLE IF NOT EXISTS bot_plans (
+  lobby_id  INTEGER NOT NULL REFERENCES lobbies(id) ON DELETE CASCADE,
+  q_no      INTEGER NOT NULL CHECK (q_no BETWEEN 1 AND 4),   -- question SLOT, like answers.q_no
+  choice    TEXT NOT NULL CHECK (choice IN ('a', 'b', 'c', 'd')),
+  answer_at REAL NOT NULL,                    -- server time.time() when the bot "answers"
+  done      INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+  UNIQUE (lobby_id, q_no)                     -- one plan per question, even if planned twice
+);
+
+-- XP paid for practice-bot matches (reduced, and capped per 24 hours). Bot matches are NOT in
+-- duels, so this is their only record. app.py also creates this table by itself at start-up.
+CREATE TABLE IF NOT EXISTS bot_xp (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  lobby_id    INTEGER NOT NULL UNIQUE,         -- UNIQUE = a match pays XP only once
+  username    TEXT NOT NULL,
+  xp          INTEGER NOT NULL DEFAULT 0 CHECK (xp >= 0),       -- what was really paid
+  xp_full     INTEGER NOT NULL DEFAULT 0 CHECK (xp_full >= 0),  -- what it would have paid without the daily cap
+  finished_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_bot_xp_user ON bot_xp(username, finished_at);

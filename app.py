@@ -86,6 +86,27 @@ PRACTICE_MARKS_WRONG = -1       # an unanswered question scores 0
 PRACTICE_GRACE_SECONDS = 2      # an answer that reaches the server this long after the deadline still counts (network delay)
 PRACTICE_HISTORY = 20           # runs shown in the history list
 
+# Practice bot ("Vs. Bot" mode on the practice page): a computer opponent. Before each question
+# it decides what it will answer and when; the answer is only submitted when somebody polls
+# the duel (see advance), so nothing runs in the background. Its pace and accuracy follow
+# the player's own history in that subject (bot_profile).
+BOT_USERNAME = "PracticeBot"    # the one fixed row in users (is_bot = 1), made by schema.sql
+BOT_MIN_SECONDS = 6             # the bot never answers faster than this ...
+BOT_MAX_SECONDS = 120           # ... or slower than this (a duel has no time limit per question)
+BOT_DEFAULT_MEAN = 40           # pace (seconds, average and spread) for a player with too little history
+BOT_DEFAULT_SD = 15
+BOT_MIN_SAMPLES = 5             # answers needed before the player's own pace is used
+BOT_PRIOR_ACCURACY = 0.5        # with little history the accuracy is pulled toward this, as if the
+BOT_PRIOR_WEIGHT = 6            # player had already answered this many questions at that rate
+BOT_PRACTICE_WEIGHT = 0.5       # a solo-practice answer counts half as much as a duel answer
+BOT_MIN_P = 0.15                # the bot is never hopeless and never perfect
+BOT_MAX_P = 0.95
+BOT_QUESTION_WEIGHT = 0.6       # how strongly a question that is hard / easy for everybody moves the bot
+BOT_QUESTION_MIN_ATTEMPTS = 10  # answers a question needs in solo practice before that counts
+BOT_XP_FACTOR = 0.25            # a bot match pays this share of what the same result would pay against a player
+BOT_XP_DAILY_CAP = 200          # most XP bot matches can pay one player in any 24 hours (stops XP farming)
+BOT_FORM_STEP = 0.05            # stronger / weaker after the player won / lost 2 of the last 3 bot duels
+
 # Daily goal meters (home = online duels, practice page = solo practice) and the green activity
 # calendars on the profile. Both count QUESTIONS SOLVED (answered correctly), and the two sources
 # are counted separately. The day changes at midnight India time, like the daily challenge.
@@ -120,7 +141,7 @@ INVITE_KEEP_DAYS = 3           # answered invites older than this are deleted (t
 # Referrals: a player shares /signup?ref=<their username>. When somebody signs up through it,
 # BOTH get REFERRAL_XP. Referral XP counts for the all-time XP (leaderboard) but NOT for the
 # weekly league XP: the league is for XP earned by playing, and this is the easiest XP to farm.
-REFERRAL_XP = 50
+REFERRAL_XP = 75
 REFERRAL_CAP = 10              # a player is paid for at most this many referrals; later ones are
                                # still recorded, but the inviter gets 0 XP (the new player still gets theirs)
 
@@ -240,10 +261,19 @@ def db():
         conn.close()
 
 
+BOT_XP_SQL = ("CREATE TABLE IF NOT EXISTS bot_xp ("
+              "id INTEGER PRIMARY KEY AUTOINCREMENT, lobby_id INTEGER NOT NULL UNIQUE, "
+              "username TEXT NOT NULL, xp INTEGER NOT NULL DEFAULT 0 CHECK (xp >= 0), "
+              "xp_full INTEGER NOT NULL DEFAULT 0 CHECK (xp_full >= 0), "
+              "finished_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+
+
 def check_schema():
     """Stop with a clear message if the lobbies table is from the old version."""
     with db() as conn:
         add_theme_column(conn)       # the colour theme column is added here by itself, no init_db.py needed
+        conn.execute(BOT_XP_SQL)     # so is the table that records bot-match XP
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_bot_xp_user ON bot_xp(username, finished_at)")
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(lobbies)")]
         duel_cols = [r["name"] for r in conn.execute("PRAGMA table_info(duels)")]
         q_cols = [r["name"] for r in conn.execute("PRAGMA table_info(questions)")]
@@ -288,6 +318,9 @@ def check_schema():
     if ("invited" not in cols or "invite_declines" not in user_cols
             or "invite_locked_until" not in user_cols or "duel_invites" not in tables):
         raise SystemExit("\nThe duel invites columns/table are missing.\n"
+                         "Stop the app and run:  python init_db.py\n")
+    if "is_bot" not in user_cols or "bot_plans" not in tables:
+        raise SystemExit("\nThe practice bot column/table are missing.\n"
                          "Stop the app and run:  python init_db.py\n")
     missing = []
     if "grade" not in q_cols:
@@ -424,6 +457,8 @@ def register():
         return signup_page("Username: 3-20 letters, numbers or underscores.")
     if grade not in GRADES:
         return signup_page("Pick your class from the list.")
+    if username.lower() == BOT_USERNAME.lower():      # also "practicebot", "PRACTICEBOT", ...
+        return signup_page("That username is taken.")
     if len(password.encode("utf-8")) > PASSWORD_MAX_BYTES:    # bytes, not characters: 'é' is 2 bytes
         return signup_page(f"Password is too long. Use at most {PASSWORD_MAX_BYTES} characters.")
     if create_user(username, password, grade):
@@ -451,10 +486,11 @@ def validatelogin():
     password = request.form.get("password", "")
     with db() as conn:
         user = conn.execute(
-            "SELECT password_hash, grade, banned FROM users WHERE username = ?", (username,)
+            "SELECT password_hash, grade, banned, is_bot FROM users WHERE username = ?", (username,)
         ).fetchone()
-    # (a password over the bcrypt limit can't be anybody's, and checking it would raise an error)
-    if (user is None or len(password.encode("utf-8")) > PASSWORD_MAX_BYTES
+    # (a password over the bcrypt limit can't be anybody's, and checking it would raise an error.
+    # The bot's password_hash is not a real hash, so it must be turned away BEFORE bcrypt sees it.)
+    if (user is None or user["is_bot"] or len(password.encode("utf-8")) > PASSWORD_MAX_BYTES
             or not bcrypt.check_password_hash(user["password_hash"], password)):
         return render_template("login.html", error="Wrong username or password.")
     if user["banned"]:      # (only said after a correct password; the reason stays private)
@@ -664,6 +700,44 @@ def join():
     return redirect(url_for("lobby", code=code))
 
 
+def open_bot_duel(conn, me):
+    """Code of the bot duel this player is still in, or None. (advance() also finishes a duel
+    that has run out of time, so an over duel is never offered for resuming.)"""
+    old = conn.execute("SELECT code FROM lobbies WHERE host_id = ? AND guest_id = ? "
+                       "AND status = 'playing' ORDER BY id DESC LIMIT 1",
+                       (me, BOT_USERNAME)).fetchone()
+    if old is not None and advance(conn, old["code"])["status"] == "playing":
+        return old["code"]
+    return None
+
+
+@app.route("/duel/bot/start", methods=["POST"])
+@login_required
+def bot_start():
+    """Practice vs Bot: a private lobby with the bot in the guest seat, so the duel starts at
+    once (no waiting, no matchmaking). Same form fields as the home page: subject, amount, syllabus."""
+    settings = read_settings()
+    if settings is None:
+        flash("Pick a subject, a syllabus and a number of questions.")
+        return redirect(url_for("practice"))
+    subject, amount, syllabus = settings
+    me = session["username"]
+    try:
+        with db() as conn:
+            # a bot duel you are still in (double click, back button): carry on with it
+            old_code = open_bot_duel(conn, me)
+            if old_code:
+                return redirect(url_for("duel", code=old_code))
+            code = create_lobby(conn, me, subject, amount, syllabus, public=0)
+            if not claim_lobby(conn, code, BOT_USERNAME):       # the bot takes the guest seat
+                flash("Could not start the bot duel. Try again.")
+                return redirect(url_for("practice"))
+        return redirect(url_for("duel", code=code))
+    except NotEnoughQuestions:
+        flash(f"Not enough {subject} questions for the {syllabus} syllabus yet.")
+        return redirect(url_for("practice"))
+
+
 @app.route("/lobby/<code>/leave", methods=["POST"])
 @login_required
 def leave(code):
@@ -831,6 +905,34 @@ def repeat_note(opponent, earlier):
     return played + ", so the XP from this duel was halved."
 
 
+def pay_bot_duel(conn, d, winner, reason):
+    """A bot match pays REDUCED XP: the normal formula (win / draw + XP_PER_CORRECT per correct
+    answer) times BOT_XP_FACTOR, and never more than BOT_XP_DAILY_CAP in 24 hours. It counts for the
+    all-time XP only, not the weekly league XP. The match is not saved in the duels history, so
+    win rate, the activity graph and the leaderboard duel stats are untouched; bot_xp keeps what was
+    paid (for the daily cap and the result page). The bot itself never gets XP."""
+    human = d["host_id"] if d["guest_id"] == BOT_USERNAME else d["guest_id"]
+    if human == BOT_USERNAME:
+        return
+    correct = conn.execute("SELECT COUNT(*) FROM answers WHERE lobby_id = ? AND username = ? "
+                           "AND is_correct = 1", (d["id"], human)).fetchone()[0]
+    if winner == human:
+        base = XP_WIN
+    elif winner is None and reason == "completed":
+        base = XP_DRAW
+    else:
+        base = 0
+    full = math.floor((base + XP_PER_CORRECT * correct) * BOT_XP_FACTOR + 0.5)
+    used = conn.execute("SELECT COALESCE(SUM(xp), 0) FROM bot_xp WHERE username = ? "
+                        "AND finished_at > datetime('now', '-24 hours')", (human,)).fetchone()[0]
+    paid = max(0, min(full, BOT_XP_DAILY_CAP - used))
+    # lobby_id is UNIQUE, so even if this ran twice the XP would only be paid once
+    cur = conn.execute("INSERT OR IGNORE INTO bot_xp (lobby_id, username, xp, xp_full) VALUES (?, ?, ?, ?)",
+                       (d["id"], human, paid, full))
+    if cur.rowcount == 1:
+        add_xp(conn, human, paid, league=True)
+
+
 def on_duel_finished(conn, d, winner, reason):
     """Called exactly once per duel, the moment it finishes (inside the same
     database transaction). Records the duel in the permanent history and pays out XP.
@@ -843,6 +945,9 @@ def on_duel_finished(conn, d, winner, reason):
     """
     host, guest = d["host_id"], d["guest_id"]
     if host is None or guest is None:      # a player's account was deleted mid-duel
+        return
+    if BOT_USERNAME in (host, guest):      # practice-bot duels: reduced XP, no history, no answer-speed check
+        pay_bot_duel(conn, d, winner, reason)
         return
 
     correct = {host: 0, guest: 0}
@@ -934,6 +1039,130 @@ def real_questions_done(d):
     return d["cur_q"] - d["skips_used"]
 
 
+# ---------------------------------------------------------------- practice bot
+def bot_profile(conn, player, subject):
+    """(average seconds, spread in seconds, accuracy 0-1) of this player in this subject.
+    Pace comes from their last 30 duel answers and accuracy from their last 100 duel answers
+    plus their solo practice. Accounts with an open fast-answer flag use the default pace."""
+    rows = conn.execute(
+        """SELECT t.seconds, t.is_correct
+           FROM answer_times t JOIN duels d ON d.lobby_id = t.lobby_id
+           WHERE t.username = ? AND d.subject = ? AND t.seconds > 0
+           ORDER BY t.id DESC LIMIT 100""", (player, subject)).fetchall()
+    flagged = conn.execute(
+        "SELECT 1 FROM cheat_flags WHERE username = ? AND kind IN ('fast_answers', 'steady_pace') "
+        "AND status != 'dismissed' LIMIT 1", (player,)).fetchone() is not None
+    times = [r["seconds"] for r in rows[:30]]
+    if len(times) >= BOT_MIN_SAMPLES and not flagged:
+        mean, spread = statistics.mean(times), max(5.0, statistics.pstdev(times))
+    else:
+        mean, spread = BOT_DEFAULT_MEAN, BOT_DEFAULT_SD
+
+    duel_right = sum(r["is_correct"] for r in rows)
+    practice = conn.execute(
+        """SELECT COALESCE(SUM(pa.is_correct), 0) AS right_n, COUNT(*) AS n
+           FROM practice_answers pa
+           JOIN practice_sessions ps ON ps.id = pa.session_id
+           JOIN questions q ON q.id = pa.question_id
+           WHERE ps.username = ? AND ps.status = 'finished' AND q.subject = ?
+             AND pa.choice IS NOT NULL""", (player, subject)).fetchone()
+    right = duel_right + BOT_PRACTICE_WEIGHT * practice["right_n"] + BOT_PRIOR_ACCURACY * BOT_PRIOR_WEIGHT
+    total = len(rows) + BOT_PRACTICE_WEIGHT * practice["n"] + BOT_PRIOR_WEIGHT
+    return mean, spread, right / total
+
+
+def bot_question_p(conn, p, question_id, subject):
+    """Nudge the bot's accuracy by how this question went for everybody in solo practice:
+    harder than usual for the subject -> lower, easier -> higher. Needs enough answers."""
+    q = conn.execute("SELECT COALESCE(SUM(is_correct), 0) AS right_n, COUNT(*) AS n "
+                     "FROM practice_answers WHERE question_id = ? AND choice IS NOT NULL",
+                     (question_id,)).fetchone()
+    if q["n"] < BOT_QUESTION_MIN_ATTEMPTS:
+        return p
+    usual = conn.execute("SELECT AVG(pa.is_correct) FROM practice_answers pa "
+                         "JOIN questions q ON q.id = pa.question_id "
+                         "WHERE q.subject = ? AND pa.choice IS NOT NULL", (subject,)).fetchone()[0]
+    if usual is None:
+        return p
+    return p + (q["right_n"] / q["n"] - usual) * BOT_QUESTION_WEIGHT
+
+
+def bot_form_adjust(conn, player):
+    """+BOT_FORM_STEP when the player won 2 of their last 3 finished bot duels, -BOT_FORM_STEP
+    when they lost 2 (leaving a duel early does not count). Lobbies are tidied after a day,
+    so this only looks at recent duels."""
+    rows = conn.execute("SELECT winner FROM lobbies WHERE host_id = ? AND guest_id = ? "
+                        "AND status = 'finished' AND finish_reason = 'completed' "
+                        "ORDER BY id DESC LIMIT 3", (player, BOT_USERNAME)).fetchall()
+    wins = sum(1 for r in rows if r["winner"] == player)
+    losses = sum(1 for r in rows if r["winner"] == BOT_USERNAME)
+    return BOT_FORM_STEP if wins >= 2 else -BOT_FORM_STEP if losses >= 2 else 0
+
+
+def bot_plan(conn, d, n):
+    """The bot's plan for question slot n of this lobby: what it answers and when (server time).
+    Made the first time it is needed. INSERT OR IGNORE + reading it back means two polls
+    arriving together still end up with ONE plan."""
+    plan = conn.execute("SELECT * FROM bot_plans WHERE lobby_id = ? AND q_no = ?",
+                        (d["id"], n)).fetchone()
+    if plan is not None:
+        return plan
+    player, qid = d["host_id"], d[f"q{n}_id"]
+    mean, spread, p = bot_profile(conn, player, d["subject"])
+    p = bot_question_p(conn, p, qid, d["subject"]) + bot_form_adjust(conn, player)
+    p = min(BOT_MAX_P, max(BOT_MIN_P, p))
+    correct = conn.execute("SELECT correct_option FROM questions WHERE id = ?", (qid,)).fetchone()["correct_option"]
+    if random.random() < p:
+        choice = correct
+    else:
+        choice = random.choice([o for o in "abcd" if o != correct])
+    delay = min(BOT_MAX_SECONDS, max(BOT_MIN_SECONDS, random.gauss(mean, spread * 0.7)))
+    conn.execute("INSERT OR IGNORE INTO bot_plans (lobby_id, q_no, choice, answer_at) VALUES (?, ?, ?, ?)",
+                 (d["id"], n, choice, d["q_started"] + delay))
+    return conn.execute("SELECT * FROM bot_plans WHERE lobby_id = ? AND q_no = ?", (d["id"], n)).fetchone()
+
+
+def bot_answer_if_due(conn, d, now):
+    """Called from advance() while a question is open in a bot duel. Makes the plan if there is
+    none yet and, once its time has come, submits the answer the way duel_answer does for a
+    player (the first correct answer takes the point). Returns True if the bot answered.
+    The bot's answers are NOT written to answer_times: that table feeds the anti-cheat check."""
+    n = d["cur_q"]
+    plan = bot_plan(conn, d, n)
+    if plan["done"] or now < plan["answer_at"]:
+        return False
+    # only the request whose UPDATE changes the row submits, so two polls can't answer twice
+    if conn.execute("UPDATE bot_plans SET done = 1 WHERE lobby_id = ? AND q_no = ? AND done = 0",
+                    (d["id"], n)).rowcount != 1:
+        return False
+    if d[f"w{n}_id"] is not None:                 # the player already won this question
+        return False
+    correct = conn.execute("SELECT correct_option FROM questions WHERE id = ?",
+                           (d[f"q{n}_id"],)).fetchone()["correct_option"]
+    is_correct = int(plan["choice"] == correct)
+    try:
+        conn.execute("INSERT INTO answers (lobby_id, q_no, username, choice, is_correct, answered_at) "
+                     "VALUES (?, ?, ?, ?, ?, ?)",
+                     (d["id"], n, BOT_USERNAME, plan["choice"], is_correct, plan["answer_at"]))
+    except sqlite3.IntegrityError:
+        return False
+    conn.execute("UPDATE lobbies SET guest_skip_q = NULL WHERE code = ?", (d["code"],))   # answering cancels its skip vote
+    take_point = f"UPDATE lobbies SET w{n}_id = ? WHERE code = ? AND w{n}_id IS NULL AND q_ended IS NULL"
+    if is_correct:
+        conn.execute(take_point, (BOT_USERNAME, d["code"]))
+    elif WRONG_ANSWER_GIVES_POINT_TO_OPPONENT:
+        conn.execute(take_point, (d["host_id"], d["code"]))
+    return True
+
+
+def bot_skip_vote(conn, d, n, vote):
+    """In a bot duel the bot agrees to a skip as soon as the player asks for one, and takes
+    its vote back when the player does."""
+    if d["guest_id"] == BOT_USERNAME:
+        conn.execute("UPDATE lobbies SET guest_skip_q = ? WHERE code = ? AND cur_q = ?",
+                     (n if vote else None, d["code"], n))
+
+
 def advance(conn, code):
     """Moves the duel forward based on the clock. Safe to call from every poll:
     each step is a conditional UPDATE, so it happens only once."""
@@ -945,7 +1174,8 @@ def advance(conn, code):
 
         # 1) did someone stop responding?
         host_gone = now - (d["host_seen"] or now) > FORFEIT_SECONDS
-        guest_gone = now - (d["guest_seen"] or now) > FORFEIT_SECONDS
+        # (the bot sends no heartbeats, so it can never be "gone")
+        guest_gone = d["guest_id"] != BOT_USERNAME and now - (d["guest_seen"] or now) > FORFEIT_SECONDS
         if host_gone or guest_gone:
             winner = d["guest_id"] if host_gone and not guest_gone else \
                      d["host_id"] if guest_gone and not host_gone else None
@@ -958,6 +1188,8 @@ def advance(conn, code):
         if d["q_ended"] is None:
             if now < d["q_started"]:
                 break                                        # still counting down
+            if d["guest_id"] == BOT_USERNAME and bot_answer_if_due(conn, d, now):
+                continue                                     # the bot answered: look at the question again
             losers = away_losers(conn, d, now)               # tab hidden too long?
             if losers:
                 apply_away_penalty(conn, d, losers, now)
@@ -1027,7 +1259,8 @@ def build_state(conn, d, me):
          "my_skip": False, "opp_skip": False, "skipped": False,
          "away_seconds": AWAY_SECONDS, "opp_away": False, "away_loss": None,
          "reported": i_reported(conn, d, me),
-         "my_reaction": None, "opp_reaction": None}
+         "my_reaction": None, "opp_reaction": None,
+         "vs_bot": BOT_USERNAME in (d["host_id"], d["guest_id"])}   # the page can hide Report for a bot
 
     if d["status"] != "playing":
         s["phase"] = d["status"]            # 'waiting' or 'finished'
@@ -1177,10 +1410,12 @@ def duel_skip(code):
         if d[mine_col] == n:                       # pressing again cancels my vote
             conn.execute(f"UPDATE lobbies SET {mine_col} = NULL WHERE code = ? AND cur_q = ?",
                          (code, n))
+            bot_skip_vote(conn, d, n, False)
             return jsonify(result="cancelled")
 
         conn.execute(f"UPDATE lobbies SET {mine_col} = ? "
                      "WHERE code = ? AND cur_q = ? AND q_ended IS NULL", (n, code, n))
+        bot_skip_vote(conn, d, n, True)
         # If both votes are now for this question, end it. ONE conditional UPDATE,
         # so if both players press at the same instant the skip is counted once.
         cur = conn.execute(
@@ -1200,7 +1435,7 @@ def duel_report(code):
     with db() as conn:
         d, me = my_lobby(conn, code)
         rival = d["guest_id"] if me == d["host_id"] else d["host_id"]
-        if d["status"] == "waiting" or rival is None:
+        if d["status"] == "waiting" or rival is None or rival == BOT_USERNAME:   # nobody to report
             return jsonify(result="no_opponent")
         # q_no = 0 means "about the whole duel". UNIQUE makes a second press do nothing.
         cur = conn.execute("INSERT OR IGNORE INTO cheat_flags (lobby_id, q_no, username, kind, reporter) "
@@ -1289,6 +1524,15 @@ def result(code):
             earlier = repeat_count(conn, me, opponent, before_id=rec["id"], at=rec["finished_at"])
             xp_note = repeat_note(opponent, earlier)
     xp_gain = None if rec is None else (rec["host_xp"] if rec["host"] == me else rec["guest_xp"])
+    if opponent == BOT_USERNAME:               # a bot match is not in duels: its XP is in bot_xp
+        with db() as conn:
+            paid = conn.execute("SELECT xp, xp_full FROM bot_xp WHERE lobby_id = ? AND username = ?",
+                                (d["id"], me)).fetchone()
+        xp_gain = paid["xp"] if paid else None
+        xp_note = f"Bot matches pay {round(BOT_XP_FACTOR * 100)}% of the usual XP."
+        if paid and paid["xp"] < paid["xp_full"]:
+            xp_note += (f" You've reached today's limit of {BOT_XP_DAILY_CAP} XP from bot matches, "
+                        "so this one paid " + ("less." if paid["xp"] else "nothing."))
     if d["winner"] is None:
         headline, outcome = "It's a draw", "draw"
     elif d["winner"] == me:
@@ -1302,7 +1546,8 @@ def result(code):
                 else "Both players left.")
     return render_template("result.html", code=code, me=me, opponent=opponent or "Opponent",
                            my_pts=my_pts, opp_pts=opp_pts, headline=headline, outcome=outcome,
-                           note=note, rows=rows, xp_gain=xp_gain, xp_note=xp_note, reported=reported)
+                           note=note, rows=rows, xp_gain=xp_gain, xp_note=xp_note, reported=reported,
+                           vs_bot=opponent == BOT_USERNAME)
 
 
 # ---------------------------------------------------------------- XP, leaderboard, profile
@@ -1492,9 +1737,9 @@ def build_activity(conn, username):
 
 def build_profile(conn, username, viewer=None):
     league_tick(conn)                       # so the league shown is this week's
-    user = conn.execute("SELECT username, grade, xp, banned, league, last_seen FROM users WHERE username = ?",
+    user = conn.execute("SELECT username, grade, xp, banned, is_bot, league, last_seen FROM users WHERE username = ?",
                         (username,)).fetchone()
-    if user is None or user["banned"]:     # a banned player's profile is gone for everyone
+    if user is None or user["banned"] or user["is_bot"]:     # a banned player's (or the bot's) profile is gone for everyone
         abort(404)
     league = league_info(conn)
     st = conn.execute(
@@ -1568,7 +1813,7 @@ def public_profile(username):
 # followed or challenged.
 def visible_user(conn, username):
     """The user row, or a 404 if the account doesn't exist or is banned."""
-    row = conn.execute("SELECT username, xp FROM users WHERE username = ? AND banned = 0",
+    row = conn.execute("SELECT username, xp FROM users WHERE username = ? AND banned = 0 AND is_bot = 0",
                        (username,)).fetchone()
     if row is None:
         abort(404)
@@ -2001,10 +2246,33 @@ def pick_practice_question_ids(conn, subject, syllabus, chapter, amount):
 @app.route("/practice")
 @login_required
 def practice():
-    """The practice page (setup, exam and result are all drawn by its JavaScript)."""
+    """The practice picker: two cards, Solo practice and Vs. bot. A running solo run is found by
+    the page's own JavaScript (/api/practice/current); a running bot duel is found here."""
+    with db() as conn:
+        code = open_bot_duel(conn, session["username"])
+    return render_template("practice.html", username=session["username"],
+                           bot_resume_url=url_for("duel", code=code) if code else None)
+
+
+@app.route("/practice/solo")
+@login_required
+def practice_solo():
+    """Solo practice (setup, exam and result are all drawn by its JavaScript)."""
     with db() as conn:
         goal = goal_info(conn, session["username"])
-    return render_template("practice.html", username=session["username"], goal=goal)
+    return render_template("practice_solo.html", username=session["username"], goal=goal)
+
+
+@app.route("/practice/bot")
+@login_required
+def practice_bot():
+    """Setup form for a match against the bot. It posts to /duel/bot/start. A match that is
+    already running is carried on instead of showing the form again."""
+    with db() as conn:
+        code = open_bot_duel(conn, session["username"])
+    if code:
+        return redirect(url_for("duel", code=code))
+    return render_template("practice_bot.html", username=session["username"])
 
 
 @app.route("/api/goals")
@@ -2363,7 +2631,7 @@ def close_league_week(conn, week_no):
     top_open = open_tiers[-1]
     moves, history = [], []
     for tier in open_tiers:
-        rows = conn.execute(f"SELECT username, league_xp FROM users WHERE league = ? AND banned = 0 "
+        rows = conn.execute(f"SELECT username, league_xp FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 "
                             f"ORDER BY {LEAGUE_ORDER}", (tier,)).fetchall()
         active = sum(1 for r in rows if r["league_xp"] > 0)
         up, down = league_move_counts(len(rows), active, tier, top_open)
@@ -2432,7 +2700,7 @@ def build_league_board(conn, me, tier, info):
     """One league's weekly board. `zone` marks who would move up / down if the week closed
     now ("up", "down" or None; only filled in when the league has enough active players).
     `move` is what happened to that player when LAST week closed."""
-    rows = conn.execute(f"SELECT username, league_xp, last_seen FROM users WHERE league = ? AND banned = 0 "
+    rows = conn.execute(f"SELECT username, league_xp, last_seen FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 "
                         f"ORDER BY {LEAGUE_ORDER}", (tier,)).fetchall()
     active = sum(1 for r in rows if r["league_xp"] > 0)
     up, down = league_move_counts(len(rows), active, tier, info["top_open"])
@@ -2838,7 +3106,7 @@ def admin_leagues():
         league_tick(conn)
         info = league_info(conn)
         counts = {r["league"]: r["n"] for r in conn.execute(
-            "SELECT league, COUNT(*) AS n FROM users WHERE banned = 0 GROUP BY league")}
+            "SELECT league, COUNT(*) AS n FROM users WHERE banned = 0 AND is_bot = 0 GROUP BY league")}
         leagues = [{**dict(r), "players": counts.get(r["tier"], 0)} for r in conn.execute(
             "SELECT tier, name, unlocked, unlocked_at, unlocked_by FROM leagues ORDER BY tier")]
     next_tier = next((l["tier"] for l in leagues if not l["unlocked"]), None)
