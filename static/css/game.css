@@ -1,5 +1,5 @@
 /* JEE Duel: shared stylesheet for home, duel, lobby, result, leaderboard, profile */
-:root, [data-theme="default"], .theme-swatch[data-t="default"] {
+:root, [data-theme="default"] {
   /* profile record chart colours */
   --win: #4f8cf0;
   --draw: #e3c45c;
@@ -35,14 +35,14 @@
 }
 
 /* ---------- themes ----------
-   The Default look is the :root block above. Every other theme sets the same variables on <html data-theme="...">
-   (the server writes the player's saved theme there, see set_theme() in app.py).
-   The ".theme-swatch" lines let the picker on the profile page draw a small preview of each theme with its own colours.
+   There are two themes: Night (the default, the :root block above) and Day (Blue & Cream, below). Day sets the same
+   variables on <html data-theme="modern-blue-cream">. The server writes the player's saved theme there, see set_theme()
+   in app.py, and the sun / moon button in the top bar switches it (see _nav.html).
    Gold / silver / bronze and the league badge colours stay the same in every theme. */
 
-/* Blue & Cream: warm paper, ink-blue text, a vivid cobalt accent, teal for the rival.
+/* Day mode (Blue & Cream): warm paper, ink-blue text, a vivid cobalt accent, teal for the rival.
    The question images are light text, so the question board stays a deep navy "slate" on the cream page. */
-[data-theme="modern-blue-cream"], .theme-swatch[data-t="modern-blue-cream"] {
+[data-theme="modern-blue-cream"] {
   --bg: #ebe4d2;
   --surface: #f6f1e3;
   --border: #d8ceb4;
@@ -67,60 +67,6 @@
   --shadow-rgb: 16, 27, 58;
   --question-bg: #13204a;
   color-scheme: light;
-}
-
-/* Blue & Black: ink-black with a blue tint, electric blue accent, warm amber for the rival. */
-[data-theme="modern-blue-black"], .theme-swatch[data-t="modern-blue-black"] {
-  --bg: #080c16;
-  --surface: #0f1626;
-  --border: #1b2742;
-  --border-strong: #2d3f66;
-  --text: #e8eeff;
-  --muted: #8c9bc0;
-  --accent: #4c8dff;
-  --rival: #ffb454;
-  --good: #34d399;
-  --bad: #ff5c7a;
-  --win: #4c8dff;
-  --draw: #f2c94c;
-  --loss: #e0526e;
-  --on-win: #06101f;
-  --on-draw: #2a2108;
-  --on-loss: #ffffff;
-  --bg-rgb: 8, 12, 22;
-  --accent-rgb: 76, 141, 255;
-  --good-rgb: 52, 211, 153;
-  --bad-rgb: 255, 92, 122;
-  --win-rgb: 76, 141, 255;
-  --shadow-rgb: 0, 0, 0;
-  color-scheme: dark;
-}
-
-/* Violet Night: deep plum, orchid accent, peach for the rival. */
-[data-theme="modern-violet-night"], .theme-swatch[data-t="modern-violet-night"] {
-  --bg: #120e1b;
-  --surface: #1b1527;
-  --border: #2c2340;
-  --border-strong: #43375f;
-  --text: #f2edff;
-  --muted: #a094be;
-  --accent: #b38cff;
-  --rival: #ff9f80;
-  --good: #4ade9f;
-  --bad: #ff6b8a;
-  --win: #b38cff;
-  --draw: #f4c95d;
-  --loss: #e5547a;
-  --on-win: #140c26;
-  --on-draw: #2a2108;
-  --on-loss: #ffffff;
-  --bg-rgb: 18, 14, 27;
-  --accent-rgb: 179, 140, 255;
-  --good-rgb: 74, 222, 159;
-  --bad-rgb: 255, 107, 138;
-  --win-rgb: 179, 140, 255;
-  --shadow-rgb: 0, 0, 0;
-  color-scheme: dark;
 }
 
 /* Gold / silver / bronze text needs darker shades on the cream page to stay readable */
@@ -337,10 +283,11 @@ h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
      page moves or drops down. */
 @media (min-width: 860px) {
   body {
-    --col: 296px;
+    --col: 0px;                      /* pages without the menu (duel, lobby) use the whole width */
     padding-inline: var(--col) 0;
     transition: padding 0.35s cubic-bezier(0.22, 1, 0.36, 1);
   }
+  body:has(.menu-row) { --col: 296px; }   /* only pages that have the menu reserve its column */
   body.menu-folded { --col: 0px; }
   .topbar {
     margin-inline: calc(-1 * var(--col)) 0;
@@ -472,7 +419,7 @@ h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
 .divider { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
 
 /* ---------- buttons ---------- */
-.btn-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 40px; }
 .btn-row form { margin: 0; }
 .btn {
   display: inline-flex;
@@ -1417,27 +1364,17 @@ html { scrollbar-width: auto; }                      /* the page's own bar stays
   ::-webkit-scrollbar-corner { background: var(--scroll-track); }
 }
 
-/* ---------- theme picker (profile page, your own profile only) ---------- */
-.theme-picker { margin: 24px 0 4px; }
-.theme-picker .field-label { display: block; margin-bottom: 10px; color: var(--muted); font-size: 17px; }
-.theme-options { display: flex; flex-wrap: wrap; gap: 8px; }
-.theme-opt {
-  display: inline-flex; align-items: center; gap: 10px;
-  padding: 6px 16px 6px 10px; min-height: 40px;
-  background: transparent; color: var(--text);
-  border: 1px solid var(--border-strong); border-radius: 999px;
-  font: 500 16px var(--font-body); cursor: pointer;
-}
-.theme-opt:hover { border-color: var(--muted); }
-.theme-opt[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); font-weight: 600; }
-.theme-opt[aria-pressed="true"] .theme-name::after { content: " \2713"; color: var(--accent); }
-/* the circle: the theme's accent colour, with a ring of its page colour so Blue & Cream and Blue & Black differ */
-.theme-swatch {
-  flex: none; width: 22px; height: 22px; border-radius: 50%;
-  background: var(--accent);
-  box-shadow: inset 0 0 0 4px var(--bg), 0 0 0 1px var(--border-strong);
-}
-.theme-note { min-height: 24px; margin: 8px 0 0; color: var(--muted); font-size: 16px; }
+/* ---------- day / night button (top bar, top right) ---------- */
+.topbar .theme-toggle { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; padding: 0;
+  background: transparent; color: var(--text); border: 1px solid var(--border-strong); border-radius: 999px; cursor: pointer;
+  transition: border-color .15s, background .15s; }
+.topbar .theme-toggle:hover { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.1); }
+.topbar .theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* Night shows the sun (press for day); Day shows the moon (press for night) */
+.theme-toggle .tt-moon { display: none; }
+[data-theme="modern-blue-cream"] .theme-toggle .tt-sun { display: none; }
+[data-theme="modern-blue-cream"] .theme-toggle .tt-moon { display: block; }
 
 /* ---------- daily goal meter (home + practice) ----------
    A linear meter with 10 milestones. Every colour is a theme variable, so it follows the player's theme. */
@@ -1522,3 +1459,8 @@ html { scrollbar-width: auto; }                      /* the page's own bar stays
 .heat-tip b { display: block; font-family: var(--font-display); }
 .heat-tip small { color: var(--muted); font-size: 14px; }
 @media (max-width: 560px) { .activity { padding: 16px 14px 14px; } }
+/* ---------- Community badge in the page menu (the unread count) ---------- */
+.nav-badge {
+  display: inline-block; min-width: 22px; margin-left: 8px; padding: 0 7px; border-radius: 11px;
+  background: var(--bad); color: #fff; font-size: 14px; font-weight: 700; line-height: 22px; text-align: center;
+}

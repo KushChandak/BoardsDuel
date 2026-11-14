@@ -1,13 +1,14 @@
-/* Mistakes notebook: bookmark icon + the /practice/notebook page.
-   Colours come from the page (currentColor) so every theme works; only the saved
-   bookmark, and the right / wrong answer states, have fixed colours. */
+/* Notebooks: the bookmark icon + its panel (every page that shows a question), the note dialog,
+   and the /notebook page. Colours come from the theme variables in game.css, so every theme works;
+   only the saved bookmark (gold) has a fixed colour. */
 
-.bookmark { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
-  padding: 0; border: 0; border-radius: 10px; background: transparent; color: inherit; cursor: pointer;
-  flex: 0 0 auto; opacity: .75; transition: opacity .15s, transform .1s; }
-.bookmark:hover, .bookmark:focus-visible { opacity: 1; }
-.bookmark:active { transform: scale(.92); }
-.bookmark svg { fill: none; stroke: currentColor; }
+/* ---- bookmark icon: one fixed size, it never grows or shrinks ---- */
+.bookmark { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 10px;
+  background: transparent; color: inherit; cursor: pointer; flex: 0 0 44px; opacity: .8;
+  font-size: 0; line-height: 0; transition: opacity .15s, background .15s; }
+.bookmark:hover, .bookmark:focus-visible { opacity: 1; background: rgba(128, 128, 128, .15); }
+.bookmark svg { width: 26px; height: 26px; flex: 0 0 26px; fill: none; stroke: currentColor; }
 .bookmark[aria-pressed="true"] { opacity: 1; }
 .bookmark[aria-pressed="true"] svg { fill: #f5b301; stroke: #f5b301; }
 .bookmark[hidden] { display: none; }
@@ -16,33 +17,137 @@
 .nb-rowhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .nb-rowhead > p { margin: 0 0 8px; }
 
-/* ---- notebook page ---- */
-.nb-wrap { max-width: 760px; margin: 0 auto; padding: 0 16px 48px; }
-.nb-counts { margin: 0 0 12px; opacity: .8; }
-.nb-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 12px 0 16px; }
-.nb-empty { text-align: center; padding: 24px 8px; opacity: .8; }
+/* ---- shared small things ---- */
+.nb-hint { margin: 16px 0 0; text-align: center; opacity: .75; font-size: 16px; }
+.nb-hint.left { text-align: left; margin: -6px 0 18px; font-size: 15px; }
+.nb-err { margin: 8px 0 0; color: var(--bad, #dc3545); font-size: 15px; min-height: 0; }
+.nb-err:empty { display: none; }
+.nb-newbtn { width: 100%; height: 100%; min-height: 88px; padding: 0 14px; text-align: center; background: transparent; color: var(--accent, inherit);
+  border: 1px dashed var(--border-strong, rgba(128,128,128,.6)); border-radius: 12px; font: 600 17px var(--font-body, inherit); cursor: pointer;
+  transition: background .15s, border-color .15s; }
+.nb-newbtn:hover { border-color: var(--accent, currentColor); background: rgba(128, 128, 128, .08); }
+.nb-newbtn:focus-visible, .nb-notebtn:focus-visible, .nb-book:focus-visible, .nb-bookcard:focus-visible { outline: 2px solid var(--accent, currentColor); outline-offset: 2px; }
+.nb-newform { display: flex; gap: 8px; }
+.nb-newform[hidden], .nb-newbtn[hidden] { display: none; }
+/* the global input[type="text"] rule in game.css is for the lobby code (big, spaced, centred):
+   undo it here, otherwise the name looks like a code */
+.nb-new input.nb-newinput, .nb-panel input.nb-newinput {
+  flex: 1 1 auto; width: auto; min-width: 0; min-height: 48px; padding: 0 14px; border-radius: 10px;
+  background: var(--bg, transparent); color: var(--text, inherit);
+  border: 1px solid var(--border-strong, rgba(128,128,128,.5));
+  font: 400 17px var(--font-body, inherit); letter-spacing: normal; text-align: left; }
+.nb-new input.nb-newinput::placeholder, .nb-panel input.nb-newinput::placeholder { color: var(--muted, inherit); opacity: .8; }
+.nb-new input.nb-newinput:focus, .nb-panel input.nb-newinput:focus { outline: 2px solid var(--accent, currentColor); outline-offset: 0; border-color: var(--accent, currentColor); }
+.nb-create { min-height: 48px; padding: 0 18px; font-size: 17px; }
+
+/* the "Add a note" / "Edit note" button (panel and page) */
+.nb-notebtn { min-height: 42px; padding: 0 18px; border-radius: 999px; background: transparent; color: inherit;
+  border: 1px solid var(--border-strong, rgba(128,128,128,.5)); font: 600 16px var(--font-body, inherit); cursor: pointer; }
+.nb-notebtn:hover { border-color: var(--accent, currentColor); }
+
+/* ---- the Notebook page ---- */
+.nb-wrap { max-width: 760px; margin: 24px auto 0; padding: 0 16px 48px; }
+.nb-loading { text-align: center; color: var(--muted, inherit); }
 .nb-error { margin: 8px 0; }
+.nb-counts { opacity: .8; }
+.nb-empty { text-align: center; padding: 24px 8px; opacity: .8; }
+
+/* the notebook cards (filled in by notebook_page.js) and the "+ New notebook" tile share one grid */
+.nb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.nb-booklist { display: contents; }
+.nb-new { display: flex; flex-direction: column; min-width: 0; }
+.nb-new:has(.nb-newform:not([hidden])) { grid-column: 1 / -1; }
+.nb-booklist:empty { display: none; }
+.nb-bookcard { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-radius: 12px; text-decoration: none;
+  background: var(--bg, transparent); color: var(--text, inherit); border: 1px solid var(--border-strong, rgba(128,128,128,.5)); }
+.nb-bookcard { position: relative; min-height: 88px; justify-content: center; padding-right: 44px; transition: border-color .15s, transform .15s; }
+.nb-bookcard::after { content: "\203A"; position: absolute; right: 18px; top: 50%; transform: translateY(-52%); font-size: 28px; line-height: 1; color: var(--muted, inherit); transition: color .15s, right .15s; }
+.nb-bookcard:hover { border-color: var(--accent, currentColor); transform: translateY(-2px); }
+.nb-bookcard:hover::after { color: var(--accent, currentColor); right: 14px; }
+@media (prefers-reduced-motion: reduce) { .nb-bookcard, .nb-bookcard::after { transition: none; } .nb-bookcard:hover { transform: none; } }
+.nb-bookcard-name { font: 700 20px var(--font-display, inherit); overflow-wrap: anywhere; }
+.nb-bookcard-n { color: var(--muted, inherit); font-size: 16px; }
+
+.nb-booktop { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 8px; }
+.nb-booktitle { display: flex; flex-direction: column; min-width: 0; }
+.nb-booktitle h2 { margin: 0; overflow-wrap: anywhere; }
 
 .nb-entry { margin-top: 16px; }
-.nb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; font-size: .9em; }
+.nb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 10px; font-size: 16px; }
 .nb-meta .grow { flex: 1 1 auto; }
-.nb-badge { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid currentColor; font-size: .85em; opacity: .85; }
-.nb-badge.mastered { color: #2e9d57; opacity: 1; }
-.nb-badge.locked { color: #c98a00; opacity: 1; }
-.nb-note { width: 100%; margin-top: 10px; }
-.nb-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .nb-img { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+.nb-notetext { margin: 14px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--bg, transparent);
+  border: 1px solid var(--border, rgba(128,128,128,.4)); color: var(--text, inherit);
+  font: 400 17px/1.5 var(--font-body, inherit); white-space: pre-wrap; overflow-wrap: anywhere; }
+.nb-notetext[hidden] { display: none; }
+.nb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.nb-removebtn { min-height: 42px; padding: 0 14px; background: transparent; border: 0; color: var(--bad, #dc3545);
+  font: 600 16px var(--font-body, inherit); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 
-/* practice view */
-.nb-progress { display: flex; justify-content: space-between; margin: 0 0 12px; font-weight: 600; }
-.nb-opts { margin-top: 16px; }
-.nb-opts .opt.nb-right { background: rgba(46, 157, 87, .25); border-color: #2e9d57; }
-.nb-opts .opt.nb-wrong { background: rgba(220, 53, 69, .22); border-color: #dc3545; }
-.nb-opts .opt.nb-picked { outline: 2px solid currentColor; outline-offset: 2px; }
-.nb-opts .opt[disabled] { cursor: default; }
-.nb-feedback { margin: 12px 0 0; min-height: 1.4em; font-weight: 600; }
-.nb-feedback.right { color: #2e9d57; }
-.nb-feedback.wrong { color: #dc3545; }
-.nb-summary { text-align: center; }
-.nb-summary .big { font-size: 2.2em; font-weight: 800; margin: 8px 0; }
-.nb-hint { font-size: .9em; opacity: .75; text-align: center; margin-top: 10px; }
+/* ---- bookmark panel (opened by the bookmark icon, sits well to the right of it) ----
+   It always shows every part, so it keeps one size whatever you pick. */
+.nb-panel { position: fixed; z-index: 1000; box-sizing: border-box; width: 460px; max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px); overflow-y: auto; padding: 24px; border-radius: 16px;
+  background: var(--surface, #1c1c22); color: var(--text, inherit);
+  border: 1px solid var(--border-strong, rgba(128,128,128,.5)); box-shadow: 0 16px 48px rgba(0,0,0,.5);
+  font: 400 18px/1.4 var(--font-body, inherit); letter-spacing: normal; text-align: left;
+  -webkit-user-select: text; user-select: text; }
+.nb-panel[hidden] { display: none; }
+.nb-panel.nb-sheet { left: 12px; right: 12px; bottom: 12px; top: auto; width: auto; max-width: none; max-height: 86vh; }
+.nb-panel-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.nb-panel-head h3 { margin: 0; font: 700 22px var(--font-display, inherit); }
+.nb-panel-x { width: 40px; height: 40px; border: 0; border-radius: 10px; background: transparent; color: inherit;
+  font-size: 28px; line-height: 1; cursor: pointer; opacity: .7; }
+.nb-panel-x:hover, .nb-panel-x:focus-visible { opacity: 1; background: rgba(128,128,128,.15); }
+.nb-label { margin: 18px 0 8px; font-size: 14px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted, inherit); opacity: .9; }
+.nb-panel-head + .nb-label { margin-top: 0; }
+.nb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.nb-chip { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border-strong, rgba(128,128,128,.5)); font-size: 16px; font-weight: 500; }
+.nb-chip.subj { background: var(--accent, #4c8dff); border-color: var(--accent, #4c8dff); color: var(--bg, #fff); font-weight: 600; }
+
+.nb-books { display: flex; flex-direction: column; gap: 8px; max-height: 236px; overflow-y: auto; padding: 2px; }
+.nb-book { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 0 14px; text-align: left; flex: 0 0 auto;
+  background: var(--bg, transparent); color: inherit; font: 500 18px var(--font-body, inherit); cursor: pointer;
+  border: 1px solid var(--border-strong, rgba(128,128,128,.5)); border-radius: 10px; }
+.nb-book:hover { border-color: var(--muted, currentColor); }
+.nb-book.on { border-color: var(--accent, #4c8dff); box-shadow: inset 0 0 0 1px var(--accent, #4c8dff); }
+.nb-dot { flex: 0 0 auto; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border-strong, rgba(128,128,128,.7)); box-sizing: border-box; }
+.nb-book.on .nb-dot { border: 6px solid var(--accent, #4c8dff); }
+.nb-book-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nb-book-n { flex: 0 0 auto; opacity: .65; font-size: 16px; font-variant-numeric: tabular-nums; }
+
+.nb-panel .nb-new { margin-top: 8px; }
+.nb-panel .nb-newform .nb-create { flex: 0 0 auto; }
+
+.nb-noterow { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+.nb-notestate { color: var(--good, #2e9d57); font-size: 15px; font-weight: 600; }
+
+.nb-actrow { display: flex; gap: 10px; margin-top: 20px; }
+.nb-actrow .nb-cancel { min-height: 48px; padding: 0 20px; font-size: 17px; }
+.nb-actrow .nb-save { flex: 1 1 auto; min-height: 48px; padding: 0 20px; font-size: 18px; }
+.nb-actrow .nb-save:disabled { opacity: .6; cursor: default; }
+.nb-remove { display: block; margin: 14px auto 0; padding: 8px 0; background: transparent; border: 0; color: var(--bad, #dc3545);
+  font: 600 16px var(--font-body, inherit); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ---- the note dialog: a real modal box, normal readable text ---- */
+.nb-dialog { box-sizing: border-box; padding: 0; width: min(540px, calc(100% - 32px)); border-radius: 16px;
+  background: var(--surface, #1c1c22); color: var(--text, inherit); border: 1px solid var(--border-strong, rgba(128,128,128,.5));
+  box-shadow: 0 16px 48px rgba(0,0,0,.5); font: 400 18px/1.4 var(--font-body, inherit); letter-spacing: normal; text-align: left; }
+.nb-dialog::backdrop { background: rgba(0, 0, 0, .65); }
+.nb-dlg-body { padding: 24px; }
+.nb-dlg-body h3 { margin: 0 0 14px; font: 700 24px var(--font-display, inherit); }
+.nb-dlg-text { display: block; box-sizing: border-box; width: 100%; min-height: 160px; padding: 12px 14px; resize: vertical;
+  border-radius: 10px; background: var(--bg, transparent); color: var(--text, inherit);
+  border: 1px solid var(--border-strong, rgba(128,128,128,.5));
+  font: 400 18px/1.5 var(--font-body, inherit); letter-spacing: normal; text-align: left; }
+.nb-dlg-text::placeholder { color: var(--muted, inherit); opacity: .8; }
+.nb-dlg-text:focus { outline: 2px solid var(--accent, currentColor); outline-offset: 0; border-color: var(--accent, currentColor); }
+.nb-dlg-foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; min-height: 1.3em; font-size: 14px; }
+.nb-dlg-err { color: var(--bad, #dc3545); font-size: 15px; }
+.nb-dlg-count { margin-left: auto; opacity: .7; font-variant-numeric: tabular-nums; }
+.nb-dlg-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+.nb-dlg-btns .navbtn, .nb-dlg-btns .nb-dlg-save { min-height: 46px; padding: 0 22px; font-size: 17px; }
+.nb-dlg-save:disabled { opacity: .6; cursor: default; }
+
+@media (max-width: 560px) { .nb-grid { grid-template-columns: 1fr; } .nb-newbtn { min-height: 56px; } }
+@media print { .nb-panel, .nb-dialog { display: none !important; } }

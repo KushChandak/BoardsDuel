@@ -1,4 +1,5 @@
 import hmac
+import json
 import math
 import os
 import random
@@ -92,7 +93,21 @@ PRACTICE_HISTORY = 20           # runs shown in the history list
 NOTEBOOK_MASTER_STREAK = 3      # this many right answers IN A ROW and the entry becomes "mastered"
 NOTEBOOK_MAX_ENTRIES = 500      # most questions one player can keep (active + mastered)
 NOTEBOOK_NOTE_MAX = 300         # longest note (schema.sql has the same limit)
+NOTEBOOK_MAX_NOTEBOOKS = 20     # named notebooks one player can make
+NOTEBOOK_NAME_MAX = 40          # longest notebook name
+DEFAULT_NOTEBOOK_NAME = "My notebook"
 NOTEBOOK_SOURCES = ("duel", "bot", "solo", "daily")   # where a question was saved from (schema.sql has no CHECK on this)
+
+# Community tab: posts like "X just beat Y in a duel!" from the players you follow (and your own),
+# each with a congratulations button and comments. Practice-bot matches never make a post.
+FEED_KINDS = ("duel_win", "league_up")   # kinds of post (schema.sql has no CHECK on this)
+FEED_PAGE = 20                  # posts sent per request
+FEED_KEEP_DAYS = 30             # older posts (with their cheers and comments) are deleted
+FEED_COMMENT_MAX = 300          # longest comment (schema.sql has the same limit)
+FEED_COMMENT_COOLDOWN = 3       # least seconds between two comments from one player
+FEED_COMMENTS_PER_HOUR = 30     # most comments one player can write in an hour
+FEED_COMMENTS_SHOWN = 100       # newest comments loaded under one post
+FEED_NOTIFICATIONS = 30         # notifications listed
 
 # Practice bot ("Vs. Bot" mode on the practice page): a computer opponent. Before each question
 # it decides what it will answer and when; the answer is only submitted when somebody polls
@@ -196,13 +211,13 @@ def make_session_permanent():
     session.permanent = True
 
 
-# The colour themes a player can pick on their profile. The colours themselves live in
-# static/css/game.css ([data-theme="..."]); this list only says which names are allowed.
+# The two colour themes: Night (the default) and Day (blue & cream). A player switches with the sun / moon
+# button in the top bar. The colours themselves live in static/css/game.css ([data-theme="..."]); this list
+# only says which names are allowed. A saved theme that is not listed (the removed Blue & Black and Violet
+# Night) is treated as Night, see check_account().
 THEME_CHOICES = (
-    ("default", "Default"),
-    ("modern-blue-cream", "Blue & Cream"),
-    ("modern-blue-black", "Blue & Black"),
-    ("modern-violet-night", "Violet Night"),
+    ("default", "Night"),
+    ("modern-blue-cream", "Day"),
 )
 THEMES = {key for key, _ in THEME_CHOICES}
 DEFAULT_THEME = "default"
@@ -276,10 +291,22 @@ BOT_XP_SQL = ("CREATE TABLE IF NOT EXISTS bot_xp ("
               "finished_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
 
 
+def add_notebooks_schema(conn):
+    """Named notebooks: a notebooks table and notebook_entries.notebook_id. Added here by itself,
+    no init_db.py needed. Old entries (no notebook yet) land in each player's first notebook."""
+    conn.execute("CREATE TABLE IF NOT EXISTS notebooks ("
+                 "id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, name TEXT NOT NULL, "
+                 "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE (username, name))")
+    ecols = [r["name"] for r in conn.execute("PRAGMA table_info(notebook_entries)")]
+    if ecols and "notebook_id" not in ecols:
+        conn.execute("ALTER TABLE notebook_entries ADD COLUMN notebook_id INTEGER")
+
+
 def check_schema():
     """Stop with a clear message if the lobbies table is from the old version."""
     with db() as conn:
         add_theme_column(conn)       # the colour theme column is added here by itself, no init_db.py needed
+        add_notebooks_schema(conn)   # so are the named notebooks
         conn.execute(BOT_XP_SQL)     # so is the table that records bot-match XP
         conn.execute("CREATE INDEX IF NOT EXISTS idx_bot_xp_user ON bot_xp(username, finished_at)")
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(lobbies)")]
@@ -322,6 +349,9 @@ def check_schema():
                          "Stop the app and run:  python init_db.py\n")
     if "referrals" not in tables:
         raise SystemExit("\nThe referrals table is missing.\n"
+                         "Stop the app and run:  python init_db.py\n")
+    if not {"feed_events", "feed_cheers", "feed_comments", "feed_state"} <= set(tables):
+        raise SystemExit("\nThe community feed tables are missing.\n"
                          "Stop the app and run:  python init_db.py\n")
     if "notebook_entries" not in tables:
         raise SystemExit("\nThe mistakes notebook table is missing.\n"
@@ -416,7 +446,8 @@ def invite_info(conn, me):
            WHERE r.referrer = ? AND u.banned = 0""", (me,)).fetchone()
     paid = conn.execute("SELECT COUNT(*) FROM referrals WHERE referrer = ? AND referrer_xp > 0",
                         (me,)).fetchone()[0]
-    return {"link": url_for("signup", ref=me, _external=True), "reward": REFERRAL_XP,
+    link = url_for("signup", ref=me, _external=True, _scheme="https")
+    return {"link": link, "reward": REFERRAL_XP,
             "friends": row["friends"], "xp_earned": row["xp"],
             "cap": REFERRAL_CAP, "capped": paid >= REFERRAL_CAP}
 
@@ -988,10 +1019,18 @@ def on_duel_finished(conn, d, winner, reason):
          host_score, guest_score,
          correct[host], correct[guest], winner, reason, host_xp, guest_xp))
     if cur.rowcount == 1:
+        duel_id = cur.lastrowid                # the id of the duel row just saved
         add_xp(conn, host, host_xp)            # all-time XP and this week's league XP
         add_xp(conn, guest, guest_xp)
         check_answer_speed(conn, d["id"], host)       # flag only, no effect on the result
         check_answer_speed(conn, d["id"], guest)
+        # A post in the Community feed: only for a decided, completed duel, and not when the
+        # repeat-opponent guard says these two have played too often (no XP = no post).
+        if reason == "completed" and winner is not None and factor > 0:
+            loser = guest if winner == host else host
+            won, lost = (host_score, guest_score) if winner == host else (guest_score, host_score)
+            post_feed_event(conn, winner, "duel_win", loser, duel_id,
+                            {"subject": d["subject"], "score": f"{won}-{lost}"})
 
 
 def finish(conn, code, winner, reason):
@@ -1796,8 +1835,8 @@ def profile():
 @app.route("/api/theme", methods=["POST"])
 @login_required
 def set_theme():
-    """Saves the colour theme chosen on the profile page. The page sends it with fetch (JSON
-    answer); without JavaScript the form posts here and is sent back to the profile."""
+    """Saves the colour theme chosen with the day / night button in the top bar. The page sends it with
+    fetch (JSON answer); without JavaScript the form posts here and is sent back to the profile."""
     wants_json = "application/json" in request.headers.get("Accept", "")
     theme = request.form.get("theme", "")
     if not csrf_ok() or theme not in THEMES:
@@ -2293,11 +2332,19 @@ def practice_bot():
     return render_template("practice_bot.html", username=session["username"])
 
 
+@app.route("/notebook")
+@login_required
+def notebook_page():
+    """The Notebook page (in the menu): your notebooks, and the saved questions of the one you open.
+    Everything is drawn by static/js/notebook_page.js."""
+    return render_template("notebook.html", username=session["username"])
+
+
 @app.route("/practice/notebook")
 @login_required
 def practice_notebook():
-    """The mistakes notebook (list, filters and practice round are drawn by static/js/notebook_page.js)."""
-    return render_template("practice_notebook.html", username=session["username"])
+    """Old address of the notebook page: keep old links and bookmarks working."""
+    return redirect(url_for("notebook_page"))
 
 
 @app.route("/api/goals")
@@ -2576,6 +2623,104 @@ def my_entry(conn, entry_id):
     return e
 
 
+def ensure_notebooks(conn, me):
+    """Make sure the player has a first notebook, move any old loose entries into it, return its id."""
+    first = conn.execute("SELECT id FROM notebooks WHERE username = ? ORDER BY id LIMIT 1", (me,)).fetchone()
+    if first is None:
+        cur = conn.execute("INSERT INTO notebooks (username, name) VALUES (?, ?)", (me, DEFAULT_NOTEBOOK_NAME))
+        first_id = cur.lastrowid
+    else:
+        first_id = first["id"]
+    conn.execute("UPDATE notebook_entries SET notebook_id = ? WHERE username = ? AND notebook_id IS NULL",
+                 (first_id, me))
+    return first_id
+
+
+def notebooks_json(conn, me):
+    ensure_notebooks(conn, me)
+    return [{"id": r["id"], "name": r["name"], "count": r["n"]} for r in conn.execute(
+        "SELECT b.id, b.name, COUNT(e.id) AS n FROM notebooks b "
+        "LEFT JOIN notebook_entries e ON e.notebook_id = b.id "
+        "WHERE b.username = ? GROUP BY b.id ORDER BY b.id", (me,))]
+
+
+def notebook_entry_json(conn, me, qid):
+    """What the bookmark panel needs about one saved question (never the answer)."""
+    r = conn.execute(
+        "SELECT n.id, n.question_id, n.notebook_id, n.source, n.note, n.status, n.correct_streak "
+        "FROM notebook_entries n WHERE n.username = ? AND n.question_id = ?", (me, qid)).fetchone()
+    if r is None:
+        return None
+    return {"id": r["id"], "question_id": r["question_id"], "notebook_id": r["notebook_id"],
+            "source": r["source"], "note": r["note"], "status": r["status"],
+            "correct_streak": r["correct_streak"],
+            "master_streak": NOTEBOOK_MASTER_STREAK, "note_max": NOTEBOOK_NOTE_MAX}
+
+
+@app.route("/api/notebook/question/<int:qid>")
+@login_required
+def notebook_by_question(qid):
+    """Everything the bookmark panel needs for one question: its subject / chapter / grade (read
+    from the question itself, so the player never types them), the saved entry (or null) and the
+    player's notebooks. Only for a question the player has met (or already saved)."""
+    me = session["username"]
+    with db() as conn:
+        e = notebook_entry_json(conn, me, qid)
+        if e is None and not seen_sources(conn, me, qid):
+            return jsonify(error="not found"), 404
+        q = conn.execute("SELECT subject, chapter, grade FROM questions WHERE id = ?", (qid,)).fetchone()
+        books = notebooks_json(conn, me)
+        if e is not None and e["notebook_id"] is None:
+            e = notebook_entry_json(conn, me, qid)
+    return no_store(jsonify(entry=e, notebooks=books, name_max=NOTEBOOK_NAME_MAX, note_max=NOTEBOOK_NOTE_MAX,
+                            question={"subject": q["subject"], "chapter": q["chapter"], "grade": q["grade"]}))
+
+
+@app.route("/api/notebooks", methods=["GET", "POST"])
+@login_required
+def notebooks_create():
+    """GET: the player's notebooks with how many questions each holds (the Notebook page).
+    POST: make a new named notebook. JSON: name."""
+    if request.method == "GET":
+        with db() as conn:
+            books = notebooks_json(conn, session["username"])
+        return no_store(jsonify(notebooks=books, name_max=NOTEBOOK_NAME_MAX, note_max=NOTEBOOK_NOTE_MAX))
+    data = request.get_json(silent=True) or {}
+    name = data.get("name")
+    name = " ".join(name.split()) if isinstance(name, str) else ""
+    if not name or len(name) > NOTEBOOK_NAME_MAX:
+        return jsonify(error="bad name", limit=NOTEBOOK_NAME_MAX), 400
+    me = session["username"]
+    with db() as conn:
+        ensure_notebooks(conn, me)
+        have = conn.execute("SELECT name FROM notebooks WHERE username = ?", (me,)).fetchall()
+        if len(have) >= NOTEBOOK_MAX_NOTEBOOKS:
+            return jsonify(error="full", limit=NOTEBOOK_MAX_NOTEBOOKS), 409
+        if any(r["name"].lower() == name.lower() for r in have):
+            return jsonify(error="exists"), 409
+        cur = conn.execute("INSERT INTO notebooks (username, name) VALUES (?, ?)", (me, name))
+    return jsonify(notebook={"id": cur.lastrowid, "name": name, "count": 0}), 201
+
+
+@app.route("/api/notebook/<int:entry_id>/status", methods=["POST"])
+@login_required
+def notebook_status(entry_id):
+    """Set an entry to 'active' (to practice) or 'mastered' by hand. JSON: status."""
+    status = (request.get_json(silent=True) or {}).get("status")
+    if status not in ("active", "mastered"):
+        return jsonify(error="bad request"), 400
+    with db() as conn:
+        my_entry(conn, entry_id)
+        if status == "mastered":
+            conn.execute("UPDATE notebook_entries SET status = 'mastered', correct_streak = ?, "
+                         "mastered_at = COALESCE(mastered_at, CURRENT_TIMESTAMP) WHERE id = ?",
+                         (NOTEBOOK_MASTER_STREAK, entry_id))
+        else:
+            conn.execute("UPDATE notebook_entries SET status = 'active', mastered_at = NULL, "
+                         "correct_streak = 0 WHERE id = ?", (entry_id,))
+    return jsonify(result="ok", status=status, correct_streak=NOTEBOOK_MASTER_STREAK if status == "mastered" else 0)
+
+
 @app.route("/api/notebook/toggle", methods=["POST"])
 @login_required
 def notebook_toggle():
@@ -2584,11 +2729,18 @@ def notebook_toggle():
     the player really met the question there). Saving twice or removing twice is harmless."""
     data = request.get_json(silent=True) or {}
     qid, want, source = data.get("question_id"), data.get("saved"), data.get("source")
+    book = data.get("notebook_id")
     if (not int_in_range(qid, 1, 2**31 - 1) or not (want is None or isinstance(want, bool))
-            or not (source is None or source in NOTEBOOK_SOURCES)):
+            or not (source is None or source in NOTEBOOK_SOURCES)
+            or not (book is None or int_in_range(book, 1, 2**31 - 1))):
         return jsonify(error="bad request"), 400
     me = session["username"]
     with db() as conn:
+        first_book = ensure_notebooks(conn, me)
+        if book is None:
+            book = first_book
+        elif conn.execute("SELECT 1 FROM notebooks WHERE id = ? AND username = ?", (book, me)).fetchone() is None:
+            return jsonify(error="not found"), 404
         row = conn.execute("SELECT id FROM notebook_entries WHERE username = ? AND question_id = ?",
                            (me, qid)).fetchone()
         if want is None:
@@ -2597,8 +2749,10 @@ def notebook_toggle():
             if row is not None:
                 conn.execute("DELETE FROM notebook_entries WHERE id = ?", (row["id"],))
             return jsonify(result="removed", saved=False)
-        if row is not None:
-            return jsonify(result="saved", saved=True)
+        if row is not None:                      # already saved: this just moves it to that notebook
+            if data.get("notebook_id") is not None:
+                conn.execute("UPDATE notebook_entries SET notebook_id = ? WHERE id = ?", (book, row["id"]))
+            return jsonify(result="saved", saved=True, entry=notebook_entry_json(conn, me, qid))
         sources = seen_sources(conn, me, qid)
         if not sources:
             return jsonify(error="not found"), 404
@@ -2607,11 +2761,11 @@ def notebook_toggle():
         if total >= NOTEBOOK_MAX_ENTRIES:
             return jsonify(result="full", saved=False, limit=NOTEBOOK_MAX_ENTRIES), 409
         try:
-            conn.execute("INSERT INTO notebook_entries (username, question_id, source) VALUES (?, ?, ?)",
-                         (me, qid, source if source in sources else sources[0]))
+            conn.execute("INSERT INTO notebook_entries (username, question_id, source, notebook_id) VALUES (?, ?, ?, ?)",
+                         (me, qid, source if source in sources else sources[0], book))
         except sqlite3.IntegrityError:           # two taps / two tabs at the same instant: it is saved
             pass
-        return jsonify(result="saved", saved=True)
+        return jsonify(result="saved", saved=True, entry=notebook_entry_json(conn, me, qid))
 
 
 @app.route("/api/notebook")
@@ -2623,6 +2777,12 @@ def notebook_list():
     subject = request.args.get("subject") or None
     chapter = request.args.get("chapter") or None
     status = request.args.get("status", "active")
+    book = request.args.get("notebook") or None
+    if book is not None:
+        # a query value is text: turn it into a number first (int_in_range only accepts real numbers)
+        book = int(book) if book.isdigit() and len(book) < 12 else 0
+        if not int_in_range(book, 1, 2**31 - 1):
+            return jsonify(error="bad request"), 400
     if ((subject is not None and subject not in SUBJECTS) or status not in ("active", "mastered", "all")
             or (chapter is not None and len(chapter) > 100)):
         return jsonify(error="bad request"), 400
@@ -2634,9 +2794,13 @@ def notebook_list():
     if subject:
         where.append("q.subject = ?")
         args.append(subject)
+    if book is not None:
+        where.append("n.notebook_id = ?")
+        args.append(int(book))
     base = ("FROM notebook_entries n JOIN questions q ON q.id = n.question_id WHERE "
             + " AND ".join(where))
     with db() as conn:
+        books = notebooks_json(conn, me)         # also moves old loose entries into the first notebook
         counts = {"active": 0, "mastered": 0}
         for r in conn.execute("SELECT status, COUNT(*) AS n FROM notebook_entries WHERE username = ? "
                               "GROUP BY status", (me,)):
@@ -2645,7 +2809,7 @@ def notebook_list():
         chapters = conn.execute("SELECT q.subject, q.chapter, COUNT(*) AS n " + base
                                 + " GROUP BY q.subject, q.chapter ORDER BY q.subject, q.chapter",
                                 args).fetchall()
-        rows_sql = ("SELECT n.id, n.question_id, n.source, n.note, n.status, n.correct_streak, "
+        rows_sql = ("SELECT n.id, n.question_id, n.notebook_id, n.source, n.note, n.status, n.correct_streak, "
                     "n.times_practiced, n.last_practiced_at, n.mastered_at, n.created_at, "
                     "q.image_path, q.subject, q.chapter, q.grade " + base)
         rows_args = list(args)
@@ -2655,10 +2819,10 @@ def notebook_list():
         rows = conn.execute(rows_sql + " ORDER BY n.id DESC", rows_args).fetchall()
         live = live_question_ids(conn, me)
     return no_store(jsonify(
-        counts=counts, master_streak=NOTEBOOK_MASTER_STREAK, limit=NOTEBOOK_MAX_ENTRIES,
+        counts=counts, notebooks=books, master_streak=NOTEBOOK_MASTER_STREAK, limit=NOTEBOOK_MAX_ENTRIES,
         note_max=NOTEBOOK_NOTE_MAX,
         chapters=[{"subject": r["subject"], "chapter": r["chapter"], "count": r["n"]} for r in chapters],
-        entries=[{"id": r["id"], "question_id": r["question_id"],
+        entries=[{"id": r["id"], "question_id": r["question_id"], "notebook_id": r["notebook_id"],
                   "image": url_for("static", filename=r["image_path"]),
                   "subject": r["subject"], "chapter": r["chapter"], "grade": r["grade"],
                   "source": r["source"], "note": r["note"], "status": r["status"],
@@ -2915,6 +3079,14 @@ def close_league_week(conn, week_no):
                      "(week_no, username, from_tier, to_tier, rank, league_size, league_xp) "
                      "VALUES (?, ?, ?, ?, ?, ?, ?)", history)
     conn.execute("UPDATE users SET league_xp = 0 WHERE league_xp != 0")
+    # a Community post for everybody who moved UP this week
+    names = {r["tier"]: r["name"] for r in conn.execute("SELECT tier, name FROM leagues")}
+    feed_tidy(conn)
+    for r in conn.execute("SELECT id, username, from_tier, to_tier FROM league_history "
+                          "WHERE week_no = ? AND to_tier > from_tier", (week_no,)).fetchall():
+        post_feed_event(conn, r["username"], "league_up", None, r["id"],
+                        {"from_tier": r["from_tier"], "to_tier": r["to_tier"],
+                         "league": names.get(r["to_tier"])}, tidy=False)
 
 
 def league_tick(conn):
@@ -3009,6 +3181,256 @@ def league_page():
                            info=info, invite=invite, promote_pct=round(LEAGUE_PROMOTE_SHARE * 100),
                            demote_pct=round(LEAGUE_DEMOTE_SHARE * 100),
                            next_url=request.full_path.rstrip("?"), **data)
+
+
+# ---------------------------------------------------------------- community feed
+# Posts (feed_events) are made by app.py the moment something happens (on_duel_finished,
+# close_league_week). A player sees their own posts and those of the players they follow. Every
+# change from the page needs the CSRF token (header X-CSRF-Token, from csrf_token()), like invites.
+def feed_tidy(conn):
+    """Delete posts older than FEED_KEEP_DAYS (their cheers and comments go with them)."""
+    conn.execute("DELETE FROM feed_events WHERE created_at < datetime('now', ?)",
+                 (f"-{FEED_KEEP_DAYS} days",))
+
+
+def post_feed_event(conn, actor, kind, other_user, ref_id, detail, tidy=True):
+    """Make one post. (kind, ref_id) is UNIQUE and this is INSERT OR IGNORE, so the same duel or
+    league move can never post twice. detail is a small dict (stored as JSON). The bot never
+    has posts."""
+    if kind not in FEED_KINDS or BOT_USERNAME in (actor, other_user):
+        return
+    if tidy:
+        feed_tidy(conn)
+    conn.execute("INSERT OR IGNORE INTO feed_events (actor, kind, other_user, ref_id, detail) "
+                 "VALUES (?, ?, ?, ?, ?)", (actor, kind, other_user, ref_id, json.dumps(detail)))
+
+
+# Which posts a player may see: their own and those of the players they follow. Posts of a banned
+# player (or where the second player is banned) are left out. Needs the parameter :me.
+FEED_FROM = """
+    FROM feed_events e
+    JOIN users a ON a.username = e.actor AND a.banned = 0 AND a.is_bot = 0
+    LEFT JOIN users o ON o.username = e.other_user
+    WHERE (e.actor = :me OR e.actor IN (SELECT followee FROM follows WHERE follower = :me))
+      AND (e.other_user IS NULL OR o.banned = 0)"""
+
+
+def visible_post(conn, me, event_id):
+    """The post, only if this player is allowed to see it (otherwise None)."""
+    return conn.execute(f"SELECT e.id, e.actor {FEED_FROM} AND e.id = :id",
+                        {"me": me, "id": event_id}).fetchone()
+
+
+def feed_json(text):
+    try:
+        data = json.loads(text) if text else {}
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+@app.route("/community")
+@login_required
+def community():
+    """The Community tab (the page draws the feed and the notifications with its JavaScript)."""
+    return render_template("community.html", username=session["username"],
+                           comment_max=FEED_COMMENT_MAX)
+
+
+@app.route("/api/feed")
+@login_required
+def feed_list():
+    """Newest posts first, FEED_PAGE at a time. ?before=<id of the last post you have> loads the
+    next page. has_more says whether there is another page."""
+    me = session["username"]
+    before = request.args.get("before", type=int)
+    with db() as conn:
+        rows = conn.execute(f"""
+            SELECT e.id, e.actor, e.kind, e.other_user, e.detail,
+                   CAST(strftime('%s', 'now') AS INTEGER) - CAST(strftime('%s', e.created_at) AS INTEGER) AS age,
+                   (SELECT COUNT(*) FROM feed_cheers c JOIN users cu ON cu.username = c.username
+                     WHERE c.event_id = e.id AND cu.banned = 0) AS cheers,
+                   EXISTS(SELECT 1 FROM feed_cheers c WHERE c.event_id = e.id AND c.username = :me) AS i_cheered,
+                   (SELECT COUNT(*) FROM feed_comments m JOIN users mu ON mu.username = m.username
+                     WHERE m.event_id = e.id AND m.hidden = 0 AND mu.banned = 0) AS comments
+            {FEED_FROM} AND (:before IS NULL OR e.id < :before)
+            ORDER BY e.id DESC LIMIT :n""",
+            {"me": me, "before": before, "n": FEED_PAGE + 1}).fetchall()
+    return no_store(jsonify(
+        has_more=len(rows) > FEED_PAGE,
+        posts=[{"id": r["id"], "kind": r["kind"], "actor": r["actor"], "other_user": r["other_user"],
+                "detail": feed_json(r["detail"]), "age_seconds": max(0, r["age"]),
+                "mine": r["actor"] == me, "cheers": r["cheers"], "i_cheered": bool(r["i_cheered"]),
+                "comments": r["comments"]} for r in rows[:FEED_PAGE]]))
+
+
+@app.route("/api/feed/<int:event_id>/cheer", methods=["POST"])
+@login_required
+def feed_cheer(event_id):
+    """The congratulations button: press once to cheer, again to take it back. You can't cheer
+    your own post. Answers {"result": "added" | "removed", "cheered": bool, "cheers": int}."""
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    me = session["username"]
+    with db() as conn:
+        post = visible_post(conn, me, event_id)
+        if post is None:
+            return jsonify(error="not found"), 404
+        if post["actor"] == me:
+            return jsonify(result="own"), 400
+        removed = conn.execute("DELETE FROM feed_cheers WHERE event_id = ? AND username = ?",
+                               (event_id, me)).rowcount == 1
+        if not removed:      # (UNIQUE: two fast taps can't count twice)
+            conn.execute("INSERT OR IGNORE INTO feed_cheers (event_id, username) VALUES (?, ?)",
+                         (event_id, me))
+        cheers = conn.execute("SELECT COUNT(*) FROM feed_cheers c JOIN users u ON u.username = c.username "
+                              "WHERE c.event_id = ? AND u.banned = 0", (event_id,)).fetchone()[0]
+    return jsonify(result="removed" if removed else "added", cheered=not removed, cheers=cheers)
+
+
+def comment_json(r, me):
+    return {"id": r["id"], "username": r["username"], "body": r["body"],
+            "age_seconds": max(0, r["age"]), "mine": r["username"] == me}
+
+
+@app.route("/api/feed/<int:event_id>/comments")
+@login_required
+def feed_comments_list(event_id):
+    """The newest FEED_COMMENTS_SHOWN comments under a post, oldest first. Hidden comments and
+    comments of banned players are left out. The page must show `body` as plain text."""
+    me = session["username"]
+    with db() as conn:
+        if visible_post(conn, me, event_id) is None:
+            return jsonify(error="not found"), 404
+        rows = conn.execute(
+            """SELECT * FROM (
+                   SELECT m.id, m.username, m.body,
+                          CAST(strftime('%s', 'now') AS INTEGER) - CAST(strftime('%s', m.created_at) AS INTEGER) AS age
+                   FROM feed_comments m JOIN users u ON u.username = m.username AND u.banned = 0
+                   WHERE m.event_id = ? AND m.hidden = 0 ORDER BY m.id DESC LIMIT ?)
+               ORDER BY id""", (event_id, FEED_COMMENTS_SHOWN)).fetchall()
+    return no_store(jsonify(comments=[comment_json(r, me) for r in rows]))
+
+
+@app.route("/api/feed/<int:event_id>/comment", methods=["POST"])
+@login_required
+def feed_comment_add(event_id):
+    """Write a comment. JSON: {"body": "..."}. Line breaks and repeated spaces are squeezed into
+    single spaces. Answers {"result": "added", "comment": {...}}, or an error with result
+    "slow_down" (comment cooldown) / "limit" (too many in the last hour)."""
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    body = (request.get_json(silent=True) or {}).get("body")
+    if not isinstance(body, str):
+        return jsonify(error="bad request"), 400
+    body = " ".join(body.split())
+    if not 1 <= len(body) <= FEED_COMMENT_MAX:
+        return jsonify(error="bad comment", max=FEED_COMMENT_MAX), 400
+    me = session["username"]
+    with db() as conn:
+        if visible_post(conn, me, event_id) is None:
+            return jsonify(error="not found"), 404
+        recent = conn.execute(
+            """SELECT COUNT(*) AS n,
+                      COALESCE(MIN(CAST(strftime('%s', 'now') AS INTEGER) - CAST(strftime('%s', created_at) AS INTEGER)), 999999) AS since_last
+               FROM feed_comments WHERE username = ? AND created_at > datetime('now', '-1 hour')""",
+            (me,)).fetchone()
+        if recent["since_last"] < FEED_COMMENT_COOLDOWN:
+            return jsonify(result="slow_down"), 429
+        if recent["n"] >= FEED_COMMENTS_PER_HOUR:
+            return jsonify(result="limit"), 429
+        cid = conn.execute("INSERT INTO feed_comments (event_id, username, body) VALUES (?, ?, ?)",
+                           (event_id, me, body)).lastrowid
+        row = conn.execute("SELECT id, username, body, 0 AS age FROM feed_comments WHERE id = ?",
+                           (cid,)).fetchone()
+    return jsonify(result="added", comment=comment_json(row, me))
+
+
+@app.route("/api/feed/comments/<int:comment_id>/delete", methods=["POST"])
+@login_required
+def feed_comment_delete(comment_id):
+    """A player deletes their own comment (for real)."""
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    with db() as conn:
+        gone = conn.execute("DELETE FROM feed_comments WHERE id = ? AND username = ?",
+                            (comment_id, session["username"])).rowcount
+    if not gone:
+        return jsonify(error="not found"), 404
+    return jsonify(result="deleted")
+
+
+# Notifications are not stored: they are the cheers and comments that happened to YOU, found with
+# one query. 'cheer' = somebody congratulated your post, 'comment' = somebody commented on your post,
+# 'reply' = somebody commented on a post where you had already commented. Only what is newer than
+# feed_state.seen_at counts as new. Hidden comments and banned players are left out; your own
+# actions never notify you.
+FEED_NOTIFY_SQL = """
+    SELECT 'cheer' AS type, c.id AS item_id, c.username AS from_user, c.event_id, e.actor AS owner, c.created_at
+      FROM feed_cheers c JOIN feed_events e ON e.id = c.event_id
+      JOIN users u ON u.username = c.username AND u.banned = 0
+     WHERE e.actor = :me AND c.username != :me
+    UNION ALL
+    SELECT 'comment', m.id, m.username, m.event_id, e.actor, m.created_at
+      FROM feed_comments m JOIN feed_events e ON e.id = m.event_id
+      JOIN users u ON u.username = m.username AND u.banned = 0
+     WHERE e.actor = :me AND m.username != :me AND m.hidden = 0
+    UNION ALL
+    SELECT 'reply', m.id, m.username, m.event_id, e.actor, m.created_at
+      FROM feed_comments m JOIN feed_events e ON e.id = m.event_id
+      JOIN users u ON u.username = m.username AND u.banned = 0
+     WHERE e.actor != :me AND m.username != :me AND m.hidden = 0
+       AND EXISTS (SELECT 1 FROM feed_comments mine
+                    WHERE mine.event_id = m.event_id AND mine.username = :me AND mine.id < m.id)"""
+NEVER_SEEN = "1970-01-01 00:00:00"     # for a player who has never opened the Community tab
+
+
+def feed_seen_at(conn, me):
+    row = conn.execute("SELECT seen_at FROM feed_state WHERE username = ?", (me,)).fetchone()
+    return row["seen_at"] if row else NEVER_SEEN
+
+
+@app.route("/api/feed/unread")
+@login_required
+def feed_unread():
+    """How many new notifications there are (for the badge on the menu). Cheap enough to ask
+    every 30 seconds or so."""
+    me = session["username"]
+    with db() as conn:
+        n = conn.execute(f"SELECT COUNT(*) FROM ({FEED_NOTIFY_SQL}) WHERE created_at > :seen",
+                         {"me": me, "seen": feed_seen_at(conn, me)}).fetchone()[0]
+    return no_store(jsonify(unread=n))
+
+
+@app.route("/api/feed/notifications")
+@login_required
+def feed_notifications():
+    """The newest FEED_NOTIFICATIONS notifications, newest first; `new` marks the ones that
+    arrived after the player last opened the tab (see /api/feed/seen)."""
+    me = session["username"]
+    with db() as conn:
+        seen = feed_seen_at(conn, me)
+        rows = conn.execute(
+            f"""SELECT *, CAST(strftime('%s', 'now') AS INTEGER) - CAST(strftime('%s', created_at) AS INTEGER) AS age
+                FROM ({FEED_NOTIFY_SQL}) ORDER BY created_at DESC, item_id DESC LIMIT :n""",
+            {"me": me, "n": FEED_NOTIFICATIONS}).fetchall()
+        unread = conn.execute(f"SELECT COUNT(*) FROM ({FEED_NOTIFY_SQL}) WHERE created_at > :seen",
+                              {"me": me, "seen": seen}).fetchone()[0]
+    return no_store(jsonify(unread=unread, notifications=[
+        {"type": r["type"], "from": r["from_user"], "post_id": r["event_id"], "post_owner": r["owner"],
+         "age_seconds": max(0, r["age"]), "new": r["created_at"] > seen} for r in rows]))
+
+
+@app.route("/api/feed/seen", methods=["POST"])
+@login_required
+def feed_mark_seen():
+    """The player has looked at their notifications: everything so far counts as read."""
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    with db() as conn:
+        conn.execute("INSERT OR REPLACE INTO feed_state (username, seen_at) VALUES (?, CURRENT_TIMESTAMP)",
+                     (session["username"],))
+    return jsonify(result="ok", unread=0)
 
 
 # ---------------------------------------------------------------- admin

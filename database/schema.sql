@@ -568,3 +568,74 @@ CREATE TABLE IF NOT EXISTS notebook_entries (
 );
 -- the notebook list: one player's entries by status, newest first (id grows with time)
 CREATE INDEX IF NOT EXISTS idx_notebook_user ON notebook_entries(username, status, id);
+
+-- ============================================================================
+-- COMMUNITY FEED (the Community tab: "X just beat Y in a duel!" posts, with a
+-- congratulations button and comments)
+-- Nothing here changes an existing table, so  python init_db.py  is enough (no reset).
+--  * feed_events: one row = one post. actor is who it is about (the winner), other_user is
+--    the second player (the loser), if there is one. app.py creates the row at the moment
+--    the thing happens (a duel finishes, a league week closes). Practice-bot matches never
+--    make a post.
+--  * kind has NO CHECK on purpose: SQLite can't change a CHECK later, so the allowed values
+--    ('duel_win', 'league_up' ...) are a whitelist in app.py, like duel_reactions.reaction.
+--  * (kind, ref_id) is UNIQUE: ref_id is the id of the thing the post is about (duels.id for
+--    'duel_win', league_history.id for 'league_up'), so a duel can only ever make ONE post,
+--    even if the code runs twice. There is no foreign key on ref_id (like duels.lobby_id).
+--  * detail is a short JSON text the page draws the post from, for example
+--    {"subject": "physics", "score": "2-1"}. Keeping it in one column means a new kind of
+--    post never needs a new column.
+--  * Cascades: a post goes when EITHER player's account is deleted (an admin deleting a fake
+--    account also removes the fake wins), and its cheers and comments go with it. A BANNED
+--    user stays in `users`, so their rows stay: the app must hide their posts, cheers and
+--    comments. The app also deletes posts older than a limit set there (a constant).
+-- ============================================================================
+CREATE TABLE IF NOT EXISTS feed_events (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor      TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+  kind       TEXT NOT NULL,                     -- whitelist in app.py
+  other_user TEXT REFERENCES users(username) ON DELETE CASCADE,
+  ref_id     INTEGER,                           -- duels.id / league_history.id (see above)
+  detail     TEXT CHECK (detail IS NULL OR length(detail) <= 300),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (kind, ref_id),                        -- one post per duel / league move
+  CHECK (other_user IS NULL OR other_user != actor)
+);
+-- the feed: posts of the players you follow, newest first (id grows with time)
+CREATE INDEX IF NOT EXISTS idx_feed_actor ON feed_events(actor, id);
+
+-- The congratulations button. One row = one player congratulating one post. Pressing the
+-- button again deletes the row. UNIQUE (event_id, username) means two fast taps or two tabs
+-- can't count twice; it also answers "did I already congratulate this post?" and is the
+-- index for counting a post's cheers. (Whether you can cheer your own post is decided in
+-- app.py, not here.)
+CREATE TABLE IF NOT EXISTS feed_cheers (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  event_id   INTEGER NOT NULL REFERENCES feed_events(id) ON DELETE CASCADE,
+  username   TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (event_id, username)
+);
+
+-- Comments under a post, oldest first. body is 1 to 300 characters (app.py also trims it).
+-- hidden = 1 is for an admin to hide a comment without deleting it (the app leaves hidden
+-- ones out). A comment's own author deletes it for real.
+CREATE TABLE IF NOT EXISTS feed_comments (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  event_id   INTEGER NOT NULL REFERENCES feed_events(id) ON DELETE CASCADE,
+  username   TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+  body       TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 300),
+  hidden     INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_feed_comments_event ON feed_comments(event_id, id);
+
+-- Notifications need no table of their own: a notification is a cheer or a comment on one of
+-- your posts (or a comment on a post you commented on) that is NEWER than the time you last
+-- opened the Community tab. This table remembers that time, one row per player. It is its
+-- own table (not a column on `users`) so that no existing table has to change. A player with
+-- no row has never opened the tab. Times are CURRENT_TIMESTAMP text (UTC), like created_at.
+CREATE TABLE IF NOT EXISTS feed_state (
+  username TEXT PRIMARY KEY REFERENCES users(username) ON DELETE CASCADE,
+  seen_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

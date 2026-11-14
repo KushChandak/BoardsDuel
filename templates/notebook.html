@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ theme }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notebook</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/notebook.css') }}?v=3">
+    <script src="{{ url_for('static', filename='js/notebook.js') }}?v=2" defer></script>
+    <script src="{{ url_for('static', filename='js/notebook_page.js') }}?v=2" defer></script>
+</head>
+<body>
+    {% include "_nav.html" %}
+
+    <h1>Notebook</h1>
+    <p class="subtitle">Questions you saved while playing, sorted into your own notebooks.</p>
+
+    <main class="nb-wrap">
+      <p id="nbLoading" class="nb-loading">Loading...</p>
+      <div id="nbError" class="error nb-error" role="alert" hidden></div>
+
+      <!-- ============ 1. YOUR NOTEBOOKS ============ -->
+      <div id="booksScreen" hidden>
+        <section class="card">
+          <h2>Your notebooks</h2>
+          <p id="bookHint" class="nb-hint left" hidden>Open a notebook to see its questions and notes.</p>
+
+          <div class="nb-grid">
+            <div id="bookList" class="nb-booklist"></div>
+
+            <div class="nb-new">
+              <button id="newBtn" class="nb-newbtn" type="button">+ New notebook</button>
+              <div id="newForm" class="nb-newform" hidden>
+                <input id="newName" class="nb-newinput" type="text" placeholder="Name it, e.g. Rotation mistakes" aria-label="New notebook name" autocomplete="off">
+                <button id="newCreate" class="navbtn nb-create" type="button">Create</button>
+                <button id="newCancel" class="navbtn nb-create" type="button">Cancel</button>
+              </div>
+              <p id="newErr" class="nb-err" role="alert"></p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ============ 2. ONE NOTEBOOK ============ -->
+      <div id="bookScreen" hidden>
+        <div class="nb-booktop">
+          <button id="backBtn" class="navbtn" type="button">&larr; All notebooks</button>
+          <div class="nb-booktitle">
+            <h2 id="bookTitle"></h2>
+            <span id="bookCount" class="nb-counts"></span>
+          </div>
+        </div>
+        <p id="emptyMsg" class="nb-empty" hidden>Nothing here yet. Tap the bookmark on a question while you play, or from the review after a duel or run, and pick this notebook.</p>
+        <div id="entries"></div>
+      </div>
+    </main>
+</body>
+</html>

@@ -24,6 +24,10 @@
 
       <div class="modes">
         <section class="card mode solo" aria-labelledby="soloTitle">
+          <span class="mode-icon" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="36" r="20"/><path d="M26 6h12M32 6v10M32 36V24M32 36l9 6M50 16l4-4"/></svg>
+          </span>
+          <svg class="mode-art" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="32" cy="36" r="22"/><circle cx="32" cy="36" r="17"/><path d="M26 6h12M32 6v8M32 36V22M32 36l10 6M50 14l4-4M32 19v2M32 51v2M15 36h2M47 36h2"/></svg>
           <h2 id="soloTitle">Solo practice</h2>
           <p>Race the clock on a set of questions from one chapter or the whole syllabus. Review every answer when you finish.</p>
           <p class="mode-status" id="soloStatus" hidden>You have a run in progress.</p>
@@ -33,6 +37,10 @@
         </section>
 
         <section class="card mode bot" aria-labelledby="botTitle">
+          <span class="mode-icon" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><rect x="10" y="20" width="44" height="34" rx="9"/><path d="M32 20V9"/><circle cx="32" cy="7" r="3"/><circle cx="23" cy="36" r="3" fill="currentColor"/><circle cx="41" cy="36" r="3" fill="currentColor"/><path d="M24 46h16M4 34v8M60 34v8"/></svg>
+          </span>
+          <svg class="mode-art" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="10" y="20" width="44" height="34" rx="9"/><path d="M32 20V9"/><circle cx="32" cy="7" r="3"/><circle cx="23" cy="36" r="4"/><circle cx="41" cy="36" r="4"/><path d="M22 46h4l2-3 4 6 4-6 2 3h4M4 34v8M60 34v8"/></svg>
           <h2 id="botTitle">Vs. bot</h2>
           <p>A quick duel against PracticeBot. It answers at about your own pace and accuracy in the subject, so there is no waiting for an opponent.</p>
           {% if bot_resume_url %}<p class="mode-status">You have a bot match in progress.</p>{% endif %}
@@ -45,14 +53,6 @@
           </div>
         </section>
 
-        <section class="card mode notebook" aria-labelledby="nbTitle">
-          <h2 id="nbTitle">Notebook</h2>
-          <p>Questions you bookmarked while playing. Solve them again until they stick.</p>
-          <p class="mode-status" id="nbStatus" hidden></p>
-          <div class="btn-row">
-            <a class="btn ghost" href="{{ url_for('practice_notebook') }}">Open notebook</a>
-          </div>
-        </section>
       </div>
     </main>
 
@@ -67,19 +67,6 @@
             document.getElementById("soloBtn").textContent = "Resume run";
           })
           .catch(function () { /* the card just keeps its normal button */ });
-      })();
-
-      // Notebook card: how many saved questions are waiting to be practised.
-      (function () {
-        fetch("/api/notebook?status=active")
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (d) {
-            if (!d || !d.counts.active) return;
-            var n = d.counts.active, el = document.getElementById("nbStatus");
-            el.textContent = n + (n === 1 ? " question" : " questions") + " to practice.";
-            el.hidden = false;
-          })
-          .catch(function () { /* the card just stays without a count */ });
       })();
     </script>
 </body>
