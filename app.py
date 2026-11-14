@@ -211,15 +211,18 @@ def make_session_permanent():
     session.permanent = True
 
 
-# The two colour themes: Night (the default) and Day (blue & cream). A player switches with the sun / moon
-# button in the top bar. The colours themselves live in static/css/game.css ([data-theme="..."]); this list
-# only says which names are allowed. A saved theme that is not listed (the removed Blue & Black and Violet
-# Night) is treated as Night, see check_account().
+# The three colour themes: Default (the original dark slate with the yellow accent), Light (modern blue & white)
+# and Night (modern black & white). A player cycles through them with the round button in the top bar. The
+# colours themselves live in static/css/game.css ([data-theme="..."]); this list only says which names are
+# allowed. A saved theme that is not listed is treated as Default, see check_account(), except the old cream
+# Day key, which is mapped to Light (LEGACY_THEMES).
 THEME_CHOICES = (
-    ("default", "Night"),
-    ("modern-blue-cream", "Day"),
+    ("default", "Default"),
+    ("modern-blue-white", "Light"),
+    ("modern-night", "Night"),
 )
 THEMES = {key for key, _ in THEME_CHOICES}
+LEGACY_THEMES = {"modern-blue-cream": "modern-blue-white"}   # the old cream Day theme became blue & white
 DEFAULT_THEME = "default"
 
 
@@ -254,7 +257,8 @@ def check_account():
         session.clear()
         return
     g.is_admin = bool(row["is_admin"])
-    g.theme = row["theme"] if row["theme"] in THEMES else DEFAULT_THEME
+    saved = LEGACY_THEMES.get(row["theme"], row["theme"])
+    g.theme = saved if saved in THEMES else DEFAULT_THEME
 
 
 @app.context_processor
@@ -1835,7 +1839,7 @@ def profile():
 @app.route("/api/theme", methods=["POST"])
 @login_required
 def set_theme():
-    """Saves the colour theme chosen with the day / night button in the top bar. The page sends it with
+    """Saves the colour theme chosen with the theme button in the top bar. The page sends it with
     fetch (JSON answer); without JavaScript the form posts here and is sent back to the profile."""
     wants_json = "application/json" in request.headers.get("Accept", "")
     theme = request.form.get("theme", "")

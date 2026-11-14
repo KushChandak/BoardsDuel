@@ -2,13 +2,21 @@
 {# Slim top bar: just the brand. On the home page the daily challenge bar hangs under it. #}
 <nav class="topbar">
   <a class="brand" href="{{ url_for('home') }}">JEE Duel</a>
-  {# Day / night switch, top right. Saved on the account (set_theme in app.py) so it follows you to every page and device. #}
-  {% set next_theme = 'default' if theme == 'modern-blue-cream' else 'modern-blue-cream' %}
+  {# Theme switch, top right: cycles Default -> Light -> Night -> Default. Saved on the account (set_theme in app.py) so it follows you to every page and device. #}
+  {% set theme_next = {'default': 'modern-blue-white', 'modern-blue-white': 'modern-night', 'modern-night': 'default'} %}
+  {% set theme_name = {'default': 'Default', 'modern-blue-white': 'Light', 'modern-night': 'Night'} %}
+  {% set cur_theme = theme if theme in theme_next else 'default' %}
+  {% set next_theme = theme_next[cur_theme] %}
   <form class="inline" id="themeForm" method="post" action="{{ url_for('set_theme') }}" data-csrf="{{ csrf_token() }}">
     <input type="hidden" name="csrf" value="{{ csrf_token() }}">
     <button class="theme-toggle" id="themeToggle" type="submit" name="theme" value="{{ next_theme }}"
-            aria-label="{{ 'Switch to night mode' if theme == 'modern-blue-cream' else 'Switch to day mode' }}">
+            aria-label="Theme: {{ theme_name[cur_theme] }}. Switch to {{ theme_name[next_theme] }}"
+            title="Theme: {{ theme_name[cur_theme] }} (click for {{ theme_name[next_theme] }})">
+      {# Default: lightning bolt #}
+      <svg class="tt-bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+      {# Light: sun #}
       <svg class="tt-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+      {# Night: moon #}
       <svg class="tt-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
     </button>
   </form>
@@ -134,22 +142,31 @@
 </script>
 
 <script>
-  // day / night button: the colours change at once and the choice is saved on the account.
+  // theme button: cycles Default -> Light -> Night. The colours change at once and the choice is saved on the account.
   // Without JavaScript the button still works: the form posts and the page reloads.
   (function () {
     var form = document.getElementById("themeForm");
     var btn = document.getElementById("themeToggle");
     if (!form || !btn || !window.fetch) return;
-    var DAY = "modern-blue-cream", NIGHT = "default";
-    function label(theme) { btn.setAttribute("aria-label", theme === DAY ? "Switch to night mode" : "Switch to day mode"); }
+    var NEXT = { "default": "modern-blue-white", "modern-blue-white": "modern-night", "modern-night": "default" };
+    var NAME = { "default": "Default", "modern-blue-white": "Light", "modern-night": "Night" };
+    function known(t) { return NEXT[t] ? t : "default"; }
+    var fadeTimer;
     function apply(theme) {
-      document.documentElement.setAttribute("data-theme", theme);
-      btn.value = theme === DAY ? NIGHT : DAY;
-      label(theme);
+      theme = known(theme);
+      var root = document.documentElement;
+      root.classList.add("theme-fade");                        // the colours fade (see game.css), then the class is removed
+      void root.offsetWidth;                                   // let the browser see the old colours first
+      root.setAttribute("data-theme", theme);
+      clearTimeout(fadeTimer);
+      fadeTimer = setTimeout(function () { root.classList.remove("theme-fade"); }, 800);
+      btn.value = NEXT[theme];
+      btn.setAttribute("aria-label", "Theme: " + NAME[theme] + ". Switch to " + NAME[NEXT[theme]]);
+      btn.title = "Theme: " + NAME[theme] + " (click for " + NAME[NEXT[theme]] + ")";
     }
     form.addEventListener("submit", function (e) {
       e.preventDefault();
-      var root = document.documentElement, before = root.getAttribute("data-theme") === DAY ? DAY : NIGHT, next = btn.value;
+      var before = known(document.documentElement.getAttribute("data-theme")), next = btn.value;
       apply(next);
       fetch(form.action, {
         method: "POST",
