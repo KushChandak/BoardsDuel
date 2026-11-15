@@ -134,7 +134,7 @@ BOT_FORM_STEP = 0.05            # stronger / weaker after the player won / lost 
 # calendars on the profile. Both count QUESTIONS SOLVED (answered correctly), and the two sources
 # are counted separately. The day changes at midnight India time, like the daily challenge.
 GOAL_STEPS = 10                 # milestones on the meter
-GOAL_DUEL = 10                  # questions solved in duels per day to fill the home meter
+GOAL_DUEL = 15                  # questions solved in duels per day to fill the home meter
 GOAL_PRACTICE = 30              # questions solved in solo practice per day to fill the practice meter
 HEAT_WEEKS = 53                 # columns of the activity calendar (about one year)
 

@@ -1,0 +1,84 @@
+/* unselect.js  ->  static/js/unselect.js
+   Lets you click a selected subject / syllabus / question-count option again to clear it.
+   Radios stay radios, so two options can never be selected at once: this only clears the one you clicked.
+   Used by home.html, practice_solo.html and practice_bot.html (load it with `defer`).
+   A form with an empty group will not submit: it shows what is missing instead. */
+(function () {
+  var GROUPS = ".ds-subjects, .ds-seg";
+  var press = null;   // the option being pressed and whether it was already selected
+
+  function radioFor(el) {
+    if (!el || !el.closest) return null;
+    var label = el.closest("label");
+    var input = label ? label.control : el;
+    return input && input.type === "radio" && input.closest(GROUPS) ? input : null;
+  }
+  function remember(e) {
+    var input = radioFor(e.target);
+    press = input ? { input: input, was: input.checked } : null;
+  }
+  function missing(form) {
+    var out = [];
+    form.querySelectorAll(GROUPS).forEach(function (g) {
+      if (!g.querySelector("input:checked")) out.push(g.getAttribute("aria-label") || "an option");
+    });
+    return out;
+  }
+  function sync(form) {
+    if (!form) return;
+    var none = missing(form).length === 0;
+    form.classList.toggle("ps-incomplete", !none);
+    var box = form.querySelector("#setupError");
+    if (none && box && box.dataset.unselect) { box.hidden = true; box.textContent = ""; delete box.dataset.unselect; }
+  }
+
+  // remember the state BEFORE the click changes it (mouse, touch, pen, or Space on a focused option)
+  document.addEventListener("pointerdown", remember, true);
+  document.addEventListener("keydown", function (e) { if (e.key === " ") remember(e); }, true);
+
+  document.addEventListener("click", function (e) {
+    var input = e.target;
+    if (!press || input !== press.input || input.type !== "radio") return;
+    var wasChecked = press.was;
+    press = null;
+    // not inside the click itself: the browser has not finished it yet and would put the tick back
+    setTimeout(function () {
+      if (wasChecked) input.checked = false;
+      sync(input.form);
+    }, 0);
+  }, true);
+  // Space on an option that is already selected: browsers send no click for it, so clear it on key release
+  document.addEventListener("keyup", function (e) {
+    if (e.key !== " " || !press || e.target !== press.input) return;
+    var input = press.input, wasChecked = press.was;
+    press = null;
+    // after the browser has finished with the key (clearing it sooner makes the browser tick it again)
+    setTimeout(function () { if (wasChecked && input.checked) { input.checked = false; sync(input.form); } }, 0);
+  }, true);
+  document.addEventListener("change", function (e) { if (e.target && e.target.form) sync(e.target.form); });
+
+  // do not send a form with an empty group
+  document.addEventListener("submit", function (e) {
+    var form = e.target;
+    if (!form || !form.querySelectorAll) return;
+    var gone = missing(form);
+    if (!gone.length) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    var box = form.querySelector("#setupError");
+    if (box) {
+      box.textContent = "Pick one first: " + gone.join(", ") + ".";
+      box.dataset.unselect = "1";
+      box.hidden = false;
+    } else if (form.reportValidity) {
+      form.reportValidity();
+    }
+  }, true);
+
+  document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll("form").forEach(function (f) { if (f.querySelector(GROUPS)) sync(f); });
+  });
+  addEventListener("pageshow", function () {
+    document.querySelectorAll("form").forEach(function (f) { if (f.querySelector(GROUPS)) sync(f); });
+  });
+})();
