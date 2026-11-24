@@ -179,6 +179,7 @@
   })();
 </script>
 
+<script src="{{ url_for('static', filename='js/socket.io.min.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/presence.js') }}" defer></script>
 {# duel invite popups: the script reads these two values; the nav is not on the duel or lobby pages #}
 <div id="duelInviteConfig" hidden data-poll="{{ url_for('invites_poll') }}" data-csrf="{{ csrf_token() }}"></div>

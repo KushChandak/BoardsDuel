@@ -3,10 +3,11 @@
  * Loaded by _nav.html, so every normal page has it. The duel and lobby pages do not include
  * the nav, so nobody gets a popup in the middle of a duel.
  *
- * How it works: every few seconds (only while the tab is visible) it asks GET /api/invites for
- * my pending invites. Each one becomes a card. Accept / Decline are POSTs to
- * /api/invites/<id>/accept and /decline. The SERVER decides everything (is the invite still
- * alive, who gets the seat); this file only shows what the server says.
+ * How it works: presence.js opens one socket per page. The server pushes an "invites"
+ * snapshot whenever the list changes (a new invite, a decline, an expiry). Each one becomes a
+ * card. Accept / Decline are POSTs to /api/invites/<id>/accept and /decline. The SERVER decides
+ * everything (is the invite still alive, who gets the seat); this file only shows what the
+ * server says.
  * The countdown is only a display: it starts from the server's seconds_left, never from the
  * browser's clock. Everything from the server goes in with textContent, never innerHTML.
  */
@@ -16,9 +17,9 @@
   var cfg = document.getElementById("duelInviteConfig");
   if (!cfg) return;
 
-  var POLL_URL = cfg.dataset.poll;                    // /api/invites
+  var POLL_URL = cfg.dataset.poll;                    // /api/invites (for accept / decline)
   var CSRF = cfg.dataset.csrf;
-  var POLL_MS = 3000;
+  var FALLBACK_MS = 15000;                            // only used if the socket is unavailable
   var GONE_SHOW_MS = 2500;                            // how long "no longer available" stays
 
   var SUBJECTS = { math: "math", physics: "physics", chemistry: "chemistry" };
@@ -27,6 +28,7 @@
   var cards = {};                                     // invite id -> card
   var stopped = false;                                // logged out, or we are leaving for the duel
   var polling = false;
+  var socket = window.appSocket || null;
 
   var root = document.createElement("section");
   root.className = "invite-popups";
@@ -178,7 +180,7 @@
     });
   }
 
-  /* ---------------------------------------------------------------- polling */
+  /* ---------------------------------------------------------------- push / fallback */
   function sync(data) {
     var seen = {};
     // the server sends newest first; building oldest first puts the newest on top
@@ -225,7 +227,14 @@
     });
   }, 500);
 
-  setInterval(poll, POLL_MS);
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) poll(); });
-  poll();
+  if (socket) {
+    socket.on("invites", function (data) { if (!stopped) sync(data || {}); });
+    socket.on("connect", function () { poll(); });   // resync once after a reconnect
+    socket.on("force_logout", function () { stopped = true; });
+    poll();                                          // one initial snapshot
+  } else {
+    setInterval(poll, FALLBACK_MS);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) poll(); });
+    poll();
+  }
 })();

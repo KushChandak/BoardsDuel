@@ -421,15 +421,24 @@
   feedMore.addEventListener("click", function () { loadFeed(false); });
 
   /* ---------- start ---------- */
-  function pollUnread() {
-    if (document.hidden || !panelNotes.hidden) return;
+  function applyUnread(d) {
+    if (!d || typeof d.unread !== "number" || !panelNotes.hidden) return;
+    setBadge(d.unread);
+  }
+
+  function syncUnread() {
     fetch("/api/feed/unread", { credentials: "same-origin" })
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (d) { if (d && typeof d.unread === "number") setBadge(d.unread); })
+      .then(applyUnread)
       .catch(function () {});
   }
 
   loadFeed(true);
-  pollUnread();
-  setInterval(pollUnread, 30000);
+  syncUnread();
+  var socket = window.appSocket;
+  if (socket) {
+    socket.on("unread", applyUnread);
+  } else {
+    setInterval(syncUnread, 30000);              // fallback only
+  }
 })();
