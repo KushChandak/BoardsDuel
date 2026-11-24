@@ -2,12 +2,12 @@
  *
  * lobby.html loads this INSTEAD of lobby.js when the lobby was made for an invite, because
  * here there are more things to wait for than a joining player: the invited player can also
- * decline, or not answer in time. It asks GET /api/lobby/<code> about every 1.5 seconds. That
- * poll is also the heartbeat that tells the server you are still here: if you close this
- * page, the server cancels the invite (so a friend can't accept an invite from somebody who
- * left). So it keeps polling even when the tab is in the background.
+ * decline, or not answer in time. The socket pushes the same payload GET /api/lobby/<code>
+ * used to return. The open socket is also the heartbeat that tells the server you are still
+ * here: if you close this page, the server cancels the invite (so a friend can't accept an
+ * invite from somebody who left).
  *
- * What the server says (see lobby_api in app.py):
+ * What the server says (see lobby_payload in app.py):
  *   status "playing"                    -> they accepted: go to the duel
  *   status "waiting" + invite pending   -> keep waiting, invite.seconds_left counts down
  *   status "closed" + invite.status     -> "declined", "expired" or "cancelled"
@@ -18,10 +18,9 @@
   var root = document.getElementById("inviteLobby");
   if (!root) return;
 
-  var API = root.dataset.api;
+  var CODE = root.dataset.code;
   var DUEL = root.dataset.duel;
   var NAME = root.dataset.name;
-  var POLL_MS = 1500;
 
   var title = document.getElementById("statusText");
   var left = document.getElementById("inviteLeft");
@@ -64,6 +63,7 @@
   }
 
   function handle(d) {
+    if (finished || !d) return;
     if (d.status === "playing") {
       finished = true;
       clearInterval(timer);
@@ -78,20 +78,11 @@
     }
   }
 
-  function poll() {
-    if (finished) return;
-    fetch(API, { credentials: "same-origin", cache: "no-store", headers: { "Accept": "application/json" } })
-      .then(function (r) {
-        if (r.status === 404) return { status: "closed", invite: { status: "cancelled" } };
-        if (r.status === 401) { window.location.href = "/login"; throw new Error("logged out"); }
-        if (!r.ok) throw new Error("poll failed");
-        return r.json();
-      })
-      .then(handle)
-      .catch(function () { /* try again next time */ });
-  }
+  var socket = io({ withCredentials: true });
+  socket.on("connect", function () { socket.emit("join_lobby", { code: CODE }); });
+  socket.on("lobby", handle);
+  socket.on("lobby_closed", function () { close("cancelled"); });
+  socket.on("force_logout", function () { window.location.href = "/login"; });
 
-  timer = setInterval(poll, POLL_MS);
-  setInterval(showLeft, 500);
-  poll();
+  timer = setInterval(showLeft, 500);
 })();

@@ -4,7 +4,7 @@
 //   Bring a friend         -> go to the home page (the lobby is NOT closed by this button)
 //   Change duel settings   -> close the lobby, go to the home page
 //   Keep waiting           -> close the popup, nothing else happens
-// lobby.js keeps polling the whole time, so if an opponent joins while the popup is
+// lobby.js keeps its socket open the whole time, so if an opponent joins while the popup is
 // open the player is still taken to the duel.
 //
 // This file works on its own: if lobby.html has no popup markup, it builds one.

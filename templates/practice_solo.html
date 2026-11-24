@@ -8,11 +8,20 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/duel-setup.css') }}?v=2">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/practice.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/practice-setup.css') }}">
     <script src="{{ url_for('static', filename='js/practice.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/unselect.js') }}" defer></script>
 </head>
-<body data-screen="loading">
+<body class="ps-page" data-screen="loading">
     {% include "_nav.html" %}
+    <div class="ps-backbar">
+      <a class="ps-back" href="{{ url_for('practice') }}">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>
+        Back
+      </a>
+    </div>
 
     <h1>Solo practice</h1>
     <p class="subtitle">Pick a subject, set a timer and race the clock.</p>
@@ -22,76 +31,124 @@
 
       <!-- ============ 1. SETUP ============ -->
       <div id="setupScreen" hidden>
-        {# daily goal meter: click it to open the Solo Practice calendar on your profile. It refreshes each time this screen is shown again. #}
-        {% with kind='practice', g=goal.practice, watch='setupScreen', href=url_for('profile', tab='practice', _anchor='practice-activity') %}{% include "_goal.html" %}{% endwith %}
+        <div class="duel-page ps-inner">
+          <div class="duel-stage">
 
-        <section class="card">
-          <h2>Set up your run</h2>
-          <form id="setupForm" novalidate>
-            <div class="group">
-              <span class="field-label">Subject</span>
-              <div class="pills" role="radiogroup" aria-label="Subject">
-                <input type="radio" name="subject" value="physics" id="ps-physics" checked />
-                <label for="ps-physics">Physics</label>
-                <input type="radio" name="subject" value="chemistry" id="ps-chemistry" />
-                <label for="ps-chemistry">Chemistry</label>
-                <input type="radio" name="subject" value="math" id="ps-math" />
-                <label for="ps-math">Math</label>
-              </div>
-            </div>
+            <section class="setup ps-box" aria-labelledby="setupTitle">
+              <h2 id="setupTitle" class="ds-sr">Set up your run</h2>
 
-            <div class="group gap">
-              <span class="field-label">Syllabus</span>
-              <div class="pills" role="radiogroup" aria-label="Syllabus">
-                <input type="radio" name="syllabus" value="11" id="ps-11" />
-                <label for="ps-11">11th</label>
-                <input type="radio" name="syllabus" value="12" id="ps-12" />
-                <label for="ps-12">12th</label>
-                <input type="radio" name="syllabus" value="JE" id="ps-JE" checked />
-                <label for="ps-JE">Full JEE</label>
-              </div>
-            </div>
+              <form id="setupForm" novalidate>
 
-            <div class="group gap">
-              <label class="field-label" for="chapter">Chapter</label>
-              <select id="chapter" class="control"></select>
-            </div>
+                <div class="step">
+                  <span class="step-n"><b>1</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+                  <div>
+                    <h3 class="step-t">Pick a subject</h3>
+                    <div class="ds-subjects" role="radiogroup" aria-label="Subject">
+                      <input type="radio" name="subject" value="physics" id="ps-physics" checked />
+                      <label for="ps-physics">
+                        <span class="ds-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><ellipse cx="12" cy="12" rx="10" ry="4"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(120 12 12)"/></svg></span>
+                        Physics<span class="ds-tick"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+                      </label>
+                      <input type="radio" name="subject" value="chemistry" id="ps-chemistry" />
+                      <label for="ps-chemistry">
+                        <span class="ds-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3h6M10 3v6.2l-5.4 9.4A2 2 0 0 0 6.3 21.5h11.4a2 2 0 0 0 1.7-2.9L14 9.2V3"/><path d="M7.4 15h9.2"/></svg></span>
+                        Chemistry<span class="ds-tick"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+                      </label>
+                      <input type="radio" name="subject" value="math" id="ps-math" />
+                      <label for="ps-math">
+                        <span class="ds-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7l-1.2 11M15 7v9.6c0 1 .7 1.7 1.9 1.7"/></svg></span>
+                        Math<span class="ds-tick"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
 
-            <div class="field-row gap">
-              <div class="group">
-                <label class="field-label" for="count">Number of questions</label>
-                <input id="count" class="control" type="number" inputmode="numeric" min="1" step="1" value="10" />
-                <p class="hint" id="countHint"></p>
-              </div>
-              <div class="group">
-                <label class="field-label" for="minutes">Time (minutes)</label>
-                <input id="minutes" class="control" type="number" inputmode="numeric" min="1" step="1" value="20" />
-                <p class="hint" id="minutesHint"></p>
-              </div>
-            </div>
+                <div class="step">
+                  <span class="step-n"><b>2</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+                  <div>
+                    <h3 class="step-t">Syllabus</h3>
+                    <div class="ds-seg" role="radiogroup" aria-label="Syllabus">
+                      <span class="ds-seg-thumb" aria-hidden="true"></span>
+                      <input type="radio" name="syllabus" value="11" id="ps-11" />
+                      <label for="ps-11">11th</label>
+                      <input type="radio" name="syllabus" value="12" id="ps-12" />
+                      <label for="ps-12">12th</label>
+                      <input type="radio" name="syllabus" value="JE" id="ps-JE" checked />
+                      <label for="ps-JE">Full JEE</label>
+                    </div>
+                  </div>
+                </div>
 
-            <p class="hint gap" id="markingNote"></p>
-            <div id="setupError" class="error" role="alert" hidden></div>
+                <div class="step set">
+                  <span class="step-n"><b>3</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+                  <div>
+                    <h3 class="step-t">Chapter and length</h3>
+                    <label class="ds-sr" for="chapter">Chapter</label>
+                    <div class="ps-select">
+                      <span class="ds-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v15H5.5A1.5 1.5 0 0 0 4 20.5v-15Z"/><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5v-15Z"/></svg></span>
+                      <select id="chapter" class="control"></select>
+                      <svg class="ps-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 6 4.5 4.5L12.5 6"/></svg>
+                    </div>
+                    <div class="ps-pair">
+                      <div class="ps-field">
+                        <label class="ps-lab" for="count">Questions</label>
+                        <div class="ps-stepper">
+                          <button class="ps-sbtn" type="button" data-for="count" data-by="-1" aria-label="Fewer questions"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
+                          <input id="count" class="control" type="number" inputmode="numeric" min="1" step="1" value="10" />
+                          <button class="ps-sbtn" type="button" data-for="count" data-by="1" aria-label="More questions"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
+                        </div>
+                        <p class="hint" id="countHint"></p>
+                      </div>
+                      <div class="ps-field">
+                        <label class="ps-lab" for="minutes">Minutes</label>
+                        <div class="ps-stepper">
+                          <button class="ps-sbtn" type="button" data-for="minutes" data-by="-5" aria-label="5 minutes less"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
+                          <input id="minutes" class="control" type="number" inputmode="numeric" min="1" step="1" value="20" />
+                          <button class="ps-sbtn" type="button" data-for="minutes" data-by="5" aria-label="5 minutes more"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
+                        </div>
+                        <p class="hint" id="minutesHint"></p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
 
-            <div class="btn-row">
-              <button id="startBtn" class="btn" type="submit" disabled>Start practice</button>
-            </div>
-          </form>
-        </section>
+                <div id="setupError" class="error" role="alert" hidden></div>
 
-        <section class="card" id="historyCard" style="margin-top:16px" hidden>
-          <h2>Your recent runs</h2>
-          <div class="tablewrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Date</th><th>Subject</th><th>Syllabus</th><th>Score</th><th>Correct</th><th>Time</th><th></th>
-                </tr>
-              </thead>
-              <tbody id="historyBody"></tbody>
-            </table>
+                <div class="ds-actions one row">
+                  <div class="ps-note">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg>
+                    <p id="markingNote"></p>
+                  </div>
+
+                  <button id="startBtn" class="ds-go primary" type="submit" disabled>
+                    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.2 2.5 4.6 13.4a.8.8 0 0 0 .6 1.3H11l-1 6.6a.4.4 0 0 0 .7.3l8.7-10.9a.8.8 0 0 0-.6-1.3H13l.8-6.6a.4.4 0 0 0-.6-.3Z"/></svg>
+                    Start practice
+                  </button>
+                </div>
+              </form>
+            </section>
+
+            <aside class="duel-side">
+              {# daily goal (30 questions, bubbles at 10 / 20 / 30): click it to open the Solo Practice calendar on your profile. It refreshes each time this screen is shown again. #}
+              {% with kind='practice', g=goal.practice, watch='setupScreen', href=url_for('profile', tab='practice', _anchor='practice-activity') %}{% include "_goal_stages.html" %}{% endwith %}
+            </aside>
+
           </div>
-        </section>
+
+          <section class="card ps-history" id="historyCard" hidden>
+            <h2>Your recent runs</h2>
+            <div class="tablewrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th><th>Subject</th><th>Syllabus</th><th>Score</th><th>Correct</th><th>Time</th><th></th>
+                  </tr>
+                </thead>
+                <tbody id="historyBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
       </div>
 
       <!-- ============ 2. EXAM ============ -->
@@ -163,5 +220,49 @@
         <button id="finishNowBtn" class="btn" type="button">Finish now</button>
       </div>
     </dialog>
+
+    <script>
+      // + / - buttons on the question and minute fields: they only change the number and tell practice.js
+      // about it, so all of its checks and hints keep working exactly as when you type.
+      document.querySelectorAll(".ps-sbtn").forEach(function (b) {
+        b.addEventListener("click", function () {
+          var input = document.getElementById(b.getAttribute("data-for"));
+          if (!input) return;
+          var by = +b.getAttribute("data-by");
+          var min = input.min !== "" ? +input.min : 1;
+          var max = input.max !== "" ? +input.max : Infinity;
+          var v = parseInt(input.value, 10);
+          if (isNaN(v)) v = by > 0 ? min - 1 : min;
+          input.value = Math.min(max, Math.max(min, v + by));
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+      });
+    </script>
+
+    <script>
+      // Back button: at the top left, level with the menu button. Menu open: just right of the menu column.
+      // Menu folded: just right of the folded menu, so it never hides behind it. (Under 860px the menu is a drawer,
+      // so the Back button simply stays at the left of the page.)
+      (function () {
+        var back = document.querySelector(".ps-back"), panel = document.getElementById("menuPanel"), btn = document.getElementById("navToggle");
+        if (!back || !panel || !btn) return;
+        var wide = matchMedia("(min-width: 860px)");
+        function place() {
+          if (!wide.matches) { back.classList.remove("ps-back-js"); return; }
+          var p = panel.getBoundingClientRect(), b = btn.getBoundingClientRect();
+          back.style.setProperty("--back-left", Math.round(p.right + 14) + "px");
+          back.style.setProperty("--back-top", Math.round(b.top + (b.height - back.offsetHeight) / 2) + "px");
+          back.classList.add("ps-back-js");
+        }
+        function soon() { requestAnimationFrame(function () { requestAnimationFrame(place); }); }
+        btn.addEventListener("click", soon);
+        addEventListener("resize", place);
+        addEventListener("load", soon);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(soon);
+        if (wide.addEventListener) wide.addEventListener("change", soon);
+        soon();
+      })();
+    </script>
 </body>
 </html>

@@ -7,6 +7,7 @@ import re
 import secrets
 import sqlite3
 import statistics
+import threading
 import time
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
@@ -15,6 +16,7 @@ from functools import wraps
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template,
                    request, session, url_for)
 from flask_bcrypt import Bcrypt
+from flask_socketio import SocketIO, emit, join_room
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "duel.db")
@@ -134,7 +136,7 @@ BOT_FORM_STEP = 0.05            # stronger / weaker after the player won / lost 
 # calendars on the profile. Both count QUESTIONS SOLVED (answered correctly), and the two sources
 # are counted separately. The day changes at midnight India time, like the daily challenge.
 GOAL_STEPS = 10                 # milestones on the meter
-GOAL_DUEL = 10                  # questions solved in duels per day to fill the home meter
+GOAL_DUEL = 15                  # questions solved in duels per day to fill the home meter
 GOAL_PRACTICE = 30              # questions solved in solo practice per day to fill the practice meter
 HEAT_WEEKS = 53                 # columns of the activity calendar (about one year)
 
@@ -204,6 +206,10 @@ app.secret_key = load_secret_key()
 # against forged admin actions; the admin forms also carry a CSRF token)
 app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True)
 bcrypt = Bcrypt(app)
+# One Socket.IO connection per open page replaces the old polling loops. The game state is
+# still owned by the database: the server pushes a fresh snapshot when something changes.
+# "threading" keeps the normal Flask/Werkzeug setup (no eventlet/gevent needed).
+socketio = SocketIO(app, async_mode="threading", manage_session=True)
 
 
 @app.before_request
@@ -211,15 +217,18 @@ def make_session_permanent():
     session.permanent = True
 
 
-# The two colour themes: Night (the default) and Day (blue & cream). A player switches with the sun / moon
-# button in the top bar. The colours themselves live in static/css/game.css ([data-theme="..."]); this list
-# only says which names are allowed. A saved theme that is not listed (the removed Blue & Black and Violet
-# Night) is treated as Night, see check_account().
+# The three colour themes: Default (the original dark slate with the yellow accent), Light (modern blue & white)
+# and Night (modern black & white). A player cycles through them with the round button in the top bar. The
+# colours themselves live in static/css/game.css ([data-theme="..."]); this list only says which names are
+# allowed. A saved theme that is not listed is treated as Default, see check_account(), except the old cream
+# Day key, which is mapped to Light (LEGACY_THEMES).
 THEME_CHOICES = (
-    ("default", "Night"),
-    ("modern-blue-cream", "Day"),
+    ("default", "Default"),
+    ("modern-blue-white", "Light"),
+    ("modern-night", "Night"),
 )
 THEMES = {key for key, _ in THEME_CHOICES}
+LEGACY_THEMES = {"modern-blue-cream": "modern-blue-white"}   # the old cream Day theme became blue & white
 DEFAULT_THEME = "default"
 
 
@@ -254,7 +263,8 @@ def check_account():
         session.clear()
         return
     g.is_admin = bool(row["is_admin"])
-    g.theme = row["theme"] if row["theme"] in THEMES else DEFAULT_THEME
+    saved = LEGACY_THEMES.get(row["theme"], row["theme"])
+    g.theme = saved if saved in THEMES else DEFAULT_THEME
 
 
 @app.context_processor
@@ -559,6 +569,7 @@ def logout():
             cancel_invites_from(conn, me)
             conn.execute("UPDATE users SET last_seen = NULL WHERE username = ?", (me,))   # offline at once
     session.clear()
+    kick_user(me)                          # close any open socket for this account too
     return redirect(url_for("q"))
 
 
@@ -819,10 +830,14 @@ def set_away(conn, d, me, away):
                      (d["code"],))
 
 
-def touch(conn, d, me):
-    """Heartbeat: remember that this player is still here."""
+def touch(conn, d, me, min_interval=0):
+    """Heartbeat: remember that this player is still here. A socket connection calls this from
+    the realtime loop too; min_interval keeps that from writing on every tick."""
     col = "host_seen" if me == d["host_id"] else "guest_seen"
-    conn.execute(f"UPDATE lobbies SET {col} = ? WHERE code = ?", (time.time(), d["code"]))
+    now = time.time()
+    if min_interval and d[col] is not None and now - d[col] < min_interval:
+        return
+    conn.execute(f"UPDATE lobbies SET {col} = ? WHERE code = ?", (now, d["code"]))
 
 
 @app.route("/lobby/<code>")
@@ -840,42 +855,50 @@ def lobby(code):
                            invited=d["invited"])      # set = a duel invite's lobby: don't show the code
 
 
-@app.route("/api/lobby/<code>")
-@login_required
-def lobby_api(code):
-    """Polled by the waiting screen. Read-only apart from the heartbeat (and settling an
-    invite that ran out of time). For a duel invite the answer also says how the invite is
-    doing, so the host's screen can say "waiting for X", "X declined" or "X didn't respond":
+def lobby_payload(conn, code, me, now, touch_interval=0):
+    """Everything the waiting screen needs, as a dict. Used by the HTTP fallback route and by
+    the realtime loop that pushes it over the socket. For a duel invite it also says how the
+    invite is doing, so the host's screen can say "waiting for X", "X declined" or
+    "X didn't respond":
       {"status": "waiting",  "invite": {"to": "X", "status": "pending", "seconds_left": 61}}
       {"status": "playing",  "invite": {"to": "X", "status": "accepted", ...}}
       {"status": "closed",   "invite": {"to": "X", "status": "declined" | "expired" | "cancelled"}}
-    "closed" = the invite's lobby was deleted; only the host who sent the invite gets this."""
-    me = session["username"]
-    now = time.time()
-    with db() as conn:
-        d = conn.execute("SELECT * FROM lobbies WHERE code = ?", (code,)).fetchone()
-        if d is None or me not in (d["host_id"], d["guest_id"]):
-            # a declined / cancelled / expired invite deletes its lobby: the sender still
-            # learns what happened from the invite row (their own latest invite with this code)
-            inv = conn.execute("SELECT * FROM duel_invites WHERE from_user = ? AND code = ? "
-                               "ORDER BY id DESC LIMIT 1", (me, code)).fetchone()
-            if inv is None:
-                abort(404)
-            settle_invite(conn, inv, now)
+    "closed" = the invite's lobby was deleted; only the host who sent the invite gets this.
+    None = no such lobby for this player."""
+    d = conn.execute("SELECT * FROM lobbies WHERE code = ?", (code,)).fetchone()
+    if d is None or me not in (d["host_id"], d["guest_id"]):
+        # a declined / cancelled / expired invite deletes its lobby: the sender still
+        # learns what happened from the invite row (their own latest invite with this code)
+        inv = conn.execute("SELECT * FROM duel_invites WHERE from_user = ? AND code = ? "
+                           "ORDER BY id DESC LIMIT 1", (me, code)).fetchone()
+        if inv is None:
+            return None
+        settle_invite(conn, inv, now)
+        inv = conn.execute("SELECT * FROM duel_invites WHERE id = ?", (inv["id"],)).fetchone()
+        return {"status": "closed", "invite": invite_json(inv, now)}
+    touch(conn, d, me, min_interval=touch_interval)
+    invite = None
+    if d["invited"] and me == d["host_id"]:
+        inv = conn.execute("SELECT * FROM duel_invites WHERE lobby_id = ? ORDER BY id DESC LIMIT 1",
+                           (d["id"],)).fetchone()
+        if inv is not None:
+            settle_invite(conn, inv, now)       # may expire it and delete the lobby
             inv = conn.execute("SELECT * FROM duel_invites WHERE id = ?", (inv["id"],)).fetchone()
-            return no_store(jsonify(status="closed", invite=invite_json(inv, now)))
-        touch(conn, d, me)
-        invite = None
-        if d["invited"] and me == d["host_id"]:
-            inv = conn.execute("SELECT * FROM duel_invites WHERE lobby_id = ? ORDER BY id DESC LIMIT 1",
-                               (d["id"],)).fetchone()
-            if inv is not None:
-                settle_invite(conn, inv, now)       # may expire it and delete the lobby
-                inv = conn.execute("SELECT * FROM duel_invites WHERE id = ?", (inv["id"],)).fetchone()
-                invite = invite_json(inv, now)
-                if inv["status"] in ("declined", "expired", "cancelled") and d["status"] == "waiting":
-                    return no_store(jsonify(status="closed", invite=invite))
-    return no_store(jsonify(status=d["status"], invite=invite))
+            invite = invite_json(inv, now)
+            if inv["status"] in ("declined", "expired", "cancelled") and d["status"] == "waiting":
+                return {"status": "closed", "invite": invite}
+    return {"status": d["status"], "invite": invite}
+
+
+@app.route("/api/lobby/<code>")
+@login_required
+def lobby_api(code):
+    """HTTP fallback for the waiting screen (the socket normally pushes this)."""
+    with db() as conn:
+        data = lobby_payload(conn, code, session["username"], time.time())
+    if data is None:
+        abort(404)
+    return no_store(jsonify(**data))
 
 
 # ---------------------------------------------------------------- the duel
@@ -1835,7 +1858,7 @@ def profile():
 @app.route("/api/theme", methods=["POST"])
 @login_required
 def set_theme():
-    """Saves the colour theme chosen with the day / night button in the top bar. The page sends it with
+    """Saves the colour theme chosen with the theme button in the top bar. The page sends it with
     fetch (JSON answer); without JavaScript the form posts here and is sent back to the profile."""
     wants_json = "application/json" in request.headers.get("Accept", "")
     theme = request.form.get("theme", "")
@@ -1970,9 +1993,11 @@ def follow_list(username, kind):
 
 # ---------------------------------------------------------------- duel invites
 # "X is inviting you to a duel". Pressing Challenge on a profile makes a private lobby that
-# only the invited player may join, plus a duel_invites row. The invited player's pages poll
-# GET /api/invites and show a popup with Accept and Decline. Rules:
-#  * you can only invite players you follow (one-way is enough, like the old Challenge button)
+# only the invited player may join, plus a duel_invites row. The invited player's pages get an
+# "invites" socket event (GET /api/invites remains as a fallback) and show a popup with Accept
+# and Decline. Rules:
+#  * Challenge on a profile only invites players you follow (one-way is enough). A rematch from
+#    the result page needs no follow: you have just played them.
 #  * unlimited invites over time, but ONE pending invite per sender: a player has one waiting
 #    lobby, so a new invite (to anyone) replaces the old one (create_lobby cancels it)
 #  * 3 of your invites declined in a row = no invites for a minute (users.invite_declines)
@@ -2061,6 +2086,53 @@ def invite_gone(conn, invite_id, now):
     return jsonify(result="gone", reason=settle_invite(conn, inv, now))
 
 
+def send_duel_invite(conn, me, username, subject, amount, syllabus, now):
+    """Make a private lobby for `username` and send them an invite with these settings.
+    Returns (code, None) on success, or (None, message) when it can't be sent right now.
+    The caller has already checked that `username` is a real player (visible_user) and, for
+    the Challenge button, that `me` follows them; a rematch skips the follow check."""
+    mine = conn.execute("SELECT invite_locked_until FROM users WHERE username = ?", (me,)).fetchone()
+    if mine["invite_locked_until"] is not None and mine["invite_locked_until"] > now:
+        return None, (f"{INVITE_DECLINE_LIMIT} of your invites were declined in a row. "
+                      f"You can invite again in {math.ceil(mine['invite_locked_until'] - now)} seconds.")
+    last = conn.execute("SELECT MAX(created_at) FROM duel_invites WHERE from_user = ?", (me,)).fetchone()[0]
+    if last is not None and now - last < INVITE_COOLDOWN_SECONDS:
+        return None, "Wait a moment before sending another invite."
+    if in_duel(conn, me):
+        return None, "Finish your current duel first."
+    if in_duel(conn, username):
+        return None, f"{username} is in a duel right now. Try again in a minute."
+    try:
+        lobby_code = create_lobby(conn, me, subject, amount, syllabus, public=0, invited=username)
+    except NotEnoughQuestions:
+        return None, f"Not enough {subject} questions for the {syllabus} syllabus yet."
+    lobby_id = conn.execute("SELECT id FROM lobbies WHERE code = ?", (lobby_code,)).fetchone()["id"]
+    try:
+        conn.execute(
+            """INSERT INTO duel_invites (from_user, to_user, lobby_id, code, subject, num_questions,
+                                         syllabus, created_at, expires_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (me, username, lobby_id, lobby_code, subject, amount, syllabus, now, now + INVITE_SECONDS))
+    except sqlite3.IntegrityError:        # the one-pending-invite-per-pair index said no (two tabs at once)
+        conn.rollback()                   # also drops the lobby made just above
+        return None, "You already have an invite waiting for them."
+    # answered invites are only history: tidy the old ones now and then
+    conn.execute("DELETE FROM duel_invites WHERE status != 'pending' AND responded_at < ?",
+                 (now - INVITE_KEEP_DAYS * 86400,))
+    return lobby_code, None
+
+
+def pending_invite_from(conn, sender, receiver, now):
+    """The live pending invite sender -> receiver, or None. An expired or orphaned one is
+    settled first, so a dead invite never looks like a reason to join."""
+    inv = conn.execute(
+        "SELECT * FROM duel_invites WHERE from_user = ? AND to_user = ? AND status = 'pending' "
+        "ORDER BY id DESC LIMIT 1", (sender, receiver)).fetchone()
+    if inv is None:
+        return None
+    return inv if settle_invite(conn, inv, now) == "pending" else None
+
+
 @app.route("/challenge/<username>", methods=["POST"])
 @login_required
 def challenge(username):
@@ -2082,65 +2154,85 @@ def challenge(username):
         if settings is None:
             flash("Pick a subject, a syllabus and a number of questions.")
             return back
-        mine = conn.execute("SELECT invite_locked_until FROM users WHERE username = ?", (me,)).fetchone()
-        if mine["invite_locked_until"] is not None and mine["invite_locked_until"] > now:
-            flash(f"{INVITE_DECLINE_LIMIT} of your invites were declined in a row. "
-                  f"You can invite again in {math.ceil(mine['invite_locked_until'] - now)} seconds.")
-            return back
-        last = conn.execute("SELECT MAX(created_at) FROM duel_invites WHERE from_user = ?", (me,)).fetchone()[0]
-        if last is not None and now - last < INVITE_COOLDOWN_SECONDS:
-            flash("Wait a moment before sending another invite.")
-            return back
-        if in_duel(conn, me):
-            flash("Finish your current duel first.")
-            return back
-        if in_duel(conn, username):
-            flash(f"{username} is in a duel right now. Try again in a minute.")
-            return back
         subject, amount, syllabus = settings
-        try:
-            code = create_lobby(conn, me, subject, amount, syllabus, public=0, invited=username)
-        except NotEnoughQuestions:
-            flash(f"Not enough {subject} questions for the {syllabus} syllabus yet.")
+        lobby_code, error = send_duel_invite(conn, me, username, subject, amount, syllabus, now)
+        if error:
+            flash(error)
             return back
-        lobby_id = conn.execute("SELECT id FROM lobbies WHERE code = ?", (code,)).fetchone()["id"]
-        try:
-            conn.execute(
-                """INSERT INTO duel_invites (from_user, to_user, lobby_id, code, subject, num_questions,
-                                             syllabus, created_at, expires_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (me, username, lobby_id, code, subject, amount, syllabus, now, now + INVITE_SECONDS))
-        except sqlite3.IntegrityError:        # the one-pending-invite-per-pair index said no (two tabs at once)
-            conn.rollback()
-            flash("You already have an invite waiting for them.")
+    return redirect(url_for("lobby", code=lobby_code))
+
+
+@app.route("/result/<code>/rematch", methods=["POST"])
+@login_required
+def rematch(code):
+    """Rematch: invite the opponent of a just-finished duel with the same settings.
+    If they pressed Rematch too, join their waiting invite instead, so the pair goes
+    straight into the duel. Works for any opponent (no follow needed); the usual invite
+    popup appears on their pages."""
+    verify_csrf()
+    me = session["username"]
+    now = time.time()
+    with db() as conn:
+        d, me = my_lobby(conn, code)
+        if d["status"] == "waiting":
+            return redirect(url_for("lobby", code=code))
+        if d["status"] == "playing":
+            return redirect(url_for("duel", code=code))
+        back = redirect(url_for("result", code=code))
+        rival = d["guest_id"] if me == d["host_id"] else d["host_id"]
+        if not rival or rival == BOT_USERNAME:
+            flash("There is nobody to rematch against in a bot duel.")
             return back
-        # answered invites are only history: tidy the old ones now and then
-        conn.execute("DELETE FROM duel_invites WHERE status != 'pending' AND responded_at < ?",
-                     (now - INVITE_KEEP_DAYS * 86400,))
-    return redirect(url_for("lobby", code=code))
+        if conn.execute("SELECT 1 FROM users WHERE username = ? AND banned = 0 AND is_bot = 0",
+                        (rival,)).fetchone() is None:
+            flash("That player is no longer available for a rematch.")
+            return back
+        # They may have pressed Rematch a moment earlier. Joining their waiting invite is
+        # the rematch: it starts at once instead of leaving two invites looking at each other.
+        inv = pending_invite_from(conn, rival, me, now)
+        if inv is not None and claim_lobby(conn, inv["code"], me, inv["lobby_id"]):
+            return redirect(url_for("duel", code=inv["code"]))
+        new_code, error = send_duel_invite(conn, me, rival, d["subject"], d["num_questions"],
+                                           d["syllabus"], now)
+        # Both pressed at nearly the same moment, so neither saw the other before writing.
+        # Their invite may have landed while ours was being made: prefer it and drop ours.
+        inv = pending_invite_from(conn, rival, me, now)
+        if inv is not None and claim_lobby(conn, inv["code"], me, inv["lobby_id"]):
+            if new_code:
+                cancel_invites_from(conn, me)
+                conn.execute("DELETE FROM lobbies WHERE code = ? AND host_id = ? AND status = 'waiting'",
+                             (new_code, me))
+            return redirect(url_for("duel", code=inv["code"]))
+        if error:
+            flash(error)
+            return back
+    return redirect(url_for("lobby", code=new_code))
+
+
+def pending_invites_payload(conn, me, now):
+    """My pending invites that are still alive, newest first. The lobby code is NOT sent: the
+    popup only needs the invite id, and Accept hands back the duel's address."""
+    for inv in conn.execute("SELECT * FROM duel_invites WHERE to_user = ? AND status = 'pending'",
+                            (me,)).fetchall():
+        settle_invite(conn, inv, now)          # expired or orphaned ones stop here
+    rows = conn.execute(
+        """SELECT i.id, i.from_user, i.subject, i.num_questions, i.syllabus, i.expires_at
+           FROM duel_invites i JOIN users u ON u.username = i.from_user
+           WHERE i.to_user = ? AND i.status = 'pending' AND i.expires_at > ? AND u.banned = 0
+           ORDER BY i.id DESC LIMIT ?""", (me, now, INVITE_POLL_MAX)).fetchall()
+    return {"invites": [
+        {"id": r["id"], "from": r["from_user"], "subject": r["subject"],
+         "num_questions": r["num_questions"], "syllabus": r["syllabus"],
+         "seconds_left": max(0, math.ceil(r["expires_at"] - now))} for r in rows]}
 
 
 @app.route("/api/invites")
 @login_required
 def invites_poll():
-    """Polled by every normal page (about every 3 seconds). My pending invites that are still
-    alive, newest first. The lobby code is NOT sent: the popup only needs the invite id, and
-    Accept hands back the duel's address."""
-    me = session["username"]
+    """HTTP fallback for the invite popup (the socket normally pushes this)."""
     now = time.time()
     with db() as conn:
-        for inv in conn.execute("SELECT * FROM duel_invites WHERE to_user = ? AND status = 'pending'",
-                                (me,)).fetchall():
-            settle_invite(conn, inv, now)          # expired or orphaned ones stop here
-        rows = conn.execute(
-            """SELECT i.id, i.from_user, i.subject, i.num_questions, i.syllabus, i.expires_at
-               FROM duel_invites i JOIN users u ON u.username = i.from_user
-               WHERE i.to_user = ? AND i.status = 'pending' AND i.expires_at > ? AND u.banned = 0
-               ORDER BY i.id DESC LIMIT ?""", (me, now, INVITE_POLL_MAX)).fetchall()
-    return no_store(jsonify(invites=[
-        {"id": r["id"], "from": r["from_user"], "subject": r["subject"],
-         "num_questions": r["num_questions"], "syllabus": r["syllabus"],
-         "seconds_left": max(0, math.ceil(r["expires_at"] - now))} for r in rows]))
+        return no_store(jsonify(pending_invites_payload(conn, session["username"], now)))
 
 
 @app.route("/api/invites/<int:invite_id>/accept", methods=["POST"])
@@ -3390,15 +3482,19 @@ def feed_seen_at(conn, me):
     return row["seen_at"] if row else NEVER_SEEN
 
 
+def unread_count(conn, me):
+    """How many notifications are newer than the last time this player opened the tab."""
+    return conn.execute(f"SELECT COUNT(*) FROM ({FEED_NOTIFY_SQL}) WHERE created_at > :seen",
+                        {"me": me, "seen": feed_seen_at(conn, me)}).fetchone()[0]
+
+
 @app.route("/api/feed/unread")
 @login_required
 def feed_unread():
-    """How many new notifications there are (for the badge on the menu). Cheap enough to ask
-    every 30 seconds or so."""
+    """HTTP fallback for the menu badge (the socket normally pushes this)."""
     me = session["username"]
     with db() as conn:
-        n = conn.execute(f"SELECT COUNT(*) FROM ({FEED_NOTIFY_SQL}) WHERE created_at > :seen",
-                         {"me": me, "seen": feed_seen_at(conn, me)}).fetchone()[0]
+        n = unread_count(conn, me)
     return no_store(jsonify(unread=n))
 
 
@@ -3431,6 +3527,466 @@ def feed_mark_seen():
         conn.execute("INSERT OR REPLACE INTO feed_state (username, seen_at) VALUES (?, CURRENT_TIMESTAMP)",
                      (session["username"],))
     return jsonify(result="ok", unread=0)
+
+
+# ---------------------------------------------------------------- realtime (Socket.IO)
+# The pages used to poll for: the duel state (1 s), the waiting lobby (1.5 s), invites (3 s)
+# and the unread badge (30 s). They now keep one socket open instead. Actions (answer, skip,
+# react, report, accept, decline) still go through the normal HTTP routes, so the existing
+# CSRF checks and conditional UPDATEs stay exactly as they are.
+#
+# The game itself is still driven by the clock in advance(): the realtime loop below is the
+# thing that used to be every page's poll. It calls advance() for each open duel and pushes a
+# new snapshot only when something actually changed. It also keeps the old poll's other job:
+# touch()/host_seen is the heartbeat that stops a player from forfeiting.
+_rt_lock = threading.RLock()
+_user_sids = {}          # username -> set of socket ids (one per open page)
+_duel_rooms = {}         # code -> {sid: username}
+_lobby_rooms = {}        # code -> {sid: username}
+_duel_hidden = {}        # (code, username) -> set of sids whose tab is hidden
+_duel_keys = {}          # (code, sid) -> fingerprint of the last state sent
+_lobby_keys = {}         # (code, sid) -> fingerprint of the last lobby payload sent
+_invite_keys = {}        # username -> fingerprint of the pending invites last sent
+_unread_last = {}        # username -> last unread count sent
+_rt_started = False
+
+
+def _fp(value):
+    """A stable, hashable fingerprint for "did this payload change?" checks."""
+    return json.dumps(value, sort_keys=True, default=str)
+
+
+def _state_fingerprint(state):
+    """Ignore the two values that tick down on their own: the browser already runs those clocks
+    from the last seconds_to_start / seconds_to_next it was given."""
+    out = {k: v for k, v in state.items() if k not in ("seconds_to_start", "seconds_to_next")}
+    for key in ("my_reaction", "opp_reaction"):
+        r = out.get(key)
+        out[key] = r.get("id") if r else None
+    return _fp(out)
+
+
+def _lobby_fingerprint(payload):
+    inv = payload.get("invite") or {}
+    return _fp({"status": payload.get("status"), "id": inv.get("id"),
+                "invite": inv.get("status"), "to": inv.get("to")})
+
+
+def _invites_fingerprint(payload):
+    return _fp([(i.get("id"), i.get("from"), i.get("subject"),
+                 i.get("num_questions"), i.get("syllabus"))
+                for i in (payload or {}).get("invites", [])])
+
+
+def mark_user_seen(conn, me, now=None):
+    """Presence ("Online" on profiles) for socket activity. Writes at most every
+    PRESENCE_WRITE_SECONDS, like check_account() does for normal requests."""
+    now = time.time() if now is None else now
+    conn.execute("UPDATE users SET last_seen = ? WHERE username = ? "
+                 "AND (last_seen IS NULL OR last_seen <= ?)",
+                 (now, me, now - PRESENCE_WRITE_SECONDS))
+
+
+def _socket_me():
+    """The logged-in player for a socket event, or None. before_request (check_account) does
+    not run for Socket.IO events, so the banned/deleted check has to happen here too."""
+    me = session.get("username")
+    if not me:
+        return None
+    with db() as conn:
+        row = conn.execute("SELECT banned FROM users WHERE username = ?", (me,)).fetchone()
+        if row is None or row["banned"]:
+            return None
+        mark_user_seen(conn, me)
+    return me
+
+
+def _current_or_logout():
+    me = _socket_me()
+    if me is None:
+        emit("force_logout", {})
+    return me
+
+
+def _push_user_snapshot(me):
+    """Invites + unread count to every page this player has open (initial load / reconnect)."""
+    now = time.time()
+    with db() as conn:
+        invites = pending_invites_payload(conn, me, now)
+        unread = unread_count(conn, me)
+    with _rt_lock:
+        _invite_keys[me] = _invites_fingerprint(invites)
+        _unread_last[me] = unread
+    room = "user-" + me
+    socketio.emit("invites", invites, to=room)
+    socketio.emit("unread", {"unread": unread}, to=room)
+
+
+def _apply_away(code, user):
+    """Recompute the player's away flag from ALL their tabs (one hidden tab still counts)."""
+    with _rt_lock:
+        hidden = bool(_duel_hidden.get((code, user)))
+    try:
+        with db() as conn:
+            d = conn.execute("SELECT * FROM lobbies WHERE code = ?", (code,)).fetchone()
+            if d is not None and user in (d["host_id"], d["guest_id"]):
+                set_away(conn, d, user, hidden)
+    except Exception:
+        app.logger.exception("could not update the away flag for %s", user)
+
+
+def _drop_duel_sid(code, sid):
+    with _rt_lock:
+        members = _duel_rooms.get(code)
+        if not members or sid not in members:
+            return
+        user = members.pop(sid)
+        _duel_keys.pop((code, sid), None)
+        hidden = _duel_hidden.get((code, user))
+        if hidden is not None:
+            hidden.discard(sid)
+            if not hidden:
+                _duel_hidden.pop((code, user), None)
+        if not members:
+            _duel_rooms.pop(code, None)
+
+
+def _drop_duel_room(code):
+    with _rt_lock:
+        members = _duel_rooms.pop(code, {})
+        for sid in members:
+            _duel_keys.pop((code, sid), None)
+        for user in set(members.values()):
+            _duel_hidden.pop((code, user), None)
+
+
+def _drop_lobby_sid(code, sid):
+    with _rt_lock:
+        members = _lobby_rooms.get(code)
+        if not members or sid not in members:
+            return
+        members.pop(sid)
+        _lobby_keys.pop((code, sid), None)
+        if not members:
+            _lobby_rooms.pop(code, None)
+
+
+def _drop_lobby_room(code):
+    with _rt_lock:
+        members = _lobby_rooms.pop(code, {})
+        for sid in members:
+            _lobby_keys.pop((code, sid), None)
+
+
+def _cancel_abandoned_invite_lobby(code, user):
+    """The old lobby poll was also the "I am still on this page" signal: closing the page
+    cancelled an invite. Give a reconnect a few seconds, then do the same over the socket."""
+    socketio.sleep(5)
+    with _rt_lock:
+        if any(u == user for u in _lobby_rooms.get(code, {}).values()):
+            return
+    try:
+        invited = None
+        with db() as conn:
+            d = conn.execute("SELECT * FROM lobbies WHERE code = ?", (code,)).fetchone()
+            if (d is None or d["host_id"] != user or d["status"] != "waiting"
+                    or not d["invited"]):
+                return
+            invited = d["invited"]
+            cancel_invites_from(conn, user)
+            conn.execute("DELETE FROM lobbies WHERE id = ? AND status = 'waiting' AND guest_id IS NULL",
+                         (d["id"],))
+        if invited:
+            _push_user_snapshot(invited)
+    except Exception:
+        app.logger.exception("could not cancel the invite of %s", user)
+
+
+@socketio.on("connect")
+def on_connect(*args):
+    _start_realtime()
+    me = _socket_me()
+    if me is None:
+        raise ConnectionRefusedError("login required")
+    join_room("user-" + me)
+    with _rt_lock:
+        _user_sids.setdefault(me, set()).add(request.sid)
+    _push_user_snapshot(me)
+
+
+@socketio.on("disconnect")
+def on_disconnect(*args):
+    sid = request.sid
+    user = duel_hit = lobby_hit = None
+    with _rt_lock:
+        for name, sids in list(_user_sids.items()):
+            if sid in sids:
+                sids.discard(sid)
+                if not sids:
+                    _user_sids.pop(name, None)
+                    _invite_keys.pop(name, None)
+                    _unread_last.pop(name, None)
+                user = name
+                break
+        for code, members in list(_duel_rooms.items()):
+            if sid in members:
+                duel_hit = (code, members.pop(sid))
+                _duel_keys.pop((code, sid), None)
+                hidden = _duel_hidden.get(duel_hit)
+                if hidden is not None:
+                    hidden.discard(sid)
+                    if not hidden:
+                        _duel_hidden.pop(duel_hit, None)
+                if not members:
+                    _duel_rooms.pop(code, None)
+                break
+        for code, members in list(_lobby_rooms.items()):
+            if sid in members:
+                lobby_hit = (code, members.pop(sid))
+                _lobby_keys.pop((code, sid), None)
+                if not members:
+                    _lobby_rooms.pop(code, None)
+                break
+    if duel_hit:
+        _apply_away(*duel_hit)
+    if lobby_hit:
+        socketio.start_background_task(_cancel_abandoned_invite_lobby, *lobby_hit)
+
+
+@socketio.on("join_duel")
+def on_join_duel(data):
+    me = _current_or_logout()
+    if me is None:
+        return
+    data = data if isinstance(data, dict) else {}
+    code = str(data.get("code") or "")
+    away = bool(data.get("away"))
+    with db() as conn:
+        d = conn.execute("SELECT * FROM lobbies WHERE code = ?", (code,)).fetchone()
+        if d is None or me not in (d["host_id"], d["guest_id"]):
+            emit("duel_gone", {})
+            return
+        if d["status"] == "waiting":
+            emit("duel_waiting", {})
+            return
+        touch(conn, d, me)
+        state = build_state(conn, d, me)
+    join_room("duel-" + code)
+    with _rt_lock:
+        _duel_rooms.setdefault(code, {})[request.sid] = me
+        hidden = _duel_hidden.setdefault((code, me), set())
+        if away:
+            hidden.add(request.sid)
+        else:
+            hidden.discard(request.sid)
+        _duel_keys[(code, request.sid)] = _state_fingerprint(state)
+    emit("state", state)
+    _apply_away(code, me)
+
+
+@socketio.on("join_lobby")
+def on_join_lobby(data):
+    me = _current_or_logout()
+    if me is None:
+        return
+    data = data if isinstance(data, dict) else {}
+    code = str(data.get("code") or "")
+    now = time.time()
+    with db() as conn:
+        payload = lobby_payload(conn, code, me, now)
+    if payload is None:
+        emit("lobby_closed", {})
+        return
+    join_room("lobby-" + code)
+    with _rt_lock:
+        _lobby_rooms.setdefault(code, {})[request.sid] = me
+        _lobby_keys[(code, request.sid)] = _lobby_fingerprint(payload)
+    emit("lobby", payload)
+
+
+@socketio.on("away")
+def on_away(data):
+    me = _current_or_logout()
+    if me is None:
+        return
+    data = data if isinstance(data, dict) else {}
+    code = str(data.get("code") or "")
+    with _rt_lock:
+        if _duel_rooms.get(code, {}).get(request.sid) != me:
+            return
+        hidden = _duel_hidden.setdefault((code, me), set())
+        if bool(data.get("away")):
+            hidden.add(request.sid)
+        else:
+            hidden.discard(request.sid)
+    _apply_away(code, me)
+
+
+@socketio.on("ping")
+def on_ping(data=None):
+    """Presence heartbeat from presence.js (only while the tab is visible)."""
+    _socket_me()
+
+
+@socketio.on("sync")
+def on_sync(data=None):
+    me = _current_or_logout()
+    if me is not None:
+        _push_user_snapshot(me)
+
+
+def kick_user(me):
+    """Drop every open socket of this player (logout, ban, delete)."""
+    with _rt_lock:
+        sids = list(_user_sids.get(me, ()))
+    for sid in sids:
+        try:
+            socketio.server.disconnect(sid, namespace="/")
+        except Exception:
+            pass
+
+
+def _tick_duels():
+    with _rt_lock:
+        rooms = {code: dict(members) for code, members in _duel_rooms.items()}
+    for code, members in rooms.items():
+        gone, out, finished = [], [], False
+        try:
+            with db() as conn:
+                d = conn.execute("SELECT * FROM lobbies WHERE code = ?", (code,)).fetchone()
+                if d is None:
+                    gone = list(members)
+                    members = {}
+                else:
+                    keep = {}
+                    for sid, me in members.items():
+                        if me in (d["host_id"], d["guest_id"]):
+                            keep[sid] = me
+                        else:
+                            gone.append(sid)
+                    members = keep
+                    if members:
+                        for me in set(members.values()):
+                            touch(conn, d, me, min_interval=5)
+                            mark_user_seen(conn, me)
+                        d = advance(conn, code)
+                        finished = d["status"] == "finished"
+                        for sid, me in members.items():
+                            out.append((sid, build_state(conn, d, me)))
+        except Exception:
+            app.logger.exception("duel realtime tick failed for %s", code)
+            continue
+        for sid in gone:
+            socketio.emit("duel_gone", {}, to=sid)
+            _drop_duel_sid(code, sid)
+        for sid, state in out:
+            fp = _state_fingerprint(state)
+            with _rt_lock:
+                if _duel_keys.get((code, sid)) == fp:
+                    continue
+                _duel_keys[(code, sid)] = fp
+            socketio.emit("state", state, to=sid)
+        if finished:
+            _drop_duel_room(code)
+        elif not members:
+            with _rt_lock:
+                if not _duel_rooms.get(code):
+                    _duel_rooms.pop(code, None)
+
+
+def _tick_lobbies():
+    with _rt_lock:
+        rooms = {code: dict(members) for code, members in _lobby_rooms.items()}
+    for code, members in rooms.items():
+        gone, out, terminal = [], [], False
+        try:
+            with db() as conn:
+                for sid, me in members.items():
+                    payload = lobby_payload(conn, code, me, time.time(), touch_interval=5)
+                    if payload is None:
+                        gone.append(sid)
+                    else:
+                        mark_user_seen(conn, me)
+                        out.append((sid, payload))
+                        if payload.get("status") in ("playing", "finished", "closed"):
+                            terminal = True
+        except Exception:
+            app.logger.exception("lobby realtime tick failed for %s", code)
+            continue
+        for sid in gone:
+            socketio.emit("lobby_closed", {}, to=sid)
+            _drop_lobby_sid(code, sid)
+        for sid, payload in out:
+            fp = _lobby_fingerprint(payload)
+            with _rt_lock:
+                if _lobby_keys.get((code, sid)) == fp:
+                    continue
+                _lobby_keys[(code, sid)] = fp
+            socketio.emit("lobby", payload, to=sid)
+        if terminal:
+            _drop_lobby_room(code)
+        elif not members:
+            with _rt_lock:
+                if not _lobby_rooms.get(code):
+                    _lobby_rooms.pop(code, None)
+
+
+def _tick_users(do_invites, do_unread):
+    with _rt_lock:
+        users = list(_user_sids)
+    now = time.time()
+    for me in users:
+        payload = count = None
+        try:
+            with db() as conn:
+                mark_user_seen(conn, me)
+                if do_invites:
+                    payload = pending_invites_payload(conn, me, now)
+                if do_unread:
+                    count = unread_count(conn, me)
+        except Exception:
+            app.logger.exception("user realtime tick failed for %s", me)
+            continue
+        if do_invites:
+            fp = _invites_fingerprint(payload)
+            with _rt_lock:
+                changed = _invite_keys.get(me) != fp
+                if changed:
+                    _invite_keys[me] = fp
+            if changed:
+                socketio.emit("invites", payload, to="user-" + me)
+        if do_unread:
+            with _rt_lock:
+                changed = _unread_last.get(me) != count
+                if changed:
+                    _unread_last[me] = count
+            if changed:
+                socketio.emit("unread", {"unread": count}, to="user-" + me)
+
+
+def _realtime_loop():
+    tick = 0
+    while True:
+        try:
+            # build_state() uses url_for() for question images; give the loop a request
+            # context so Flask can build those paths (there is no browser request here).
+            with app.test_request_context("/"):
+                _tick_duels()
+                _tick_lobbies()
+                _tick_users(do_invites=(tick % 2 == 0), do_unread=(tick % 10 == 0))
+        except Exception:
+            app.logger.exception("realtime loop failed")
+        tick += 1
+        socketio.sleep(0.5)
+
+
+def _start_realtime():
+    global _rt_started
+    with _rt_lock:
+        if _rt_started:
+            return
+        _rt_started = True
+    socketio.start_background_task(_realtime_loop)
 
 
 # ---------------------------------------------------------------- admin
@@ -3626,6 +4182,7 @@ def admin_ban(username):
             conn.execute("DELETE FROM lobbies WHERE host_id = ? AND status = 'waiting'", (username,))
             log_admin(conn, "ban", username, reason)
             flash(f"{username} is banned.")
+    kick_user(username)
     return back_to_player(username)
 
 
@@ -3663,6 +4220,7 @@ def admin_delete(username):
             return back_to_player(username)
         conn.execute("DELETE FROM users WHERE username = ?", (username,))
         log_admin(conn, "delete_user", username, reason)
+    kick_user(username)
     flash(f"{username} was deleted.")
     return redirect(url_for("admin_home"))
 
@@ -3831,6 +4389,9 @@ def admin_unlock_league():
 
 if __name__ == "__main__":
     check_schema()
+    _start_realtime()
     # debug=True is fine on localhost. Turn it OFF before sharing the site
     # through a tunnel or hosting it: debug mode lets visitors run code.
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    # One process only: the rooms and the realtime loop live in memory.
+    socketio.run(app, host="127.0.0.1", port=5000, debug=True,
+                 allow_unsafe_werkzeug=True)

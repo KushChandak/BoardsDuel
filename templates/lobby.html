@@ -8,6 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <script src="{{ url_for('static', filename='js/socket.io.min.js') }}" defer></script>
     {% if invited %}
     {# a duel invite's lobby: waiting for an answer, not just for a joiner (see lobby-invite.js) #}
     <script src="{{ url_for('static', filename='js/lobby-invite.js') }}" defer></script>
@@ -65,6 +66,7 @@
             <a class="btn ghost" href="{{ url_for('home') }}">Home</a>
           </div>
           <div id="inviteLobby" hidden
+               data-code="{{ code }}"
                data-api="{{ url_for('lobby_api', code=code) }}"
                data-duel="{{ url_for('duel', code=code) }}"
                data-name="{{ invited }}"></div>

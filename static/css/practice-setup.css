@@ -1,0 +1,137 @@
+/* practice-setup.css  ->  static/css/practice-setup.css
+   Solo practice + Vs. bot setup pages. Load it AFTER game.css, duel-setup.css (and practice.css on the solo page).
+   It reuses the home page box (.setup, .step, .ds-subjects, .ds-seg, .ds-go, .gs) and only adds what home does not have.
+   Flat surfaces and hairline borders only, every colour is a theme variable. */
+
+/* ---------- Back button: top left of the page, level with the menu button ----------
+   It sits in a zero-height row right under the top bar, so it starts where the page starts:
+   menu open -> just right of the menu column (the page padding already moves with the menu),
+   menu folded -> just right of the folded menu button, at the top left. */
+.ps-backbar { position: relative; height: 0; z-index: 5; }
+.ps-back {
+  position: absolute; top: 38px; left: 16px; display: inline-flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 20px 0 14px;
+  border-radius: 14px; background: var(--surface); border: 1px solid var(--border-strong); color: var(--text);
+  font: 600 18px var(--font-body); text-decoration: none;
+  transition: left 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+}
+.ps-back svg { width: 18px; height: 18px; flex: none; transition: transform 0.2s ease; }
+.ps-back:hover { color: var(--text); border-color: var(--accent); }
+.ps-back:hover svg { transform: translateX(-3px); }
+.ps-back:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+@media (min-width: 860px) {
+  .ps-back.ps-back-js { position: fixed; left: var(--back-left); top: var(--back-top); }
+}
+@media (max-width: 859.98px) {
+  .ps-back { top: 12px; }
+  body.ps-page .ps-backbar ~ h1 { margin-top: 70px; }
+}
+body[data-screen="exam"] .ps-backbar, body[data-screen="result"] .ps-backbar { display: none; }
+
+/* ---------- tighter page so the whole setup fits on one screen ---------- */
+
+/* ---------- steps whose control is not a radio: lit from the start ---------- */
+.step.set .step-n { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.step.set .step-n b { display: none; }
+.step.set .step-n svg { display: block; }
+
+/* ---------- chapter select ---------- */
+.ps-select { position: relative; }
+.ps-select .ds-ico {
+  position: absolute; left: 10px; top: 50%; width: 40px; height: 40px; border-radius: 12px; transform: translateY(-50%); pointer-events: none;
+}
+.ps-select .ds-ico svg { width: 22px; height: 22px; }
+.ps-select .ps-chev { position: absolute; right: 18px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.setup .ps-select select.control {
+  -webkit-appearance: none; appearance: none; display: block; width: 100%; min-height: 60px; padding: 0 48px 0 62px;
+  background: var(--surface); color: var(--text); border: 1.5px solid var(--border); border-radius: 18px;
+  font: 600 19px var(--font-body); cursor: pointer; text-overflow: ellipsis;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+.setup .ps-select select.control:hover { border-color: var(--muted); }
+.setup .ps-select select.control:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; border-color: var(--accent); }
+.ps-select select option, .ps-select select optgroup { background: var(--surface); color: var(--text); font-family: var(--font-body); }
+
+/* ---------- number steppers (questions, minutes) ---------- */
+.ps-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.ps-field { min-width: 0; }
+.ps-lab { display: block; margin-bottom: 10px; font: 600 17px var(--font-body); color: var(--muted); }
+.ps-stepper {
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; gap: 4px; padding: 6px;
+  background: var(--surface); border: 1.5px solid var(--border); border-radius: 18px; transition: border-color 0.2s ease;
+}
+.ps-stepper:hover { border-color: var(--muted); }
+.ps-stepper:focus-within { border-color: var(--accent); }
+.ps-stepper:has(.control:user-invalid) { border-color: var(--bad); }
+.ps-stepper .control {
+  min-height: 48px; padding: 0; background: transparent; border: 0; border-radius: 12px; outline: none; text-align: center;
+  font: 700 24px var(--font-display); font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield;
+}
+.ps-stepper .control:focus { outline: none; border: 0; }
+.ps-stepper .control::-webkit-outer-spin-button, .ps-stepper .control::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.ps-sbtn {
+  display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border-radius: 13px; cursor: pointer;
+  background: var(--box); border: 1px solid var(--border); color: var(--text);
+  transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+.ps-sbtn svg { width: 18px; height: 18px; }
+.ps-sbtn:hover { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.ps-sbtn:active { transform: scale(0.94); }
+.ps-sbtn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.ps-field .hint { margin-top: 8px; font-size: 15px; }
+.ps-field .hint:empty { display: none; }
+
+/* ---------- note (marking scheme / XP rules) ---------- */
+.ps-note {
+  display: flex; align-items: flex-start; gap: 12px; margin: 0 0 24px; padding: 14px 16px; border-radius: 16px;
+  background: var(--surface); border: 1px solid var(--border); color: var(--muted); font-size: 16px; line-height: 1.5;
+}
+.ps-note svg { width: 20px; height: 20px; flex: none; margin-top: 2px; color: var(--accent); }
+.ps-note p { margin: 0; }
+.ps-note:has(p:empty) { display: none; }
+
+/* ---------- one big start button ---------- */
+.ds-actions.one { grid-template-columns: 1fr; }
+
+/* ---------- solo page layout: same stage as home ---------- */
+.practice:has(#setupScreen:not([hidden])) { max-width: none; margin: 28px auto 72px; padding: 0 24px; }
+.ps-inner { margin: 0; padding: 0; }
+#setupForm .error { margin: 0 0 22px; }
+
+/* ---------- recent runs ---------- */
+.ps-history.card {
+  max-width: 780px; margin: 24px auto 0; padding: 28px 28px 22px; background: var(--box); border: 1px solid var(--border); border-radius: 28px;
+  box-shadow: 0 30px 60px -40px rgba(var(--shadow-rgb), 0.45);
+}
+.ps-history h2 { margin: 0 0 8px; font: 700 22px/1.2 var(--font-display); letter-spacing: -0.01em; }
+@media (min-width: 1200px) {
+  .ps-history.card { max-width: 876px; }
+  /* solo goal: home's goal card as is, same width, stretched the full height of the box */
+}
+.gs[data-kind="practice"] .gs-sub { white-space: nowrap; }
+
+/* ---------- same size as the home duel card: no size overrides, the box uses duel-setup.css as is ---------- */
+.ps-box .ps-pair { margin-top: 14px; }
+.ps-incomplete .ds-go.primary { opacity: 0.55; }
+
+/* solo: the marking note sits beside the Start button instead of above it */
+.ds-actions.row { display: flex; align-items: center; gap: 18px; }
+.ds-actions.row .ds-go { flex: 1 1 220px; }
+.ds-actions.row .ps-note { flex: 1.3 1 0; min-width: 0; margin: 0; padding: 0; background: none; border: 0; font-size: 14.5px; line-height: 1.4; }
+.ds-actions.row .ps-note svg { width: 18px; height: 18px; }
+
+.ps-box .error { margin-bottom: 14px; }
+.ps-incomplete .ds-go.primary { opacity: 0.55; }
+
+/* ---------- small screens ---------- */
+@media (max-width: 560px) {
+  .practice:has(#setupScreen:not([hidden])) { padding: 0 12px; }
+  .ps-pair { grid-template-columns: 1fr; }
+  .ds-actions.row { flex-direction: column-reverse; align-items: stretch; gap: 12px; }
+  .ds-actions.row .ds-go { flex: none; }
+  .setup .ps-select select.control { min-height: 56px; font-size: 18px; }
+  .ps-history.card { padding: 22px 16px 16px; border-radius: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ps-back, .ps-back svg, .ps-sbtn, .ps-stepper, .ps-select select { transition: none !important; }
+  .ps-sbtn:active { transform: none; }
+}

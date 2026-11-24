@@ -1,0 +1,91 @@
+{# Daily goal as a vertical stage track with three bubbles, used on home (duels) and on solo practice.
+   Home:     {% with g=goal.duel, href=... %}{% include "_goal_stages.html" %}{% endwith %}
+   Practice: {% with kind='practice', g=goal.practice, watch='setupScreen', href=... %}{% include "_goal_stages.html" %}{% endwith %}
+   kind:  'duel' (default) or 'practice'      watch: id of a screen to refresh when it is shown again (optional)
+   Bubbles sit at target/3, 2*target/3 and target (5, 10, 15 questions for the duel goal, 10, 20, 30 for practice). #}
+{% set kind = kind|default('duel') %}
+{% set watch = watch|default('') %}
+{% set name = 'Duel' if kind == 'duel' else 'Solo' %}
+{% set labels = ['Started', 'On a roll', 'Goal reached'] if kind == 'duel' else ['Warmed up', 'Locked in', 'Goal reached'] %}
+{% set q = g.target // 3 %}
+{% set pct = [100, g.solved * 100 / g.target]|min %}
+<a id="goalStages" class="gs{{ ' done' if g.done }}" data-kind="{{ kind }}" data-watch="{{ watch }}" data-target="{{ g.target }}" href="{{ href }}"
+   style="--p: {{ pct|round(1) }}%"
+   aria-label="{{ name }} goal: {{ g.solved }} of {{ g.target }} questions solved today. Open your activity calendar.">
+  <span class="gs-head">
+    <span>
+      <span class="gs-title">{{ name }} goal</span>
+      <span class="gs-sub" data-goal-sub>{{ 'Done for today' if g.done else (g.target - g.solved) ~ ' more to go' }}</span>
+    </span>
+    <span class="gs-count"><b data-goal-solved>{{ g.solved }}</b><small>/{{ g.target }}</small></span>
+  </span>
+
+  <span class="gs-track" aria-hidden="true">
+    <span class="gs-line"><i class="gs-fill"></i></span>
+    <i class="gs-dot"></i>
+    {% for i in range(1, 4) %}
+    <span class="gs-mark{{ ' on' if g.solved >= i * q }}" data-q="{{ i * q }}" style="--at: {{ (i * q * 100 / g.target)|round(2) }}">
+      <span class="gs-bub">
+        {%- if kind == 'duel' -%}
+          {%- if i == 1 -%}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c.6 3.4 5 5.4 5 10a5 5 0 0 1-10 0c0-2 .9-3.2 2-4.2.2 1.2.8 2 1.6 2.4C10.2 8.2 10.4 5.6 12 3Z"/></svg>
+          {%- elif i == 2 -%}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2.5 5 13.5h6l-1 8 8-11h-6l1-8Z"/></svg>
+          {%- else -%}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0V4Z"/><path d="M8 6H5v1.5C5 9.5 6.4 10.6 8.4 10.8M16 6h3v1.5c0 2-1.4 3.1-3.4 3.3"/><path d="M12 13v4M8.5 20h7M10 17h4v3h-4z"/></svg>
+          {%- endif -%}
+        {%- else -%}
+          {%- if i == 1 -%}
+          {# pencil: warming up #}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19l-4 1Z"/><path d="m14.5 6.5 3 3"/></svg>
+          {%- elif i == 2 -%}
+          {# target: locked in #}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="0.9" fill="currentColor"/></svg>
+          {%- else -%}
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0V4Z"/><path d="M8 6H5v1.5C5 9.5 6.4 10.6 8.4 10.8M16 6h3v1.5c0 2-1.4 3.1-3.4 3.3"/><path d="M12 13v4M8.5 20h7M10 17h4v3h-4z"/></svg>
+          {%- endif -%}
+        {%- endif -%}
+      </span>
+      <span class="gs-lab"><b>{{ labels[i - 1] }}</b><em>{{ i * q }} Qs</em></span>
+    </span>
+    {% endfor %}
+  </span>
+
+  <span class="gs-foot" aria-hidden="true">Activity calendar
+    <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>
+  </span>
+</a>
+<script>
+(function () {
+  var el = document.getElementById("goalStages");
+  if (!el || !window.fetch) return;
+  var kind = el.getAttribute("data-kind") || "duel";
+  var name = kind === "duel" ? "Duel" : "Solo";
+  var solved = el.querySelector("[data-goal-solved]");
+  var sub = el.querySelector("[data-goal-sub]");
+  var marks = Array.prototype.slice.call(el.querySelectorAll(".gs-mark"));
+  function apply(g) {
+    var pct = Math.min(100, g.solved * 100 / g.target);
+    el.style.setProperty("--p", pct.toFixed(1) + "%");
+    el.classList.toggle("done", !!g.done);
+    solved.textContent = g.solved;
+    sub.textContent = g.done ? "Done for today" : (g.target - g.solved) + " more to go";
+    marks.forEach(function (m) { m.classList.toggle("on", g.solved >= +m.getAttribute("data-q")); });
+    el.setAttribute("aria-label", name + " goal: " + g.solved + " of " + g.target + " questions solved today. Open your activity calendar.");
+  }
+  function refresh() {
+    fetch("{{ url_for('goals_api') }}", { credentials: "same-origin", cache: "no-store", headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && d[kind]) apply(d[kind]); })
+      .catch(function () {});
+  }
+  // coming back with the Back button, or to a tab left open: show today's numbers
+  window.addEventListener("pageshow", function (e) { if (e.persisted) refresh(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
+  // practice page: its script shows the setup screen again after a run, so refresh then
+  var watch = document.getElementById(el.getAttribute("data-watch") || "");
+  if (watch && window.MutationObserver) {
+    new MutationObserver(function () { if (!watch.hidden) refresh(); }).observe(watch, { attributes: true, attributeFilter: ["hidden"] });
+  }
+})();
+</script>

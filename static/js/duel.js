@@ -1,7 +1,6 @@
-// The server runs the game and decides everything; this page only shows the
-// state it gets every second and sends the player's answer.
+// The server runs the game and decides everything; this page shows the state the server
+// pushes over its socket and sends the player's answer.
 // Flow for a question: pick A/B/C/D (you can change your mind), then press Submit.
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const $ = (id) => document.getElementById(id);
 const buttons = Array.from(document.querySelectorAll(".opt"));
 const submitBtn = $("submit");
@@ -24,7 +23,6 @@ let shownImage = "";
 let lastQ = 0;
 let qStartMs = 0;        // browser time (ms) when the current question was shown (for the clock)
 let confettiQ = 0;      // last question I threw confetti for
-let polling = false;
 let sending = false;
 let reportArmedUntil = 0;  // "Tap again to confirm" is active until this time (ms)
 let warnUntil = 0;        // show the "you left the tab" warning until this time (ms)
@@ -223,23 +221,6 @@ function renderTimer() {                           // runs 5 times a second
   }
 }
 
-async function poll() {
-  if (polling) return;
-  polling = true;
-  try {
-    // while the tab is hidden, tell the server (it counts the seconds away)
-    const response = await fetch("/api/duel/" + CODE + "/state" + (document.hidden ? "?away=1" : ""));
-    if (response.status === 401) { window.location.href = "/login"; return; }
-    if (response.status === 404) { window.location.href = "/home";  return; }
-    if (response.ok) { render(await response.json()); $("conn").hidden = true; }
-    else { $("conn").hidden = false; }
-  } catch (err) {
-    $("conn").hidden = false;                      // network problem: the loop retries
-  } finally {
-    polling = false;
-  }
-}
-
 function selectOption(choice) {
   if (!state || state.phase !== "question" || sending) return;
   if (state.my_choice || (submitted && submitted.q === state.question_no)) return;
@@ -278,7 +259,6 @@ async function submitAnswer() {
   } finally {
     sending = false;
   }
-  await poll();                                    // refresh the screen straight away
 }
 
 async function toggleSkip() {
@@ -298,7 +278,6 @@ async function toggleSkip() {
   } finally {
     skipSending = false;
   }
-  await poll();                                    // refresh the screen straight away
 }
 
 // ---- make the question harder to copy or save. Screenshots and developer tools
@@ -442,19 +421,32 @@ document.addEventListener("visibilitychange", () => {
     leftDuringQuestion = false;
     warnUntil = Date.now() + 8000;                 // warn the player on return
   }
-  poll();                                          // report the change to the server right away
+  socket.emit("away", { code: CODE, away: document.hidden });
 });
 
 buttons.forEach((b) => b.addEventListener("click", () => selectOption(b.dataset.choice)));
 skipBtn.addEventListener("click", toggleSkip);
 submitBtn.addEventListener("click", submitAnswer);
 
-async function loop() {
-  while (true) {
-    await poll();
-    await sleep(1000);
+// ---- the server pushes the duel state; answers / skips / reactions stay normal HTTP POSTs
+const socket = io({ withCredentials: true });
+socket.on("connect", () => {
+  $("conn").hidden = true;
+  socket.emit("join_duel", { code: CODE, away: document.hidden });
+});
+socket.on("state", (s) => {
+  $("conn").hidden = true;
+  render(s);
+});
+socket.on("disconnect", () => { $("conn").hidden = false; });
+socket.on("duel_waiting", () => { window.location.replace("/lobby/" + CODE); });
+socket.on("duel_gone", () => { window.location.href = "/home"; });
+socket.on("force_logout", () => { window.location.href = "/login"; });
+socket.on("connect_error", (err) => {
+  $("conn").hidden = false;
+  if (String((err && err.message) || "").toLowerCase().indexOf("login") !== -1) {
+    window.location.href = "/login";
   }
-}
+});
 
 setInterval(renderTimer, 200);
-loop();

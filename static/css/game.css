@@ -35,47 +35,80 @@
 }
 
 /* ---------- themes ----------
-   There are two themes: Night (the default, the :root block above) and Day (Blue & Cream, below). Day sets the same
-   variables on <html data-theme="modern-blue-cream">. The server writes the player's saved theme there, see set_theme()
-   in app.py, and the sun / moon button in the top bar switches it (see _nav.html).
+   There are three themes, all set on <html data-theme="...">. The server writes the player's saved theme there, see
+   set_theme() in app.py, and the round button in the top bar cycles through them (see _nav.html).
+     Default (default)       the :root block above: dark slate with the yellow / amber accent
+     Light   (modern-blue-white)  soft misty blue-grey with a blue accent
+     Night   (modern-night)       black-blue with a bright blue accent
    Gold / silver / bronze and the league badge colours stay the same in every theme. */
 
-/* Day mode (Blue & Cream): warm paper, ink-blue text, a vivid cobalt accent, teal for the rival.
-   The question images are light text, so the question board stays a deep navy "slate" on the cream page. */
-[data-theme="modern-blue-cream"] {
-  --bg: #ebe4d2;
-  --surface: #f6f1e3;
-  --border: #d8ceb4;
-  --border-strong: #c0b393;
-  --text: #101b3a;
-  --muted: #566080;
-  --accent: #2b50e6;
-  --rival: #0a6d7a;
-  --good: #12733a;
-  --bad: #b92a38;
-  --win: #2b50e6;
+/* Light mode (Modern Blue & White): a soft misty blue-grey page with cool off-white cards (no glaring pure white),
+   deep navy text and a confident blue accent. The question images are light text, so the question board stays a deep
+   navy "slate". */
+[data-theme="modern-blue-white"] {
+  --bg: #dfe6f3;
+  --surface: #edf1f9;
+  --border: #c9d3e6;
+  --border-strong: #a9b6d1;
+  --text: #0f1e3d;
+  --muted: #53638a;
+  --accent: #2f5fe0;
+  --rival: #0e7490;
+  --good: #15803d;
+  --bad: #c92a3a;
+  --win: #2f5fe0;
   --draw: #d9a21b;
   --loss: #c2455b;
   --on-win: #ffffff;
   --on-draw: #2a2108;
   --on-loss: #ffffff;
-  --bg-rgb: 235, 228, 210;
-  --accent-rgb: 43, 80, 230;
-  --good-rgb: 18, 115, 58;
-  --bad-rgb: 185, 42, 56;
-  --win-rgb: 43, 80, 230;
-  --shadow-rgb: 16, 27, 58;
-  --question-bg: #13204a;
+  --bg-rgb: 223, 230, 243;
+  --accent-rgb: 47, 95, 224;
+  --good-rgb: 21, 128, 61;
+  --bad-rgb: 201, 42, 58;
+  --win-rgb: 47, 95, 224;
+  --shadow-rgb: 15, 30, 61;
+  --question-bg: #0f1b3d;
   color-scheme: light;
 }
 
-/* Gold / silver / bronze text needs darker shades on the cream page to stay readable */
-[data-theme="modern-blue-cream"] .stats > div.rank-1 { --m1: #d9a21b; --m2: #865b00; --glow: rgba(217, 162, 27, 0.25); }
-[data-theme="modern-blue-cream"] .stats > div.rank-2 { --m1: #8a97a8; --m2: #55637a; --glow: rgba(93, 107, 126, 0.20); }
-[data-theme="modern-blue-cream"] .stats > div.rank-3 { --m1: #d07a3a; --m2: #9a4d17; --glow: rgba(176, 96, 40, 0.25); }
-[data-theme="modern-blue-cream"] .lx-stat.main.r1 { --rk: #856000; }
-[data-theme="modern-blue-cream"] .lx-stat.main.r2 { --rk: #566579; }
-[data-theme="modern-blue-cream"] .lx-stat.main.r3 { --rk: #a24d17; }
+/* Night mode (Modern Black & Blue): black with a deep blue tint, navy-charcoal cards and borders, cool off-white text
+   and a bright modern blue accent, with a cyan rival. Nothing is pure white or pure black. Buttons are blue with
+   dark text (button text uses var(--bg)). */
+[data-theme="modern-night"] {
+  --bg: #070b14;
+  --surface: #0e1522;
+  --border: #1b2538;
+  --border-strong: #2c3a55;
+  --text: #e6ebf5;
+  --muted: #8493ad;
+  --accent: #5b9bff;
+  --rival: #4cc9f0;
+  --good: #3fcf8e;
+  --bad: #f26d7d;
+  --win: #5b9bff;
+  --draw: #e0b95a;
+  --loss: #c2455b;
+  --on-win: #06101f;
+  --on-draw: #1a1405;
+  --on-loss: #ffffff;
+  --bg-rgb: 7, 11, 20;
+  --accent-rgb: 91, 155, 255;
+  --good-rgb: 63, 207, 142;
+  --bad-rgb: 242, 109, 125;
+  --win-rgb: 91, 155, 255;
+  --shadow-rgb: 0, 0, 0;
+  --question-bg: #0a1020;
+  color-scheme: dark;
+}
+
+/* Gold / silver / bronze text needs darker shades on the white page to stay readable */
+[data-theme="modern-blue-white"] .stats > div.rank-1 { --m1: #d9a21b; --m2: #865b00; --glow: rgba(217, 162, 27, 0.25); }
+[data-theme="modern-blue-white"] .stats > div.rank-2 { --m1: #8a97a8; --m2: #55637a; --glow: rgba(93, 107, 126, 0.20); }
+[data-theme="modern-blue-white"] .stats > div.rank-3 { --m1: #d07a3a; --m2: #9a4d17; --glow: rgba(176, 96, 40, 0.25); }
+[data-theme="modern-blue-white"] .lx-stat.main.r1 { --rk: #856000; }
+[data-theme="modern-blue-white"] .lx-stat.main.r2 { --rk: #566579; }
+[data-theme="modern-blue-white"] .lx-stat.main.r3 { --rk: #a24d17; }
 
 * { box-sizing: border-box; }
 
@@ -421,6 +454,7 @@ h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
 /* ---------- buttons ---------- */
 .btn-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 40px; }
 .btn-row form { margin: 0; }
+.btn-row form.rematch { display: contents; }     /* the Rematch button sits in the row like the links */
 .btn {
   display: inline-flex;
   align-items: center;
@@ -1371,10 +1405,25 @@ html { scrollbar-width: auto; }                      /* the page's own bar stays
 .topbar .theme-toggle:hover { border-color: var(--accent); background: rgba(var(--accent-rgb), 0.1); }
 .topbar .theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .theme-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-/* Night shows the sun (press for day); Day shows the moon (press for night) */
-.theme-toggle .tt-moon { display: none; }
-[data-theme="modern-blue-cream"] .theme-toggle .tt-sun { display: none; }
-[data-theme="modern-blue-cream"] .theme-toggle .tt-moon { display: block; }
+/* The button shows the icon of the theme you are in: Default = lightning bolt, Light = sun, Night = moon.
+   Pressing it goes to the next theme (Default -> Light -> Night -> Default). */
+.theme-toggle .tt-bolt, .theme-toggle .tt-sun, .theme-toggle .tt-moon { display: none; }
+.theme-toggle .tt-bolt { display: block; }
+[data-theme="modern-blue-white"] .theme-toggle .tt-bolt { display: none; }
+[data-theme="modern-blue-white"] .theme-toggle .tt-sun { display: block; }
+[data-theme="modern-night"] .theme-toggle .tt-bolt { display: none; }
+[data-theme="modern-night"] .theme-toggle .tt-moon { display: block; }
+
+/* Theme fade: _nav.html puts class "theme-fade" on <html> for half a second while the theme is being switched, so every
+   colour glides to its new value instead of jumping. It is only there during the switch (not on page load) so it
+   costs nothing the rest of the time. The new icon also pops in. It does NOT look at "reduce motion" (a PC with
+   animations switched off in Windows reports it, and the fade would never show), same as the menu line in _nav.html. */
+html.theme-fade, html.theme-fade *, html.theme-fade *::before, html.theme-fade *::after {
+  transition: background-color .6s ease, color .6s ease, border-color .6s ease, fill .6s ease, stroke .6s ease,
+              box-shadow .6s ease, outline-color .6s ease !important;
+}
+html.theme-fade .theme-toggle svg { animation: tt-pop .5s cubic-bezier(.3, 1.4, .5, 1); }
+@keyframes tt-pop { from { opacity: 0; transform: rotate(-80deg) scale(.4); } to { opacity: 1; transform: none; } }
 
 /* ---------- daily goal meter (home + practice) ----------
    A linear meter with 10 milestones. Every colour is a theme variable, so it follows the player's theme. */
