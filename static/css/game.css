@@ -454,6 +454,7 @@ h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
 /* ---------- buttons ---------- */
 .btn-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 40px; }
 .btn-row form { margin: 0; }
+.btn-row form.rematch { display: contents; }     /* the Rematch button sits in the row like the links */
 .btn {
   display: inline-flex;
   align-items: center;

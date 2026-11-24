@@ -19,6 +19,7 @@
 
     <main class="container">
       <section class="card">
+        {% for m in get_flashed_messages() %}<p class="error">{{ m }}</p>{% endfor %}
         {% if note %}<p>{{ note }}</p>{% endif %}
         {% if xp_gain is defined and xp_gain is not none %}<p><strong>+{{ xp_gain }} XP</strong></p>{% endif %}
         {% if xp_note %}<p>{{ xp_note }}</p>{% endif %}
@@ -52,6 +53,10 @@
           <a class="btn" href="{{ url_for('practice_bot') }}">Play the bot again</a>
           <a class="btn ghost" href="{{ url_for('practice') }}">Practice</a>
           {% else %}
+          <form class="rematch" method="post" action="{{ url_for('rematch', code=code) }}">
+            <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+            <button class="btn blue" type="submit">Rematch</button>
+          </form>
           <a class="btn" href="{{ url_for('home') }}">Play again</a>
           <a class="btn ghost" href="{{ url_for('leaderboard') }}">Leaderboard</a>
           <button id="reportBtn" class="btn ghost" type="button" {% if reported %}disabled{% endif %}>{{ 'Player reported' if reported else 'Report player' }}</button>
@@ -60,6 +65,22 @@
       </section>
     </main>
     {% if not is_bot %}
+    <script>
+      // Rematch sends an invite, so one click is enough: stop a double click (the server also has a cooldown)
+      (function () {
+        var form = document.querySelector("form.rematch");
+        if (!form) return;
+        var btn = form.querySelector("button");
+        form.addEventListener("submit", function () {
+          btn.disabled = true;
+          btn.textContent = "Sending invite...";
+        });
+        window.addEventListener("pageshow", function () {       // back button: let it work again
+          btn.disabled = false;
+          btn.textContent = "Rematch";
+        });
+      })();
+    </script>
     <script>
       // report the rival: tap twice to confirm. The server only logs it for later review.
       (function () {

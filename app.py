@@ -1996,7 +1996,8 @@ def follow_list(username, kind):
 # only the invited player may join, plus a duel_invites row. The invited player's pages get an
 # "invites" socket event (GET /api/invites remains as a fallback) and show a popup with Accept
 # and Decline. Rules:
-#  * you can only invite players you follow (one-way is enough, like the old Challenge button)
+#  * Challenge on a profile only invites players you follow (one-way is enough). A rematch from
+#    the result page needs no follow: you have just played them.
 #  * unlimited invites over time, but ONE pending invite per sender: a player has one waiting
 #    lobby, so a new invite (to anyone) replaces the old one (create_lobby cancels it)
 #  * 3 of your invites declined in a row = no invites for a minute (users.invite_declines)
@@ -2085,6 +2086,53 @@ def invite_gone(conn, invite_id, now):
     return jsonify(result="gone", reason=settle_invite(conn, inv, now))
 
 
+def send_duel_invite(conn, me, username, subject, amount, syllabus, now):
+    """Make a private lobby for `username` and send them an invite with these settings.
+    Returns (code, None) on success, or (None, message) when it can't be sent right now.
+    The caller has already checked that `username` is a real player (visible_user) and, for
+    the Challenge button, that `me` follows them; a rematch skips the follow check."""
+    mine = conn.execute("SELECT invite_locked_until FROM users WHERE username = ?", (me,)).fetchone()
+    if mine["invite_locked_until"] is not None and mine["invite_locked_until"] > now:
+        return None, (f"{INVITE_DECLINE_LIMIT} of your invites were declined in a row. "
+                      f"You can invite again in {math.ceil(mine['invite_locked_until'] - now)} seconds.")
+    last = conn.execute("SELECT MAX(created_at) FROM duel_invites WHERE from_user = ?", (me,)).fetchone()[0]
+    if last is not None and now - last < INVITE_COOLDOWN_SECONDS:
+        return None, "Wait a moment before sending another invite."
+    if in_duel(conn, me):
+        return None, "Finish your current duel first."
+    if in_duel(conn, username):
+        return None, f"{username} is in a duel right now. Try again in a minute."
+    try:
+        lobby_code = create_lobby(conn, me, subject, amount, syllabus, public=0, invited=username)
+    except NotEnoughQuestions:
+        return None, f"Not enough {subject} questions for the {syllabus} syllabus yet."
+    lobby_id = conn.execute("SELECT id FROM lobbies WHERE code = ?", (lobby_code,)).fetchone()["id"]
+    try:
+        conn.execute(
+            """INSERT INTO duel_invites (from_user, to_user, lobby_id, code, subject, num_questions,
+                                         syllabus, created_at, expires_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (me, username, lobby_id, lobby_code, subject, amount, syllabus, now, now + INVITE_SECONDS))
+    except sqlite3.IntegrityError:        # the one-pending-invite-per-pair index said no (two tabs at once)
+        conn.rollback()                   # also drops the lobby made just above
+        return None, "You already have an invite waiting for them."
+    # answered invites are only history: tidy the old ones now and then
+    conn.execute("DELETE FROM duel_invites WHERE status != 'pending' AND responded_at < ?",
+                 (now - INVITE_KEEP_DAYS * 86400,))
+    return lobby_code, None
+
+
+def pending_invite_from(conn, sender, receiver, now):
+    """The live pending invite sender -> receiver, or None. An expired or orphaned one is
+    settled first, so a dead invite never looks like a reason to join."""
+    inv = conn.execute(
+        "SELECT * FROM duel_invites WHERE from_user = ? AND to_user = ? AND status = 'pending' "
+        "ORDER BY id DESC LIMIT 1", (sender, receiver)).fetchone()
+    if inv is None:
+        return None
+    return inv if settle_invite(conn, inv, now) == "pending" else None
+
+
 @app.route("/challenge/<username>", methods=["POST"])
 @login_required
 def challenge(username):
@@ -2106,42 +2154,59 @@ def challenge(username):
         if settings is None:
             flash("Pick a subject, a syllabus and a number of questions.")
             return back
-        mine = conn.execute("SELECT invite_locked_until FROM users WHERE username = ?", (me,)).fetchone()
-        if mine["invite_locked_until"] is not None and mine["invite_locked_until"] > now:
-            flash(f"{INVITE_DECLINE_LIMIT} of your invites were declined in a row. "
-                  f"You can invite again in {math.ceil(mine['invite_locked_until'] - now)} seconds.")
-            return back
-        last = conn.execute("SELECT MAX(created_at) FROM duel_invites WHERE from_user = ?", (me,)).fetchone()[0]
-        if last is not None and now - last < INVITE_COOLDOWN_SECONDS:
-            flash("Wait a moment before sending another invite.")
-            return back
-        if in_duel(conn, me):
-            flash("Finish your current duel first.")
-            return back
-        if in_duel(conn, username):
-            flash(f"{username} is in a duel right now. Try again in a minute.")
-            return back
         subject, amount, syllabus = settings
-        try:
-            code = create_lobby(conn, me, subject, amount, syllabus, public=0, invited=username)
-        except NotEnoughQuestions:
-            flash(f"Not enough {subject} questions for the {syllabus} syllabus yet.")
+        lobby_code, error = send_duel_invite(conn, me, username, subject, amount, syllabus, now)
+        if error:
+            flash(error)
             return back
-        lobby_id = conn.execute("SELECT id FROM lobbies WHERE code = ?", (code,)).fetchone()["id"]
-        try:
-            conn.execute(
-                """INSERT INTO duel_invites (from_user, to_user, lobby_id, code, subject, num_questions,
-                                             syllabus, created_at, expires_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (me, username, lobby_id, code, subject, amount, syllabus, now, now + INVITE_SECONDS))
-        except sqlite3.IntegrityError:        # the one-pending-invite-per-pair index said no (two tabs at once)
-            conn.rollback()
-            flash("You already have an invite waiting for them.")
+    return redirect(url_for("lobby", code=lobby_code))
+
+
+@app.route("/result/<code>/rematch", methods=["POST"])
+@login_required
+def rematch(code):
+    """Rematch: invite the opponent of a just-finished duel with the same settings.
+    If they pressed Rematch too, join their waiting invite instead, so the pair goes
+    straight into the duel. Works for any opponent (no follow needed); the usual invite
+    popup appears on their pages."""
+    verify_csrf()
+    me = session["username"]
+    now = time.time()
+    with db() as conn:
+        d, me = my_lobby(conn, code)
+        if d["status"] == "waiting":
+            return redirect(url_for("lobby", code=code))
+        if d["status"] == "playing":
+            return redirect(url_for("duel", code=code))
+        back = redirect(url_for("result", code=code))
+        rival = d["guest_id"] if me == d["host_id"] else d["host_id"]
+        if not rival or rival == BOT_USERNAME:
+            flash("There is nobody to rematch against in a bot duel.")
             return back
-        # answered invites are only history: tidy the old ones now and then
-        conn.execute("DELETE FROM duel_invites WHERE status != 'pending' AND responded_at < ?",
-                     (now - INVITE_KEEP_DAYS * 86400,))
-    return redirect(url_for("lobby", code=code))
+        if conn.execute("SELECT 1 FROM users WHERE username = ? AND banned = 0 AND is_bot = 0",
+                        (rival,)).fetchone() is None:
+            flash("That player is no longer available for a rematch.")
+            return back
+        # They may have pressed Rematch a moment earlier. Joining their waiting invite is
+        # the rematch: it starts at once instead of leaving two invites looking at each other.
+        inv = pending_invite_from(conn, rival, me, now)
+        if inv is not None and claim_lobby(conn, inv["code"], me, inv["lobby_id"]):
+            return redirect(url_for("duel", code=inv["code"]))
+        new_code, error = send_duel_invite(conn, me, rival, d["subject"], d["num_questions"],
+                                           d["syllabus"], now)
+        # Both pressed at nearly the same moment, so neither saw the other before writing.
+        # Their invite may have landed while ours was being made: prefer it and drop ours.
+        inv = pending_invite_from(conn, rival, me, now)
+        if inv is not None and claim_lobby(conn, inv["code"], me, inv["lobby_id"]):
+            if new_code:
+                cancel_invites_from(conn, me)
+                conn.execute("DELETE FROM lobbies WHERE code = ? AND host_id = ? AND status = 'waiting'",
+                             (new_code, me))
+            return redirect(url_for("duel", code=inv["code"]))
+        if error:
+            flash(error)
+            return back
+    return redirect(url_for("lobby", code=new_code))
 
 
 def pending_invites_payload(conn, me, now):
