@@ -28,6 +28,7 @@
     <script src="{{ url_for('static', filename='js/duel.js') }}" defer></script>
 </head>
 <body class="center-page">
+    {% include "_elo_icons.html" %}
     <script>
         const CODE = {{ code | tojson }};
         const ME = {{ me | tojson }};
@@ -42,10 +43,10 @@
 
       {# both players' skill tiers in this subject (not shown in a bot match) #}
       {% if elo_vs %}
-      <p class="feedback elo-vs">{{ elo_vs.subject|capitalize }} rating: you {{ elo_vs.me.tier_name if elo_vs.me.ranked else 'Unranked' }} &middot; {{ elo_vs.opponent }} {{ elo_vs.opp.tier_name if elo_vs.opp.ranked else 'Unranked' }}</p>
+      <p class="feedback elo-vs">{{ elo_vs.subject|capitalize }} rating: you {% if elo_vs.me.ranked %}<svg class="el-icon sm el-{{ elo_vs.me.tier }}" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ elo_vs.me.tier }}"/></svg>{% endif %}{{ elo_vs.me.tier_name if elo_vs.me.ranked else 'Unranked' }} &middot; {{ elo_vs.opponent }} {% if elo_vs.opp.ranked %}<svg class="el-icon sm el-{{ elo_vs.opp.tier }}" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ elo_vs.opp.tier }}"/></svg>{% endif %}{{ elo_vs.opp.tier_name if elo_vs.opp.ranked else 'Unranked' }}</p>
       {% endif %}
 
-      <p id="botNote" class="feedback" hidden>Practice match against the bot. It pays reduced XP</p>
+      <p id="botNote" class="feedback" hidden>Practice match against the bot. Your Elo rating is not affected, and it pays reduced XP</p>
 
       <section id="countdownBox" class="bigcard">
         <p>Get ready</p>

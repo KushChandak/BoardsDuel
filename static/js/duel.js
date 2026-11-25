@@ -60,16 +60,33 @@ function beep(ctx, freq, start, length, type, volume) {
   osc.stop(t + length + 0.05);
 }
 
+// a note that slides from one pitch to another (used for the soft "wrong" sound)
+function slide(ctx, from, to, start, length, type, volume) {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  const t = ctx.currentTime + start;
+  osc.frequency.setValueAtTime(from, t);
+  osc.frequency.exponentialRampToValueAtTime(to, t + length);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(volume, t + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.start(t);
+  osc.stop(t + length + 0.05);
+}
+
 function playSound(kind) {
   if (!soundOn) return;
   const ctx = getAudio();
   if (!ctx) return;
-  if (kind === "correct") {                        // two rising notes
-    beep(ctx, 660, 0, 0.18, "sine", 0.25);
-    beep(ctx, 880, 0.15, 0.3, "sine", 0.25);
-  } else if (kind === "wrong") {                   // low falling buzz
-    beep(ctx, 220, 0, 0.25, "sawtooth", 0.12);
-    beep(ctx, 160, 0.2, 0.35, "sawtooth", 0.12);
+  if (kind === "correct") {                        // subtle soft chime: two quiet rising notes
+    beep(ctx, 784, 0, 0.14, "sine", 0.09);
+    beep(ctx, 1047, 0.09, 0.26, "sine", 0.09);
+  } else if (kind === "wrong") {                   // soft two-step "uh-oh": a falling slide, no harsh buzz
+    slide(ctx, 330, 247, 0, 0.22, "triangle", 0.2);
+    slide(ctx, 247, 165, 0.2, 0.38, "triangle", 0.2);
   }
 }
 

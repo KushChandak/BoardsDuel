@@ -9,55 +9,66 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/notebook.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/result.css') }}">
     <script src="{{ url_for('static', filename='js/notebook.js') }}" defer></script>
 </head>
-<body>
+<body class="rs-page">
+    {% include "_elo_icons.html" %}
     {% include "_nav.html" %}
     {# a bot match: the server may pass vs_bot; the bot's name is reserved, so it is also a safe fallback #}
-    {% set is_bot = vs_bot or opponent == 'PracticeBot' %}
-    <h1>{{ headline }}</h1>
-
-    <main class="container">
-      <section class="card">
-        {% for m in get_flashed_messages() %}<p class="error">{{ m }}</p>{% endfor %}
-        {% if note %}<p>{{ note }}</p>{% endif %}
-        {% if xp_gain is defined and xp_gain is not none %}<p><strong>+{{ xp_gain }} XP</strong></p>{% endif %}
-        {% if xp_note %}<p>{{ xp_note }}</p>{% endif %}
-        {# rating change of this duel (only for a rated duel against a player, not the bot) #}
-        {% if elo %}
-        <p class="elo-gain">
-          <strong class="{{ 'up' if elo.delta > 0 else 'down' if elo.delta < 0 else '' }}">{{ '+' if elo.delta > 0 }}{{ elo.delta }} rating</strong>
-          in {{ elo.subject|capitalize }}
-          {% if elo.ranked %}<span>&middot; {{ elo.tier_name }} ({{ elo.rating }})</span>
-          {% else %}<span>&middot; {{ elo.to_go }} more rated {{ 'duel' if elo.to_go == 1 else 'duels' }} to get your rank</span>{% endif %}
-        </p>
-        {% endif %}
-        <div class="score {{ outcome if outcome != 'draw' }}">
-          {{ my_pts }} : {{ opp_pts }}
-          <small>{{ me }} vs {{ opponent }}</small>
-        </div>
-
-        <div class="review">
-          {% for r in rows %}
-            <div class="row">
-              <div class="nb-rowhead">
-                {% if r.skipped %}
-                  <p>Skipped question: nobody got the point, correct answer {{ r.correct }}</p>
-                {% else %}
-                  <p>Question {{ r.no }}: point to {{ r.who|lower }}, correct answer {{ r.correct }}</p>
-                {% endif %}
-                {# bookmark: saves the question to your notebook (Practice > Notebook) #}
-                <button type="button" class="bookmark" data-qid="{{ r.question_id }}" data-saved="{{ 1 if r.bookmarked else 0 }}" data-source="{{ 'bot' if is_bot else 'duel' }}"></button>
-              </div>
-              {% if r.away %}
-                <p><small>{{ 'You' if r.away == 'me' else 'Your opponent' if r.away == 'opponent' else 'Both players' }} left the tab too long.</small></p>
-              {% endif %}
-              <div class="board"><img src="{{ url_for('static', filename=r.image) }}" alt="{{ 'Skipped question' if r.skipped else 'Question ' ~ r.no }}"></div>
+{% macro tier_chip(c) %}{% if c.ranked %}<span class="rs-ptier el-{{ c.tier }}" title="{{ subject|capitalize }} tier"><svg class="el-icon sm" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ c.tier }}"/></svg>{{ c.tier_name }}</span>{% else %}<span class="rs-ptier unr" title="{{ subject|capitalize }} tier">Unranked</span>{% endif %}{% endmacro %}
+{% macro tier_progress(e) %}
+          {% set cur = (e.segments | selectattr('tier', 'equalto', e.tier) | first) %}
+          <div class="rs-eprog el-{{ e.tier }}">
+            <div class="rs-eprog-label">
+              <span>{{ e.tier_name }}</span>
+              <span>{% if e.next %}{{ e.rating }} / {{ e.next.low }} to {{ e.next.name }}{% else %}{{ e.rating }} &middot; top tier{% endif %}</span>
             </div>
-          {% endfor %}
-        </div>
+            <div class="rs-barwrap">
+              <div class="rs-bar"><i class="rs-anim" style="width: {{ cur.before_pct }}%" data-to="{{ cur.after_pct }}" data-delay="1300"></i></div>
+              {% if cur.before_pct != cur.after_pct %}<span class="rs-bmark" style="left: {{ cur.before_pct }}%" title="Where you started"></span>{% endif %}
+            </div>
+          </div>
 
-        <div class="btn-row">
+          <div class="rs-tiers" aria-label="Rating tiers">
+            {% for sg in e.segments %}
+            <div class="rs-tier el-{{ sg.tier }}{{ ' cur' if sg.tier == e.tier }}{{ ' reached' if sg.tier <= e.tier }}">
+              <svg class="el-icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ sg.tier }}"/></svg>
+              <span class="rs-tbar"><i class="rs-anim" style="width: {{ sg.before_pct }}%" data-to="{{ sg.after_pct }}" data-delay="1000"></i></span>
+              <small>{{ sg.name }}</small>
+              <small class="rs-tlow">{{ sg.low }}+</small>
+            </div>
+            {% endfor %}
+          </div>
+{% endmacro %}
+    {% set is_bot = vs_bot or opponent == 'PracticeBot' %}
+    {% set base_xp = xp_win if outcome == 'win' else (xp_draw if outcome == 'draw' and not note else 0) %}
+    {% set nominal_xp = base_xp + xp_correct * stats.correct %}
+
+    <main class="rs-wrap">
+      {% for m in get_flashed_messages() %}<p class="error">{{ m }}</p>{% endfor %}
+
+      {# ---------- hero: the verdict and the score ---------- #}
+      <section class="rs-hero {{ outcome }}">
+        <p class="rs-kicker rs-rise" style="--d:0ms">{{ 'Victory' if outcome == 'win' else 'Defeat' if outcome == 'loss' else 'Draw' }}</p>
+        <h1 class="rs-title rs-rise" style="--d:80ms">{{ headline }}</h1>
+        {% if note %}<p class="rs-note rs-rise" style="--d:140ms">{{ note }}</p>{% endif %}
+        <div class="rs-versus rs-rise" style="--d:200ms">
+          <div class="rs-player me">
+            <span class="rs-avatar">{{ me[:1]|upper }}</span>
+            <span class="rs-pname">{{ me }}</span>
+            {% set my_t = elo or elo_now %}{% if my_t %}{{ tier_chip(my_t) }}{% endif %}
+          </div>
+          <div class="rs-score">
+            <span data-count="{{ my_pts }}">0</span><i>:</i><span data-count="{{ opp_pts }}">0</span>
+          </div>
+          <div class="rs-player them">
+            <span class="rs-avatar">{{ opponent[:1]|upper }}</span>
+            <span class="rs-pname">{{ opponent }}</span>
+            {% if elo and not is_bot %}{{ tier_chip({'ranked': elo.opp.ranked, 'tier': elo.opp.tier, 'tier_name': elo.opp.tier_name}) }}{% endif %}
+          </div>
+        </div>
+        <div class="btn-row rs-actions rs-rise" style="--d:280ms">
           {% if is_bot %}
           <a class="btn" href="{{ url_for('practice_bot') }}">Play the bot again</a>
           <a class="btn ghost" href="{{ url_for('practice') }}">Practice</a>
@@ -72,7 +83,140 @@
           {% endif %}
         </div>
       </section>
+
+      {# ---------- progress row: XP and Elo ---------- #}
+      <div class="rs-dash">
+
+        <section class="rs-card rs-reward rs-rise" style="--d:360ms">
+          <div class="rs-cardhead"><h2>Rewards</h2></div>
+          {% if xp_gain is defined and xp_gain is not none %}
+          <div class="rs-xpbig"><span class="rs-plus">+</span><span id="xpNum" data-count="{{ xp_gain }}" data-delay="900">0</span><span class="rs-xpunit">XP</span></div>
+          <ul class="rs-chips">
+            {% if base_xp %}<li><b>+{{ base_xp }}</b> {{ 'Win bonus' if outcome == 'win' else 'Draw bonus' }}</li>{% endif %}
+            {% if stats.correct %}<li><b>+{{ xp_correct * stats.correct }}</b> {{ stats.correct }} correct {{ 'answer' if stats.correct == 1 else 'answers' }}</li>{% endif %}
+          </ul>
+          {% if xp_note %}<p class="rs-small">{{ xp_note }}</p>{% endif %}
+          {% else %}
+          <p class="rs-small">No XP was recorded for this match.</p>
+          {% endif %}
+          <div class="rs-totals">
+            <div><small>Total XP</small><strong data-count="{{ stats.total_xp }}" data-from="{{ stats.total_xp - (xp_gain or 0) }}" data-delay="900">{{ stats.total_xp }}</strong></div>
+            <div><small>Leaderboard</small><strong>{% if stats.rank %}#{{ stats.rank }}{% else %}&ndash;{% endif %}</strong></div>
+          </div>
+        </section>
+
+        <section class="rs-card rs-elo rs-rise" style="--d:440ms">
+          <div class="rs-cardhead">
+            <h2>{{ subject|capitalize }} rating</h2>
+            {% if elo and elo.ranked %}<span class="rs-pill el-{{ elo.tier }}">{{ elo.tier_name }}</span>{% endif %}
+          </div>
+
+          <div class="rs-elogrid">
+            <div class="rs-eloleft">
+          {% if elo %}
+          {% if elo.ranked and elo.promoted %}<p class="rs-banner up">Promoted: {{ elo.tier_before }} &rarr; {{ elo.tier_name }}</p>
+          {% elif elo.ranked and elo.demoted %}<p class="rs-banner down">Dropped: {{ elo.tier_before }} &rarr; {{ elo.tier_name }}</p>{% endif %}
+
+          <div class="rs-elohead el-{{ elo.tier }}">
+            {% if elo.ranked %}<svg class="el-icon big" viewBox="0 0 64 64" role="img" aria-label="{{ elo.tier_name }}"><use href="#el-{{ elo.tier }}"/></svg>{% endif %}
+            <div class="rs-elorow">
+              <div class="rs-ratingnum">
+                {% if elo.ranked %}<span data-count="{{ elo.rating }}" data-from="{{ elo.before }}" data-delay="1000">{{ elo.before }}</span>
+                {% else %}<span class="unr">Unranked</span>{% endif %}
+              </div>
+              <strong class="rs-delta {{ 'up' if elo.delta > 0 else 'down' if elo.delta < 0 else '' }}" data-count="{{ elo.delta }}" data-sign="1" data-delay="1000">0</strong>
+            </div>
+          </div>
+
+          {% if elo.ranked %}
+          {{ tier_progress(elo) }}
+          {% else %}
+          <div class="rs-place" aria-label="Rated duels played">
+            {% for i in range(5) %}<span class="{{ 'on' if i < elo.games }}"></span>{% endfor %}
+          </div>
+          <p class="rs-small">{{ elo.games }}/5 rated duels to get ranked.</p>
+          {% endif %}
+
+          {% if elo.win_chance is not none %}
+          <dl class="rs-facts">
+            <div><dt>Win chance before</dt><dd>{{ elo.win_chance }}%</dd></div>
+          </dl>
+          {% endif %}
+          {% else %}
+          {% if elo_now and elo_now.ranked %}
+          <div class="rs-elohead el-{{ elo_now.tier }}">
+            <svg class="el-icon big" viewBox="0 0 64 64" role="img" aria-label="{{ elo_now.tier_name }}"><use href="#el-{{ elo_now.tier }}"/></svg>
+            <div class="rs-elorow"><div class="rs-ratingnum"><span>{{ elo_now.rating }}</span></div></div>
+          </div>
+          {{ tier_progress(elo_now) }}
+          {% elif elo_now %}
+          <div class="rs-place" aria-label="Rated duels played">
+            {% for i in range(5) %}<span class="{{ 'on' if i < elo_now.games }}"></span>{% endfor %}
+          </div>
+          <p class="rs-small">{{ elo_now.games }}/5 rated duels to get ranked.</p>
+          {% endif %}
+          <p class="rs-small">
+            {% if is_bot %}Your Elo rating is not affected by bot matches.
+            {% else %}This duel didn't change your rating.{% endif %}
+          </p>
+          {% endif %}
+            </div>
+
+            <div class="rs-eloright">
+              <h3 class="rs-sub">Your ratings</h3>
+              <ul class="rs-ratings">
+                {% for rt in ratings %}
+                <li class="el-{{ rt.tier }}{{ ' cur' if rt.subject == subject }}">
+                  <span class="rs-rname">{% if rt.ranked %}<svg class="el-icon sm" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ rt.tier }}"/></svg>{% endif %}{{ rt.subject|capitalize }}</span>
+                  {% if rt.ranked %}<span><b>{{ rt.tier_name }}</b> &middot; {{ rt.rating }}</span>
+                  {% else %}<span class="muted">Unranked &middot; {{ rt.games }}/5</span>{% endif %}
+                </li>
+                {% endfor %}
+              </ul>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="rs-stats rs-rise" style="--d:600ms">
+        <div class="rs-stat"><small>Correct</small><strong>{{ stats.correct }}<em>/{{ stats.answered }}</em></strong></div>
+        <div class="rs-stat"><small>Accuracy</small><strong>{{ stats.accuracy }}<em>%</em></strong></div>
+        <div class="rs-stat"><small>Points won</small><strong>{{ my_pts }}<em>/{{ stats.questions }}</em></strong></div>
+        <div class="rs-stat"><small>Opponent points</small><strong>{{ opp_pts }}<em>/{{ stats.questions }}</em></strong></div>
+      </section>
+
+      {# ---------- question review ---------- #}
+      <section class="rs-main">
+        <div class="rs-cardhead rs-rise" style="--d:640ms"><h2>Question review</h2></div>
+        <div class="rs-review">
+          {% for r in rows %}
+          <article class="rs-q rs-rise {{ 'skipped' if r.skipped else 'mine' if r.who == 'You' else 'theirs' if r.who == 'Opponent' else 'none' }}" style="--d:{{ 680 + loop.index0 * 70 }}ms">
+            <div class="nb-rowhead rs-qhead">
+              <div class="rs-qinfo">
+                <span class="rs-qno">{% if r.skipped %}Skipped{% else %}Q{{ r.no }}{% endif %}</span>
+                <span class="rs-qwho">
+                  {% if r.skipped %}Nobody got the point
+                  {% elif r.who == 'You' %}You got the point
+                  {% elif r.who == 'Opponent' %}{{ opponent }} got the point
+                  {% else %}Nobody got the point{% endif %}
+                </span>
+                <span class="rs-qans">Answer <b>{{ r.correct }}</b></span>
+              </div>
+              {# bookmark: saves the question to your notebook (Practice > Notebook) #}
+              <button type="button" class="bookmark" data-qid="{{ r.question_id }}" data-saved="{{ 1 if r.bookmarked else 0 }}" data-source="{{ 'bot' if is_bot else 'duel' }}"></button>
+            </div>
+            {% if r.away %}
+            <p class="rs-away">{{ 'You' if r.away == 'me' else 'Your opponent' if r.away == 'opponent' else 'Both players' }} left the tab too long.</p>
+            {% endif %}
+            <div class="board"><img src="{{ url_for('static', filename=r.image) }}" alt="{{ 'Skipped question' if r.skipped else 'Question ' ~ r.no }}" loading="lazy"></div>
+          </article>
+          {% endfor %}
+        </div>
+      </section>
     </main>
+
+    <script src="{{ url_for('static', filename='js/result.js') }}" defer></script>
+
     {% if not is_bot %}
     <script>
       // Rematch sends an invite, so one click is enough: stop a double click (the server also has a cooldown)

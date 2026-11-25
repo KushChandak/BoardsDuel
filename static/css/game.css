@@ -1540,9 +1540,23 @@ html.theme-fade .theme-toggle svg { animation: tt-pop .5s cubic-bezier(.3, 1.4, 
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px; text-align: center;
 }
 .elo-subject { font-size: 16px; color: var(--muted); }
-.elo-tier { font-family: var(--font-display); font-size: 22px; line-height: 1.2; color: var(--lg2, var(--text)); }
+.elo-tier { font-family: var(--font-display); font-size: 22px; line-height: 1.2; color: var(--el2, var(--text)); }
 .elo-tier.unranked { color: var(--muted); font-size: 19px; }
 .elo-card small { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+/* Elo tier colours and icon (one tier = one colour everywhere; the icon sprite is _elo_icons.html) */
+.el-1 { --el1: #c3ccd5; --el2: #7f8c99; --eld: #36414c; }   /* Aspirant */
+.el-2 { --el1: #9ee0b8; --el2: #3fa66b; --eld: #17492d; }   /* Challenger */
+.el-3 { --el1: #a8c8ff; --el2: #3b82f6; --eld: #14357a; }   /* Contender */
+.el-4 { --el1: #ffd0a0; --el2: #f08a24; --eld: #7a3a05; }   /* Expert */
+.el-5 { --el1: #ffb3d6; --el2: #d63f8c; --eld: #6e1245; }   /* Master */
+[data-theme="modern-blue-white"] .el-1 { --el2: #6b7888; }   /* darker on the light theme so tier names stay readable */
+[data-theme="modern-blue-white"] .el-2 { --el2: #1f8a52; }
+[data-theme="modern-blue-white"] .el-3 { --el2: #2563eb; }
+[data-theme="modern-blue-white"] .el-4 { --el2: #c96a0a; }
+[data-theme="modern-blue-white"] .el-5 { --el2: #be2a73; }
+.el-icon { display: inline-block; flex: none; vertical-align: middle; width: 36px; height: 36px; }
+.el-icon.big { width: 72px; height: 72px; filter: drop-shadow(0 4px 10px rgba(var(--shadow-rgb), .5)); }
+.el-icon.sm { width: 22px; height: 22px; margin-right: 6px; vertical-align: -0.35em; }
 .elo-gain { margin: 4px 0 8px; }
 .elo-gain strong.up { color: var(--good); }
 .elo-gain strong.down { color: var(--bad); }
