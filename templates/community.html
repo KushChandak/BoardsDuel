@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/presence.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/community.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/suggested-friends.css') }}">
 </head>
 <body>
     {% include "_league_icons.html" %}
@@ -36,6 +37,12 @@
         <p class="error" id="cm-error" role="alert" hidden></p>
 
         <div id="panel-feed" role="tabpanel" aria-labelledby="tab-feed">
+          {# players to follow: filled by suggested-friends.js, only for a player who follows nobody #}
+          <section class="sg" id="sg" hidden aria-labelledby="sg-title">
+            <h2 class="sg-title" id="sg-title">Players to follow</h2>
+            <p class="sg-sub">The most active players this week. Follow someone to see their wins here.</p>
+            <ul class="sg-list" id="sg-list"></ul>
+          </section>
           <ol class="cm-list" id="feed-list" aria-live="polite"></ol>
           <p class="league-hint" id="feed-empty" hidden>
             Nothing here yet. Win a duel, or follow players from the
@@ -56,5 +63,6 @@
     </main>
 
     <script src="{{ url_for('static', filename='js/community.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/suggested-friends.js') }}" defer></script>
 </body>
 </html>

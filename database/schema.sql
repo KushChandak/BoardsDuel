@@ -214,6 +214,7 @@ CREATE INDEX IF NOT EXISTS idx_duels_code   ON duels(code);
 CREATE INDEX IF NOT EXISTS idx_duels_host   ON duels(host);
 CREATE INDEX IF NOT EXISTS idx_duels_guest  ON duels(guest);
 CREATE INDEX IF NOT EXISTS idx_duels_winner ON duels(winner);
+CREATE INDEX IF NOT EXISTS idx_duels_finished ON duels(finished_at);   -- "duels in the last 7 days" (suggested players)
 CREATE INDEX IF NOT EXISTS idx_users_xp     ON users(xp);
 
 -- ELO RATINGS: one row per player per subject. A missing row means the player has not

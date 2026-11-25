@@ -96,3 +96,8 @@
   .cm-actions, .cm-thread { margin-left: 0; }
   .cm-mark { width: 38px; height: 38px; font-size: 17px; }
 }
+
+/* comment box: normal letter spacing (the global text-input style is for the duel code) */
+.cm input[type="text"] {
+  letter-spacing: normal;
+}

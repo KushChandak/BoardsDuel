@@ -116,6 +116,8 @@ function render(s) {
   $("qLabel").textContent = "Question " + (s.display_no || s.question_no) + " of " + s.total;
 
   if (s.phase === "countdown") {
+    // cinematic V/S intro, synced to the server's countdown (see vs-intro.js)
+    if (window.VSIntro) VSIntro.start(s.seconds_to_start, ME, s.opponent);
     $("countdownBox").hidden = false;
     $("questionBox").hidden = true;
     $("timer").textContent = "";
@@ -125,6 +127,7 @@ function render(s) {
 
   $("countdownBox").hidden = true;
   $("questionBox").hidden = false;
+  if (window.VSIntro) VSIntro.end();               // safety: never leave the intro over a live question
 
   if (s.question_no !== lastQ) {                  // a new question started
     lastQ = s.question_no;
@@ -226,6 +229,7 @@ function renderTimer() {                           // runs 5 times a second
   const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
   if (state.phase === "countdown") {
     const big = $("countdown");
+    if (window.VSIntro) VSIntro.tick((deadline - Date.now()) / 1000);
     big.textContent = left > 0 ? left : "Go!";
     big.classList.toggle("go", left <= 0);
   } else if (state.phase === "question") {
@@ -342,14 +346,16 @@ const BOT_WORKING = ["Reading the question", "Thinking", "Applying the concept",
 const BOT_WON  = ["Got it!", "Easy one", "Yes!"];
 const BOT_LOST = ["Well played", "Nice one", "Ah, you got me"];
 const BOT_NONE = ["Tough one", "Hmm..."];
-const BOT_STEP = 4;        // seconds each "working" message stays
+const BOT_FIRST = 8;       // seconds "Reading the question" stays (the first message)
+const BOT_STEP = 9;        // seconds each later "working" message stays (was 4: too fast)
 
 function botMessage() {
   const s = state;
   if (!s || !s.vs_bot) return "";
   const pick = (list) => list[s.question_no % list.length];     // same question = same remark
   if (s.phase === "question") {
-    const step = Math.floor(Math.max(0, Date.now() - qStartMs) / 1000 / BOT_STEP);
+    const secs = Math.max(0, Date.now() - qStartMs) / 1000;
+    const step = secs < BOT_FIRST ? 0 : 1 + Math.floor((secs - BOT_FIRST) / BOT_STEP);
     // always start with "Reading the question", then go through the others in turn
     const i = step === 0 ? 0 : 1 + ((step - 1 + s.question_no) % (BOT_WORKING.length - 1));
     return BOT_WORKING[i] + "...";
