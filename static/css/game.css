@@ -52,6 +52,8 @@
   --border-strong: #a9b6d1;
   --text: #0f1e3d;
   --muted: #53638a;
+  --scroll-thumb: color-mix(in srgb, var(--muted) 70%, #808080);
+  --scroll-thumb-hover: color-mix(in srgb, var(--muted) 55%, #808080);
   --accent: #2f5fe0;
   --rival: #0e7490;
   --good: #15803d;
@@ -82,6 +84,8 @@
   --border-strong: #2c3a55;
   --text: #e6ebf5;
   --muted: #8493ad;
+  --scroll-thumb: color-mix(in srgb, var(--muted) 70%, #808080);
+  --scroll-thumb-hover: color-mix(in srgb, var(--muted) 55%, #808080);
   --accent: #5b9bff;
   --rival: #4cc9f0;
   --good: #3fcf8e;
@@ -212,7 +216,6 @@ h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
   color: var(--bg);
   border: 0;
   border-radius: 12px;
-  box-shadow: 0 4px 16px rgba(var(--accent-rgb), 0.22);
   cursor: pointer;
 }
 .menu-btn:hover { filter: brightness(1.1); }
@@ -817,7 +820,7 @@ td.draw { color: var(--muted); font-weight: 600; }
 .stats > div.rank-3 { --m1: #f0b27a; --m2: #c2702d; --glow: rgba(205, 127, 50, 0.30); }
 .stats > div.rank-1, .stats > div.rank-2, .stats > div.rank-3 {
   border-color: var(--m2);
-  background: linear-gradient(160deg, var(--glow), transparent 70%), var(--bg);
+  background: var(--bg);
   animation: medal-glow 3.6s ease-in-out infinite;
 }
 .stats > div.rank-1 strong, .stats > div.rank-2 strong, .stats > div.rank-3 strong {
@@ -1242,11 +1245,6 @@ td.act form { margin: 0; }
    Used by league.html and leaderboard.html. The tier colours (--lg1 / --lg2 / --lgd) come from
    the lg-1 ... lg-5 class on the section; without one the accent colour is used. */
 .lx { --tint: var(--lg2, var(--accent)); isolation: isolate; position: relative; }
-.lx::before {
-  content: ""; position: absolute; inset: 0 0 auto 0; height: 240px; z-index: -1;
-  border-radius: inherit; pointer-events: none;
-  background: radial-gradient(ellipse 70% 100% at 14% 0, color-mix(in srgb, var(--tint) 20%, transparent), transparent 72%);
-}
 
 /* hero: big badge on a soft glow, title, week timer */
 .lx-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
@@ -1381,10 +1379,10 @@ a.lx-step:hover .lg-icon { transform: scale(1.08); }
 .verdict.push { border-left-color: var(--accent); }
 .verdict.push strong { color: var(--accent); }
 
-/* ---------- scrollbars: dark track, soft amber thumb (the accent colour, toned down) ---------- */
+/* ---------- scrollbars: dark track, grey thumb (the unselected-menu grey, a touch greyer) ---------- */
 :root {
-  --scroll-thumb: color-mix(in srgb, var(--accent) 42%, var(--bg));
-  --scroll-thumb-hover: color-mix(in srgb, var(--accent) 72%, var(--bg));
+  --scroll-thumb: color-mix(in srgb, var(--muted) 70%, #808080);
+  --scroll-thumb-hover: color-mix(in srgb, var(--muted) 55%, #808080);
   --scroll-track: color-mix(in srgb, var(--surface) 70%, var(--bg));
 }
 * { scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
@@ -1507,9 +1505,46 @@ html.theme-fade .theme-toggle svg { animation: tt-pop .5s cubic-bezier(.3, 1.4, 
 }
 .heat-tip b { display: block; font-family: var(--font-display); }
 .heat-tip small { color: var(--muted); font-size: 14px; }
+
+/* ---------- activity calendar: one month at a time (profile) ---------- */
+.heat-nav-row { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 0 0 14px; }
+.heat-month-name { min-width: 170px; text-align: center; font-family: var(--font-display); font-size: 18px; }
+.heat-nav {
+  width: 38px; height: 38px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  font-size: 24px; line-height: 1; color: var(--text); background: transparent;
+  border: 1px solid var(--border-strong); border-radius: 10px; cursor: pointer;
+}
+.heat-nav:hover:not(:disabled) { border-color: var(--muted); background: var(--surface); }
+.heat-nav:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.heat-nav:disabled { opacity: 0.35; cursor: not-allowed; }
+.heat-month { flex: 1; width: 100%; max-width: 440px; margin: 0 auto; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.heat-wd { text-align: center; font-size: 12px; color: var(--muted); padding-bottom: 2px; }
+.heat-month .hc { width: auto; height: auto; aspect-ratio: 1 / 1; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+.heat-month .hc.blank { background: transparent; }
+.hc .dn { font-style: normal; font-size: 12px; line-height: 1; color: var(--muted); pointer-events: none; font-variant-numeric: tabular-nums; }
+.hc.l1 .dn, .hc.l2 .dn { color: var(--text); }
+.hc.l3 .dn, .hc.l4 .dn { color: var(--bg); font-weight: 700; }
 @media (max-width: 560px) { .activity { padding: 16px 14px 14px; } }
+/* ---------- hide the "bring a friend" invite box everywhere ---------- */
+.invite { display: none !important; }
 /* ---------- Community badge in the page menu (the unread count) ---------- */
 .nav-badge {
   display: inline-block; min-width: 22px; margin-left: 8px; padding: 0 7px; border-radius: 11px;
   background: var(--bad); color: #fff; font-size: 14px; font-weight: 700; line-height: 22px; text-align: center;
 }
+
+/* ---------- Elo rating: profile cards, result line, duel page line ---------- */
+.elo-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; margin-top: 12px; }
+.elo-card {
+  display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 14px 10px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; text-align: center;
+}
+.elo-subject { font-size: 16px; color: var(--muted); }
+.elo-tier { font-family: var(--font-display); font-size: 22px; line-height: 1.2; color: var(--lg2, var(--text)); }
+.elo-tier.unranked { color: var(--muted); font-size: 19px; }
+.elo-card small { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+.elo-gain { margin: 4px 0 8px; }
+.elo-gain strong.up { color: var(--good); }
+.elo-gain strong.down { color: var(--bad); }
+.elo-gain span { color: var(--muted); }
+.elo-vs { margin: 8px 0 0; text-align: center; font-size: .9em; }

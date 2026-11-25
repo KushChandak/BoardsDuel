@@ -204,6 +204,10 @@ CREATE TABLE IF NOT EXISTS duels (
   reason        TEXT NOT NULL,                -- 'completed' or 'forfeit'
   host_xp       INTEGER NOT NULL,             -- XP each player got from this duel
   guest_xp      INTEGER NOT NULL,
+  host_elo_before  REAL,                      -- Elo ratings around this duel (NULL = not rated: bot, double forfeit, older duels)
+  guest_elo_before REAL,
+  host_elo_after   REAL,
+  guest_elo_after  REAL,
   finished_at   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_duels_code   ON duels(code);
@@ -211,6 +215,19 @@ CREATE INDEX IF NOT EXISTS idx_duels_host   ON duels(host);
 CREATE INDEX IF NOT EXISTS idx_duels_guest  ON duels(guest);
 CREATE INDEX IF NOT EXISTS idx_duels_winner ON duels(winner);
 CREATE INDEX IF NOT EXISTS idx_users_xp     ON users(xp);
+
+-- ELO RATINGS: one row per player per subject. A missing row means the player has not
+-- played yet (rating 1000, 0 games). games = rated duels, used for the K-factor and for
+-- hiding the number until a few duels are played. Names are text copies, no foreign key
+-- (like duels). Rows are created by apply_elo() in app.py when a duel finishes.
+CREATE TABLE IF NOT EXISTS ratings (
+  username TEXT NOT NULL,
+  subject  TEXT NOT NULL,
+  rating   REAL NOT NULL DEFAULT 1000,
+  games    INTEGER NOT NULL DEFAULT 0 CHECK (games >= 0),
+  PRIMARY KEY (username, subject)
+);
+CREATE INDEX IF NOT EXISTS idx_ratings_board ON ratings(subject, rating);
 
 -- ============================================================================
 -- SOLO PRACTICE MODE (against the clock)

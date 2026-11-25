@@ -29,8 +29,8 @@ body[data-screen="exam"] .ps-backbar, body[data-screen="result"] .ps-backbar { d
 
 /* ---------- tighter page so the whole setup fits on one screen ---------- */
 
-/* ---------- steps whose control is not a radio: lit from the start ---------- */
-.step.set .step-n { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+/* ---------- steps whose control is not a radio: same grey as the radio steps ---------- */
+.step.set .step-n { background: var(--box); border-color: var(--border-strong); color: var(--muted); }
 .step.set .step-n b { display: none; }
 .step.set .step-n svg { display: block; }
 
