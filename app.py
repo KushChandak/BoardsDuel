@@ -123,6 +123,15 @@ FEED_COMMENTS_PER_HOUR = 30     # most comments one player can write in an hour
 FEED_COMMENTS_SHOWN = 100       # newest comments loaded under one post
 FEED_NOTIFICATIONS = 30         # notifications listed
 
+# Community tab, "players to follow": shown to a player who follows nobody yet. The suggestions are the
+# most ACTIVE players: most duels in the last SUGGEST_DAYS days (against real players, not the bot),
+# then whoever was seen most recently. A random SUGGEST_COUNT of the top SUGGEST_POOL are shown, so
+# every newcomer isn't sent to the same few players.
+SUGGEST_COUNT = 8
+SUGGEST_POOL = 20
+SUGGEST_DAYS = 7
+SUGGEST_SEEN_DAYS = 30          # a player with no recent duel still counts if seen this recently
+
 # Practice bot ("Vs. Bot" mode on the practice page): a computer opponent. Before each question
 # it decides what it will answer and when; the answer is only submitted when somebody polls
 # the duel (see advance), so nothing runs in the background. Its pace and accuracy follow
@@ -3435,6 +3444,42 @@ def community():
     """The Community tab (the page draws the feed and the notifications with its JavaScript)."""
     return render_template("community.html", username=session["username"],
                            comment_max=FEED_COMMENT_MAX)
+
+
+@app.route("/api/suggested-friends")
+@login_required
+def suggested_friends():
+    """Players to follow, for a player who follows nobody yet (anybody else gets an empty list).
+    Banned players, bots, yourself and players you already follow are never suggested."""
+    me = session["username"]
+    with db() as conn:
+        has_follows = conn.execute(
+            "SELECT 1 FROM follows f JOIN users u ON u.username = f.followee "
+            "WHERE f.follower = ? AND u.banned = 0 LIMIT 1", (me,)).fetchone()
+        if has_follows:
+            return no_store(jsonify(suggestions=[]))
+        rows = conn.execute(
+            """WITH recent AS (
+                   SELECT host AS player FROM duels
+                    WHERE finished_at >= datetime('now', :span) AND host != :bot AND guest != :bot
+                   UNION ALL
+                   SELECT guest FROM duels
+                    WHERE finished_at >= datetime('now', :span) AND host != :bot AND guest != :bot),
+               counts AS (SELECT player, COUNT(*) AS n FROM recent GROUP BY player)
+               SELECT u.username, u.xp, u.league, u.last_seen, COALESCE(c.n, 0) AS duels
+                 FROM users u LEFT JOIN counts c ON c.player = u.username
+                WHERE u.banned = 0 AND u.is_bot = 0 AND u.username != :me
+                  AND (c.n > 0 OR u.last_seen >= :since)
+                  AND u.username NOT IN (SELECT followee FROM follows WHERE follower = :me)
+                ORDER BY duels DESC, u.last_seen DESC, u.xp DESC
+                LIMIT :pool""",
+            {"span": f"-{SUGGEST_DAYS} days", "bot": BOT_USERNAME, "me": me,
+             "since": time.time() - SUGGEST_SEEN_DAYS * 86400, "pool": SUGGEST_POOL}).fetchall()
+    picked = random.sample(rows, min(SUGGEST_COUNT, len(rows)))
+    picked.sort(key=lambda r: (r["duels"], r["last_seen"] or 0), reverse=True)
+    return no_store(jsonify(suggestions=[
+        {"username": r["username"], "duels_this_week": r["duels"], "xp": r["xp"],
+         "league": r["league"] or 1, "online": is_online(r["last_seen"])} for r in picked]))
 
 
 @app.route("/api/feed")

@@ -8,6 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/vs-intro.css') }}">
     <style>
       /* make the question harder to copy or save (only stops casual attempts) */
       body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -25,6 +26,8 @@
     </style>
     <script src="{{ url_for('static', filename='js/socket.io.min.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/confetti.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/gsap.min.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/vs-intro.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/duel.js') }}" defer></script>
 </head>
 <body class="center-page">
@@ -32,6 +35,19 @@
         const CODE = {{ code | tojson }};
         const ME = {{ me | tojson }};
     </script>
+
+    {# cinematic V/S intro: hidden until duel.js starts it during the countdown #}
+    <div id="vsIntro" class="vs" aria-hidden="true" hidden>
+      <div class="vs-stage">
+        <div class="vs-half l"></div>
+        <div class="vs-half r"></div>
+        <div class="vs-streaks"></div>
+        <div class="vs-letters"><span class="vs-l vs-v">V</span><span class="vs-l vs-s">S</span></div>
+        <div class="vs-name l"><small>You</small><b id="vsMe"></b></div>
+        <div class="vs-name r"><small>Rival</small><b id="vsOpp"></b></div>
+      </div>
+      <div class="vs-flash"></div>
+    </div>
 
     <main class="stage">
       <header class="scorebar">

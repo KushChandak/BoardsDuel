@@ -70,7 +70,35 @@ function playSound(kind) {
   } else if (kind === "wrong") {                   // low falling buzz
     beep(ctx, 220, 0, 0.25, "sawtooth", 0.12);
     beep(ctx, 160, 0.2, 0.35, "sawtooth", 0.12);
+  } else if (kind === "whoosh") {                  // V/S intro: rising air sweep
+    noise(ctx, 0, 0.65, 0.22, 300, 3200);
+  } else if (kind === "hit") {                     // V/S intro: impact thump
+    beep(ctx, 90, 0, 0.5, "sine", 0.5);
+    beep(ctx, 55, 0, 0.6, "sine", 0.4);
+    noise(ctx, 0, 0.25, 0.25, 2500, 400);
   }
+}
+
+// filtered white noise whose pitch sweeps from f1 to f2 (used for the whoosh and the hit)
+function noise(ctx, start, length, volume, f1, f2) {
+  const n = Math.floor(ctx.sampleRate * length);
+  const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.Q.value = 1.2;
+  const gain = ctx.createGain();
+  const t = ctx.currentTime + start;
+  filter.frequency.setValueAtTime(f1, t);
+  filter.frequency.exponentialRampToValueAtTime(f2, t + length);
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(volume, t + length * 0.4);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  src.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+  src.start(t);
 }
 
 const soundBtn = $("soundBtn");
@@ -99,6 +127,8 @@ function render(s) {
   $("qLabel").textContent = "Question " + (s.display_no || s.question_no) + " of " + s.total;
 
   if (s.phase === "countdown") {
+    // cinematic V/S intro, synced to the server's countdown (see vs-intro.js)
+    if (window.VSIntro) VSIntro.start(s.seconds_to_start, ME, s.opponent);
     $("countdownBox").hidden = false;
     $("questionBox").hidden = true;
     $("timer").textContent = "";
@@ -108,6 +138,7 @@ function render(s) {
 
   $("countdownBox").hidden = true;
   $("questionBox").hidden = false;
+  if (window.VSIntro) VSIntro.end();               // safety: never leave the intro over a live question
 
   if (s.question_no !== lastQ) {                  // a new question started
     lastQ = s.question_no;
@@ -209,6 +240,7 @@ function renderTimer() {                           // runs 5 times a second
   const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
   if (state.phase === "countdown") {
     const big = $("countdown");
+    if (window.VSIntro) VSIntro.tick((deadline - Date.now()) / 1000);
     big.textContent = left > 0 ? left : "Go!";
     big.classList.toggle("go", left <= 0);
   } else if (state.phase === "question") {
@@ -325,14 +357,16 @@ const BOT_WORKING = ["Reading the question", "Thinking", "Applying the concept",
 const BOT_WON  = ["Got it!", "Easy one", "Yes!"];
 const BOT_LOST = ["Well played", "Nice one", "Ah, you got me"];
 const BOT_NONE = ["Tough one", "Hmm..."];
-const BOT_STEP = 4;        // seconds each "working" message stays
+const BOT_FIRST = 8;       // seconds "Reading the question" stays (the first message)
+const BOT_STEP = 9;        // seconds each later "working" message stays (was 4: too fast)
 
 function botMessage() {
   const s = state;
   if (!s || !s.vs_bot) return "";
   const pick = (list) => list[s.question_no % list.length];     // same question = same remark
   if (s.phase === "question") {
-    const step = Math.floor(Math.max(0, Date.now() - qStartMs) / 1000 / BOT_STEP);
+    const secs = Math.max(0, Date.now() - qStartMs) / 1000;
+    const step = secs < BOT_FIRST ? 0 : 1 + Math.floor((secs - BOT_FIRST) / BOT_STEP);
     // always start with "Reading the question", then go through the others in turn
     const i = step === 0 ? 0 : 1 + ((step - 1 + s.question_no) % (BOT_WORKING.length - 1));
     return BOT_WORKING[i] + "...";
