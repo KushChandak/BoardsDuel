@@ -77,6 +77,31 @@ function slide(ctx, from, to, start, length, type, volume) {
   osc.stop(t + length + 0.05);
 }
 
+// a burst of noise through a sweeping band-pass (the V/S intro's whoosh and impact)
+function noise(ctx, start, length, from, to, volume) {
+  const size = Math.max(1, Math.floor(ctx.sampleRate * length));
+  const buf = ctx.createBuffer(1, size, ctx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < size; i++) data[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  const filter = ctx.createBiquadFilter();
+  filter.type = "bandpass";
+  filter.Q.value = 0.8;
+  const t = ctx.currentTime + start;
+  filter.frequency.setValueAtTime(from, t);
+  filter.frequency.exponentialRampToValueAtTime(to, t + length);
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, t);
+  gain.gain.exponentialRampToValueAtTime(volume, t + length * 0.35);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+  src.start(t);
+  src.stop(t + length + 0.05);
+}
+
 function playSound(kind) {
   if (!soundOn) return;
   const ctx = getAudio();
@@ -87,6 +112,11 @@ function playSound(kind) {
   } else if (kind === "wrong") {                   // soft two-step "uh-oh": a falling slide, no harsh buzz
     slide(ctx, 330, 247, 0, 0.22, "triangle", 0.2);
     slide(ctx, 247, 165, 0.2, 0.38, "triangle", 0.2);
+  } else if (kind === "whoosh") {                  // V/S intro: the letters flying in
+    noise(ctx, 0, 0.3, 300, 2600, 0.07);
+  } else if (kind === "hit") {                     // V/S intro: the letters collide
+    noise(ctx, 0, 0.16, 1800, 120, 0.16);
+    slide(ctx, 190, 55, 0, 0.28, "sine", 0.26);
   }
 }
 

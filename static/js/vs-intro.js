@@ -3,8 +3,9 @@
 // left before question 1, so both players see the same frame at the same moment, and a page reload
 // in the middle of the intro jumps to the right point instead of restarting.
 //
-//   countdown (COUNTDOWN_SECONDS in app.py = 10)
-//   |-- spare --|------ intro: 5s ------|--- 3 · 2 · 1 · Go! (the old countdown) ---|
+//   countdown (COUNTDOWN_SECONDS in app.py = 8)
+//   |------ intro: 5s ------|--- 3 · 2 · 1 · Go! (the old countdown) ---|
+// Keep the countdown at least INTRO + TAIL (8) or the film is skipped (see start()).
 (function () {
   "use strict";
 
@@ -100,7 +101,7 @@
     var available = secondsToStart - TAIL;
     if (available < 1.5) {                                // too late to show anything useful
       if (window.console) console.warn("V/S intro skipped: only " + secondsToStart.toFixed(1) +
-        "s of countdown. Set COUNTDOWN_SECONDS = 10 in app.py and restart the server.");
+        "s of countdown. Set COUNTDOWN_SECONDS = 8 in app.py and restart the server.");
       return;
     }
 

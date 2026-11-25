@@ -15,7 +15,8 @@ loop live in `app.py`; schema in `database/schema.sql`; browser code in
   `questions.csv`. `python make_admin.py <name>` grants admin.
 - A new column goes in three places: `database/schema.sql`, `init_db.py`, and
   app.py's runtime checks (`check_schema()`, `add_theme_column()` called from
-  `check_account()`).
+  `check_account()`). New tables go in `schema.sql` — `init_db.py` executes the
+  whole file (the Elo `ratings` table works this way).
 
 ## Architecture
 
@@ -35,6 +36,15 @@ loop live in `app.py`; schema in `database/schema.sql`; browser code in
   duel player actions — `duel_answer`, `duel_skip`, `duel_report`, `duel_react` —
   are not token-protected; nor are practice, notebook or daily POSTs. Player
   actions stay HTTP POSTs, not socket events.
+- Elo ratings: one `ratings` row per (username, subject). `apply_elo()` runs from
+  `on_duel_finished()` in the same transaction and copies before/after to the
+  `duels` elo columns. Bot matches are unrated; the five tier names are labels
+  only. Badge sprites come from `_elo_icons.html` (include it once at the top of
+  `<body>` on pages that show a tier).
+- Quick match: `/find` only claims a waiting host within `ELO_WINDOW_START` plus
+  `ELO_WINDOW_GROWTH` per second the host has waited, closest rating first.
+- Suggested friends: `/api/suggested-friends` returns an empty list once you
+  follow somebody; `suggested-friends.js` fills the Community panel.
 - `/api/lobby`, `/api/invites`, `/api/feed/unread` are fallbacks only; don't add
   new polling endpoints.
 - Socket handlers re-check auth/banned themselves (`_socket_me`,
@@ -44,13 +54,18 @@ loop live in `app.py`; schema in `database/schema.sql`; browser code in
   feed badge reuse it) and falls back to `/api/ping` if socket.io fails to load.
   `duel.js` opens its own socket because `duel.html` is standalone.
 - Scripts are `defer`, so document order matters: `socket.io.min.js` must come
-  before `presence.js` and any page script that calls `io(...)`.
+  before `presence.js` and any page script that calls `io(...)`; `gsap.min.js`
+  before `vs-intro.js` (the intro falls back to the plain countdown without it).
 
 ## Don't
 
 - Don't "convert" the local-only timers: `renderTimer` in `duel.js` (redraw
   only, 5×/s), the `daily.js` countdown, the `practice.js` clock. They never
   drive game state.
+- Don't make the animations authoritative: `vs-intro.js` only draws the
+  server's countdown (`VSIntro.tick`), and `result.js` only animates counters
+  and bars.
+- Don't rate bot matches, and don't write `ratings` outside `apply_elo()`.
 - Don't add DB schema changes casually; the WebSocket conversion added none.
 - Don't trust client-sent state; recompute from `lobbies` + `answers`.
 - Don't run more than one process/instance of the app (a second
@@ -63,12 +78,15 @@ loop live in `app.py`; schema in `database/schema.sql`; browser code in
 ## Feature map
 
 - Duels: `/duel/<code>`; API `/api/duel/<code>/...`: state, answer, skip, report, react. Invites: `/challenge/<username>`, `/api/invites`, accept/decline; rematch via `/result/<code>/rematch`.
+- Elo: `get_rating` / `apply_elo` / `rating_card`; shown on `/profile`, the duel header (`duel()` passes `elo_vs`) and `/result/<code>`.
+- Result screen: `/result/<code>` (server-rendered; `result.js` animates the numbers and bars) with XP, stats and the rating change.
 - Leagues and leaderboard: `/leaderboard` (the board IS the league), `/league`; XP per duel on `/profile`.
-- Solo practice: `/practice/solo`; practice bot: `/practice/bot` + `/duel/bot/start`.
+- Solo practice: `/practice/solo`; practice bot: `/practice/bot` + `/duel/bot/start` (unrated).
 - Notebook: `/notebook`; the rest is the `/api/notebook*` routes.
 - Daily: `/api/daily`, `/api/daily/answer`.
-- Feed: `/community`, `/api/feed`, plus `/api/feed/<id>/cheer`, comments and `/api/feed/seen`.
-- Profile & follow: `/profile`, `/profile/<username>`, `/follow`/`/unfollow/<username>`.
+- Feed and Community: `/community`, `/api/feed`, `/api/feed/<id>/cheer`, comments, `/api/feed/seen`, `/api/suggested-friends`.
+- Profile & follow: `/profile`, `/profile/<username>`, `/follow`/`/unfollow/<username>`; the heatmap shows one month at a time (`HEAT_WEEKS` of data).
+- Shell: `_nav.html` (page menu, theme toggle, Discord link) is included by most pages; `duel.html`/`lobby.html` are standalone.
 - Admin: `/admin`, `/admin/player/<username>` (ban/unban/delete/review), `/admin/leagues/unlock`.
 
 ## Verify
@@ -83,3 +101,5 @@ loop live in `app.py`; schema in `database/schema.sql`; browser code in
 - Finish a duel with two accounts, press Rematch: the invite popup (`duel_invites`,
   `/api/invites/<id>/accept|decline`) must appear on the other account, and accept
   and decline must both work.
+- Finish a rated duel (not vs bot): the result page shows the Elo delta and tier,
+  `/profile` shows the new per-subject rating, and a bot match moves neither.

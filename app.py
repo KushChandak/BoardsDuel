@@ -22,7 +22,8 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "duel.db")
 
 # ---------------------------------------------------------------- settings
-COUNTDOWN_SECONDS = 4      # "get ready" before question 1
+COUNTDOWN_SECONDS = 10      # "get ready" before question 1. The first 5s are the V/S intro
+                           # (static/js/vs-intro.js) and the last 3s are the 3·2·1·Go countdown.
 REVEAL_SECONDS = 4         # pause after a question to show the answer
 FORFEIT_SECONDS = 20       # a player who stops responding this long loses
 # There is NO time limit per question: first correct answer wins the point.
