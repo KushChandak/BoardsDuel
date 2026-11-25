@@ -12,6 +12,7 @@
 </head>
 <body>
     {% include "_league_icons.html" %}
+    {% include "_elo_icons.html" %}
     {% include "_nav.html" %}
     <h1>{{ user.username }}</h1>
     <p class="subtitle presence-line {{ 'on' if online else 'off' }}"><span class="pdot {{ 'on' if online else 'off' }}" aria-hidden="true"></span>{{ 'Online' if online else 'Offline' }}</p>
@@ -112,7 +113,7 @@
           <div class="rank{% if rank in (1, 2, 3) %} rank-{{ rank }}{% endif %}"><strong>{{ "#" ~ rank if rank else "-" }}</strong><small>Rank</small>
             {% if rank in (1, 2, 3) %}
             {# crown in the medal colour (gold / silver / bronze comes from the rank-1/2/3 class) #}
-            <svg class="crown" viewBox="0 0 24 24" aria-hidden="true">
+            <svg class="crown" viewBox="0 0 64 64" aria-hidden="true">
               <defs>
                 <linearGradient id="crown-grad" x1="0" y1="0" x2="1" y2="1">
                   <stop offset="0" style="stop-color: var(--m1)" />
@@ -135,10 +136,10 @@
         {% if ratings %}
         <div class="elo-row" role="list" aria-label="Skill ratings">
           {% for r in ratings %}
-          <div class="elo-card{% if r.ranked %} lg-{{ r.tier }}{% endif %}" role="listitem">
+          <div class="elo-card{% if r.ranked %} el-{{ r.tier }}{% endif %}" role="listitem">
             <span class="elo-subject">{{ r.subject|capitalize }}</span>
             {% if r.ranked %}
-              <strong class="elo-tier">{{ r.tier_name }}</strong>
+              <strong class="elo-tier"><svg class="el-icon sm" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ r.tier }}"/></svg>{{ r.tier_name }}</strong>
               <small>{{ r.rating }}</small>
             {% else %}
               <strong class="elo-tier unranked">Unranked</strong>

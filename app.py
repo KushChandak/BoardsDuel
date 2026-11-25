@@ -1713,20 +1713,90 @@ def result(code):
             e = conn.execute("SELECT host, host_elo_before, host_elo_after, guest_elo_before, guest_elo_after "
                              "FROM duels WHERE id = ?", (rec["id"],)).fetchone()
             if e is not None and e["host_elo_before"] is not None:
-                mine = rec["host"] == me
-                before, after = ((e["host_elo_before"], e["host_elo_after"]) if mine
+                is_host = rec["host"] == me
+                before, after = ((e["host_elo_before"], e["host_elo_after"]) if is_host
                                  else (e["guest_elo_before"], e["guest_elo_after"]))
-                elo = rating_card(d["subject"], after, get_rating(conn, me, d["subject"])[1])
+                opp_before, opp_after = ((e["guest_elo_before"], e["guest_elo_after"]) if is_host
+                                         else (e["host_elo_before"], e["host_elo_after"]))
+                subj = d["subject"]
+                my_games = get_rating(conn, me, subj)[1]
+                opp_games = get_rating(conn, opponent, subj)[1]
+                elo = rating_card(subj, after, my_games)
                 elo["delta"] = int(round(after - before))
+                elo["before"] = int(round(before))
+                old_no, old_name = elo_tier(before)
+                elo["tier_before"] = old_name
+                elo["promoted"] = elo["tier"] > old_no
+                elo["demoted"] = elo["tier"] < old_no
+                both_ranked = my_games >= ELO_RANKED_AFTER and opp_games >= ELO_RANKED_AFTER
+                elo["win_chance"] = (round(100 / (1 + 10 ** ((opp_before - before) / 400)))
+                                     if both_ranked else None)
+                elo["opp"] = {"name": opponent, "ranked": opp_games >= ELO_RANKED_AFTER,
+                              "tier": elo_tier(opp_after)[0], "tier_name": elo_tier(opp_after)[1], "games": opp_games}
+                elo["segments"] = elo_segments(before, after)
+                nxt = next((t for t in reversed(ELO_TIERS) if t[0] > after), None)
+                elo["next"] = ({"name": nxt[2], "low": nxt[0], "to_go": int(math.ceil(nxt[0] - after))}
+                               if nxt else None)
+    elo_now = None                             # not rated (bot match etc.): still show where the player stands
+    if elo is None:
+        with db() as conn:
+            cur_rating, cur_games = get_rating(conn, me, d["subject"])
+        elo_now = rating_card(d["subject"], cur_rating, cur_games)
+        if elo_now["ranked"]:
+            elo_now["segments"] = elo_segments(cur_rating, cur_rating)
+            nxt_now = next((t for t in reversed(ELO_TIERS) if t[0] > cur_rating), None)
+            elo_now["next"] = ({"name": nxt_now[2], "low": nxt_now[0], "to_go": int(math.ceil(nxt_now[0] - cur_rating))}
+                               if nxt_now else None)
+    with db() as conn:
+        ratings = rating_summary(conn, me)       # one card per subject, for the "your ratings" list
     if opponent == BOT_USERNAME:               # a bot match is not in duels: its XP is in bot_xp
         with db() as conn:
             paid = conn.execute("SELECT xp, xp_full FROM bot_xp WHERE lobby_id = ? AND username = ?",
                                 (d["id"], me)).fetchone()
         xp_gain = paid["xp"] if paid else None
-        xp_note = f"Bot matches pay {round(BOT_XP_FACTOR * 100)}% of the usual XP."
+        xp_note = ""                           # only worth a line when the daily limit cut the payout
         if paid and paid["xp"] < paid["xp_full"]:
-            xp_note += (f" You've reached today's limit of {BOT_XP_DAILY_CAP} XP from bot matches, "
-                        "so this one paid " + ("less." if paid["xp"] else "nothing."))
+            xp_note = (f"You've reached today's limit of {BOT_XP_DAILY_CAP} XP from bot matches, "
+                       "so this one paid " + ("less." if paid["xp"] else "nothing."))
+    # extra numbers for the result screen: totals, accuracy, rank and weekly league
+    with db() as conn:
+        urow = conn.execute("SELECT xp, league, league_xp FROM users WHERE username = ?", (me,)).fetchone()
+        answered, correct_n = conn.execute(
+            "SELECT COUNT(*), COALESCE(SUM(is_correct), 0) FROM answers WHERE lobby_id = ? AND username = ?",
+            (d["id"], me)).fetchone()
+        xp_now = urow["xp"] if urow else 0
+        my_rank = rank_of(conn, xp_now)
+        league_tick(conn)
+        linfo = league_info(conn)
+        my_tier = urow["league"] if urow else 1
+        lb = build_league_board(conn, me, my_tier, linfo)
+        league_name = lb["name"]
+    stats = {"correct": int(correct_n), "answered": int(answered),
+             "questions": sum(1 for r in rows if not r["skipped"]),
+             "accuracy": round(100 * correct_n / answered) if answered else 0,
+             "rank": my_rank, "total_xp": xp_now,
+             "league": league_name, "league_xp": urow["league_xp"] if urow else 0,
+             "league_open": linfo["open_count"] > 1}
+    # league section: ladder, place, zone, and how far the promotion / safety line is
+    board = lb["board"]
+    mine_b = next((b for b in board if b["me"]), None)
+    my_wxp = urow["league_xp"] if urow else 0
+    up_n, down_n = lb["promote_count"], lb["demote_count"]
+    cutoff = board[up_n - 1]["league_xp"] if up_n and len(board) >= up_n else None
+    safe = board[len(board) - down_n - 1]["league_xp"] if down_n and len(board) > down_n else None
+    zone = mine_b["zone"] if mine_b else None
+    league = {"info": linfo, "tier": my_tier, "name": lb["name"], "players": lb["players"], "active": lb["active"],
+              "place": mine_b["rank"] if mine_b else None, "zone": zone, "xp": my_wxp,
+              "gain": int(xp_gain or 0), "promote_count": up_n, "demote_count": down_n,
+              "can_promote": lb["can_promote"], "can_demote": lb["can_demote"],
+              "needs_active": lb["needs_active"], "min_active": lb["min_active"],
+              "next_name": next((l["name"] for l in linfo["leagues"] if l["tier"] == my_tier + 1), None),
+              "cutoff": cutoff, "to_promo": max(0, cutoff - my_wxp + 1) if cutoff is not None and zone != "up" else 0,
+              "to_safe": max(0, safe - my_wxp + 1) if safe is not None and zone == "down" else 0,
+              "bar_pct": round(min(100, 100 * my_wxp / cutoff), 1) if cutoff else None,
+              "before_pct": round(min(100, 100 * max(0, my_wxp - int(xp_gain or 0)) / cutoff), 1) if cutoff else None,
+              "promote_pct": round(LEAGUE_PROMOTE_SHARE * 100), "demote_pct": round(LEAGUE_DEMOTE_SHARE * 100),
+              "seconds_left": linfo["seconds_left"]}
     if d["winner"] is None:
         headline, outcome = "It's a draw", "draw"
     elif d["winner"] == me:
@@ -1740,11 +1810,25 @@ def result(code):
                 else "Both players left.")
     return render_template("result.html", code=code, me=me, opponent=opponent or "Opponent",
                            my_pts=my_pts, opp_pts=opp_pts, headline=headline, outcome=outcome,
-                           note=note, rows=rows, xp_gain=xp_gain, xp_note=xp_note, reported=reported, elo=elo,
-                           vs_bot=opponent == BOT_USERNAME)
+                           note=note, rows=rows, xp_gain=xp_gain, xp_note=xp_note, reported=reported, elo=elo, elo_now=elo_now,
+                           vs_bot=opponent == BOT_USERNAME, stats=stats, league=league, ratings=ratings, subject=d["subject"],
+                           xp_win=XP_WIN, xp_draw=XP_DRAW, xp_correct=XP_PER_CORRECT)
 
 
 # ---------------------------------------------------------------- XP, leaderboard, profile
+def elo_segments(before, after):
+    """The five Elo tiers as bar segments with how full each is before and after this duel (0-100)."""
+    lows = [t[0] for t in reversed(ELO_TIERS)]                   # 0, 900, 1100, 1300, 1500
+    names = [(t[1], t[2]) for t in reversed(ELO_TIERS)]
+    shown_low = [600] + lows[1:]                                  # the lowest tier is drawn from 600
+    ends = lows[1:] + [lows[-1] + 200]                            # the top tier is drawn up to +200
+    def pct(r, lo, hi):
+        return round(max(0.0, min(1.0, (r - lo) / (hi - lo))) * 100, 1)
+    return [{"tier": names[i][0], "name": names[i][1], "low": lows[i],
+             "before_pct": pct(before, shown_low[i], ends[i]), "after_pct": pct(after, shown_low[i], ends[i])}
+            for i in range(len(lows))]
+
+
 def rank_of(conn, xp):
     """Position on the all-time leaderboard (ties share a rank). None until you have XP."""
     if not xp or xp <= 0:
