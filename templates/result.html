@@ -23,6 +23,15 @@
         {% if note %}<p>{{ note }}</p>{% endif %}
         {% if xp_gain is defined and xp_gain is not none %}<p><strong>+{{ xp_gain }} XP</strong></p>{% endif %}
         {% if xp_note %}<p>{{ xp_note }}</p>{% endif %}
+        {# rating change of this duel (only for a rated duel against a player, not the bot) #}
+        {% if elo %}
+        <p class="elo-gain">
+          <strong class="{{ 'up' if elo.delta > 0 else 'down' if elo.delta < 0 else '' }}">{{ '+' if elo.delta > 0 }}{{ elo.delta }} rating</strong>
+          in {{ elo.subject|capitalize }}
+          {% if elo.ranked %}<span>&middot; {{ elo.tier_name }} ({{ elo.rating }})</span>
+          {% else %}<span>&middot; {{ elo.to_go }} more rated {{ 'duel' if elo.to_go == 1 else 'duels' }} to get your rank</span>{% endif %}
+        </p>
+        {% endif %}
         <div class="score {{ outcome if outcome != 'draw' }}">
           {{ my_pts }} : {{ opp_pts }}
           <small>{{ me }} vs {{ opponent }}</small>

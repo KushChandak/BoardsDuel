@@ -67,6 +67,18 @@ XP_REPEAT_FULL = 3
 XP_REPEAT_HALF = 6
 REPEAT_WINDOW_HOURS = 24
 
+# Elo ratings (one rating per player per subject, see apply_elo)
+ELO_START = 1000            # rating of a player with no rated duels yet
+ELO_FLOOR = 100             # a rating never drops below this
+ELO_K_NEW = 40              # how far one duel can move a rating, for a player's first duels ...
+ELO_K = 24                  # ... and afterwards
+ELO_PROVISIONAL = 15        # rated duels that count as "first duels"
+ELO_RANKED_AFTER = 5        # the rating number and tier are hidden until this many rated duels (early ratings jump around)
+ELO_TIERS = ((1500, 5, "Master"), (1300, 4, "Expert"), (1100, 3, "Contender"),
+             (900, 2, "Challenger"), (0, 1, "Aspirant"))      # (lowest rating, tier number, name): names only, no separate queues
+ELO_WINDOW_START = 100      # quick match: a waiting host only takes a player within this many rating points ...
+ELO_WINDOW_GROWTH = 10      # ... plus this many more for every second the host has waited
+
 # Following (friends)
 FOLLOW_LIMIT = 500         # most players one account can follow
 FOLLOWS_PER_PAGE = 20      # rows per page on the followers / following lists
@@ -372,6 +384,9 @@ def check_schema():
                          "Stop the app and run:  python init_db.py\n")
     if "is_bot" not in user_cols or "bot_plans" not in tables:
         raise SystemExit("\nThe practice bot column/table are missing.\n"
+                         "Stop the app and run:  python init_db.py\n")
+    if "ratings" not in tables or "host_elo_after" not in duel_cols:
+        raise SystemExit("\nThe Elo rating table/columns are missing.\n"
                          "Stop the app and run:  python init_db.py\n")
     missing = []
     if "grade" not in q_cols:
@@ -697,21 +712,30 @@ def find():
     me = session["username"]
     try:
         with db() as conn:
-            for _ in range(5):
-                cand = conn.execute(
-                    """SELECT code FROM lobbies
-                       WHERE is_public = 1 AND subject = ? AND num_questions = ?
-                         AND syllabus = ?
-                         AND status = 'waiting' AND guest_id IS NULL
-                         AND host_id != ? AND host_seen > ?
-                       ORDER BY id LIMIT 1""",
-                    (subject, amount, syllabus, me, time.time() - HOST_FRESH_SECONDS),
-                ).fetchone()
-                if cand is None:
-                    break
-                if claim_lobby(conn, cand["code"], me):
-                    return redirect(url_for("lobby", code=cand["code"]))
-                # someone else took it first: look again
+            # Skill-based matching: only hosts whose rating is close to mine. The longer a host has
+            # waited, the wider the gap they accept (ELO_WINDOW_START + ELO_WINDOW_GROWTH per second),
+            # so nobody waits forever. Among the fits, the closest rating goes first.
+            my_rating = get_rating(conn, me, subject)[0]
+            rows = conn.execute(
+                """SELECT code, host_id, (julianday('now') - julianday(created_at)) * 86400 AS waited
+                   FROM lobbies
+                   WHERE is_public = 1 AND subject = ? AND num_questions = ?
+                     AND syllabus = ?
+                     AND status = 'waiting' AND guest_id IS NULL
+                     AND host_id != ? AND host_seen > ?
+                   ORDER BY id LIMIT 50""",
+                (subject, amount, syllabus, me, time.time() - HOST_FRESH_SECONDS),
+            ).fetchall()
+            fits = []
+            for row in rows:
+                gap = abs(get_rating(conn, row["host_id"], subject)[0] - my_rating)
+                if gap <= ELO_WINDOW_START + ELO_WINDOW_GROWTH * max(0, row["waited"]):
+                    fits.append((gap, row["code"]))
+            fits.sort(key=lambda f: f[0])            # stable: equal gaps keep the oldest lobby first
+            for _gap, code in fits[:5]:
+                if claim_lobby(conn, code, me):
+                    return redirect(url_for("lobby", code=code))
+                # someone else took it first: try the next one
             code = create_lobby(conn, me, subject, amount, syllabus, public=1)
             return redirect(url_for("lobby", code=code))
     except NotEnoughQuestions:
@@ -998,6 +1022,70 @@ def pay_bot_duel(conn, d, winner, reason):
         add_xp(conn, human, paid, league=True)
 
 
+def get_rating(conn, username, subject):
+    """(rating, rated duels so far) for one player in one subject. A player with no row yet
+    starts at ELO_START with 0 duels."""
+    r = conn.execute("SELECT rating, games FROM ratings WHERE username = ? AND subject = ?",
+                     (username, subject)).fetchone()
+    return (r["rating"], r["games"]) if r else (ELO_START, 0)
+
+
+def apply_elo(conn, duel_id, host, guest, subject, winner, reason, factor):
+    """Moves both players' rating in this subject after a duel and saves the before/after
+    numbers on the duels row (for the result page).
+
+      expected = 1 / (1 + 10 ** ((opponent - you) / 400))      your predicted chance to win
+      new      = old + K * (result - expected)                 result: win 1, draw 0.5, loss 0
+
+    K is ELO_K_NEW for a player's first ELO_PROVISIONAL duels, then ELO_K, and is multiplied by
+    `factor` (the repeat-opponent guard: factor 0 = no rating change at all). Nothing happens
+    when both players left (no winner and the duel was not completed)."""
+    if factor == 0 or (winner is None and reason != "completed"):
+        return
+    rating_h, games_h = get_rating(conn, host, subject)
+    rating_g, games_g = get_rating(conn, guest, subject)
+    expected_h = 1 / (1 + 10 ** ((rating_g - rating_h) / 400))
+    result_h = 0.5 if winner is None else (1.0 if winner == host else 0.0)
+
+    def k_for(games):
+        return (ELO_K_NEW if games < ELO_PROVISIONAL else ELO_K) * factor
+
+    new_h = max(ELO_FLOOR, rating_h + k_for(games_h) * (result_h - expected_h))
+    new_g = max(ELO_FLOOR, rating_g + k_for(games_g) * ((1 - result_h) - (1 - expected_h)))
+    for user, new, games in ((host, new_h, games_h), (guest, new_g, games_g)):
+        conn.execute("INSERT INTO ratings (username, subject, rating, games) VALUES (?, ?, ?, ?) "
+                     "ON CONFLICT (username, subject) DO UPDATE SET rating = excluded.rating, "
+                     "games = excluded.games", (user, subject, new, games + 1))
+    conn.execute("UPDATE duels SET host_elo_before = ?, guest_elo_before = ?, host_elo_after = ?, "
+                 "guest_elo_after = ? WHERE id = ?", (rating_h, rating_g, new_h, new_g, duel_id))
+
+
+def elo_tier(rating):
+    """(tier number 1-5, tier name) for a rating. Only a label: matchmaking uses the rating itself."""
+    for lowest, number, name in ELO_TIERS:
+        if rating >= lowest:
+            return number, name
+    return ELO_TIERS[-1][1], ELO_TIERS[-1][2]
+
+
+def rating_card(subject, rating, games):
+    """What a page shows for one subject. The number and tier are only given once the player has
+    ELO_RANKED_AFTER rated duels (ranked); before that `to_go` says how many are still needed."""
+    tier, tier_name = elo_tier(rating)
+    ranked = games >= ELO_RANKED_AFTER
+    return {"subject": subject, "rating": int(round(rating)), "games": games, "ranked": ranked,
+            "tier": tier, "tier_name": tier_name, "to_go": max(0, ELO_RANKED_AFTER - games)}
+
+
+def rating_summary(conn, username):
+    """One rating_card per subject (a subject never played counts as 0 duels at ELO_START)."""
+    out = []
+    for subject in SUBJECTS:
+        rating, games = get_rating(conn, username, subject)
+        out.append(rating_card(subject, rating, games))
+    return out
+
+
 def on_duel_finished(conn, d, winner, reason):
     """Called exactly once per duel, the moment it finishes (inside the same
     database transaction). Records the duel in the permanent history and pays out XP.
@@ -1006,7 +1094,8 @@ def on_duel_finished(conn, d, winner, reason):
       that player answered correctly, even if they lose the duel.
 
     If the same two players have already played several duels in the last day,
-    the XP is cut (see repeat_factor), so a pair can't farm each other.
+    the XP is cut (see repeat_factor), so a pair can't farm each other. The same factor
+    scales the Elo change (apply_elo).
     """
     host, guest = d["host_id"], d["guest_id"]
     if host is None or guest is None:      # a player's account was deleted mid-duel
@@ -1045,6 +1134,7 @@ def on_duel_finished(conn, d, winner, reason):
         duel_id = cur.lastrowid                # the id of the duel row just saved
         add_xp(conn, host, host_xp)            # all-time XP and this week's league XP
         add_xp(conn, guest, guest_xp)
+        apply_elo(conn, duel_id, host, guest, d["subject"], winner, reason, factor)   # skill rating, same transaction
         check_answer_speed(conn, d["id"], host)       # flag only, no effect on the result
         check_answer_speed(conn, d["id"], guest)
         # A post in the Community feed: only for a decided, completed duel, and not when the
@@ -1386,7 +1476,14 @@ def duel(code):
         return redirect(url_for("lobby", code=code))
     if d["status"] == "finished":
         return redirect(url_for("result", code=code))
-    return render_template("duel.html", code=code, me=me)
+    elo_vs = None
+    opp = d["guest_id"] if me == d["host_id"] else d["host_id"]
+    if opp and opp != BOT_USERNAME:                # a bot match is not rated
+        with db() as conn:
+            elo_vs = {"subject": d["subject"], "opponent": opp,
+                      "me": rating_card(d["subject"], *get_rating(conn, me, d["subject"])),
+                      "opp": rating_card(d["subject"], *get_rating(conn, opp, d["subject"]))}
+    return render_template("duel.html", code=code, me=me, elo_vs=elo_vs)
 
 
 @app.route("/api/duel/<code>/state")
@@ -1601,6 +1698,17 @@ def result(code):
             earlier = repeat_count(conn, me, opponent, before_id=rec["id"], at=rec["finished_at"])
             xp_note = repeat_note(opponent, earlier)
     xp_gain = None if rec is None else (rec["host_xp"] if rec["host"] == me else rec["guest_xp"])
+    elo = None                                 # the rating change, when this duel was rated
+    if rec is not None and opponent and opponent != BOT_USERNAME:
+        with db() as conn:
+            e = conn.execute("SELECT host, host_elo_before, host_elo_after, guest_elo_before, guest_elo_after "
+                             "FROM duels WHERE id = ?", (rec["id"],)).fetchone()
+            if e is not None and e["host_elo_before"] is not None:
+                mine = rec["host"] == me
+                before, after = ((e["host_elo_before"], e["host_elo_after"]) if mine
+                                 else (e["guest_elo_before"], e["guest_elo_after"]))
+                elo = rating_card(d["subject"], after, get_rating(conn, me, d["subject"])[1])
+                elo["delta"] = int(round(after - before))
     if opponent == BOT_USERNAME:               # a bot match is not in duels: its XP is in bot_xp
         with db() as conn:
             paid = conn.execute("SELECT xp, xp_full FROM bot_xp WHERE lobby_id = ? AND username = ?",
@@ -1623,7 +1731,7 @@ def result(code):
                 else "Both players left.")
     return render_template("result.html", code=code, me=me, opponent=opponent or "Opponent",
                            my_pts=my_pts, opp_pts=opp_pts, headline=headline, outcome=outcome,
-                           note=note, rows=rows, xp_gain=xp_gain, xp_note=xp_note, reported=reported,
+                           note=note, rows=rows, xp_gain=xp_gain, xp_note=xp_note, reported=reported, elo=elo,
                            vs_bot=opponent == BOT_USERNAME)
 
 
@@ -1834,7 +1942,7 @@ def build_profile(conn, username, viewer=None):
             "correct": st["correct"], "history": duel_history(conn, username),
             "practice": build_practice(conn, username), "activity": build_activity(conn, username),
             "heat": build_heat(conn, username),
-            "followers": followers, "following": following,
+            "followers": followers, "following": following, "ratings": rating_summary(conn, username),
             "i_follow": False, "follows_me": False,
             # leagues_open: with only Bronze open every player is in it, so a page may hide the badge
             "league_tier": user["league"], "leagues_open": league["open_count"],

@@ -40,6 +40,11 @@
         <div class="player right"><span class="pts" id="oppScore">0</span><span class="name" id="oppName"></span><span class="bubble theirs" id="oppBubble" hidden></span></div>
       </header>
 
+      {# both players' skill tiers in this subject (not shown in a bot match) #}
+      {% if elo_vs %}
+      <p class="feedback elo-vs">{{ elo_vs.subject|capitalize }} rating: you {{ elo_vs.me.tier_name if elo_vs.me.ranked else 'Unranked' }} &middot; {{ elo_vs.opponent }} {{ elo_vs.opp.tier_name if elo_vs.opp.ranked else 'Unranked' }}</p>
+      {% endif %}
+
       <p id="botNote" class="feedback" hidden>Practice match against the bot. It pays reduced XP</p>
 
       <section id="countdownBox" class="bigcard">

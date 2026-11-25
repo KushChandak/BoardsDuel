@@ -130,6 +130,25 @@
         </div>
         {% if rank is none %}<p>No rank yet: XP comes from finishing duels.</p>{% endif %}
 
+        {# ---- skill ratings (Elo), one per subject. The tier name is the headline, the number is small.
+             Before ELO_RANKED_AFTER rated duels a subject shows "Unranked" and how many are still needed. ---- #}
+        {% if ratings %}
+        <div class="elo-row" role="list" aria-label="Skill ratings">
+          {% for r in ratings %}
+          <div class="elo-card{% if r.ranked %} lg-{{ r.tier }}{% endif %}" role="listitem">
+            <span class="elo-subject">{{ r.subject|capitalize }}</span>
+            {% if r.ranked %}
+              <strong class="elo-tier">{{ r.tier_name }}</strong>
+              <small>{{ r.rating }}</small>
+            {% else %}
+              <strong class="elo-tier unranked">Unranked</strong>
+              <small>{{ r.to_go }} more rated {{ 'duel' if r.to_go == 1 else 'duels' }}</small>
+            {% endif %}
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+
         {# invite link: only on your OWN profile, never on other players' #}
         {% if is_self and invite %}{% with show_stats = true %}{% include "_invite.html" %}{% endwith %}{% endif %}
 
@@ -726,8 +745,8 @@
 })();
     </script>
 
-    {# green activity calendars: questions solved per day, one square a day (like GitHub). Online Duels and Solo Practice
-       each have their own. The numbers come from build_heat() in app.py; today is India's today, so the server and the page agree. #}
+    {# green activity calendars: questions solved per day, one square a day, ONE MONTH at a time with arrows to go back (Online Duels and Solo Practice
+       each have their own). The numbers come from build_heat() in app.py (the last HEAT_WEEKS weeks); today is India's today, so the server and the page agree. #}
     <div id="heat-data" hidden data-heat='{{ heat|tojson }}'></div>
     <script>
 (function () {
@@ -738,16 +757,23 @@
   try { H = JSON.parse(dataEl.getAttribute('data-heat')); } catch (e) { return; }
 
   var DAY = 864e5, WEEKS = H.weeks;
-  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   var NAMES = { duel: 'duels', practice: 'solo practice' };
   function parse(s) { var p = s.split('-'); return Date.UTC(+p[0], +p[1] - 1, +p[2]); }
   function iso(ms) { return new Date(ms).toISOString().slice(0, 10); }
   function nice(ms) { return new Date(ms).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
-  var todayMs = parse(H.today);
-  var firstSun = todayMs - new Date(todayMs).getUTCDay() * DAY - (WEEKS - 1) * 7 * DAY;   // calendar starts on a Sunday
-  var yearAgo = todayMs - 364 * DAY;
+  var todayMs = parse(H.today), today = new Date(todayMs);
+  // a month is a number: year * 12 + month (0-11). The newest month is this one.
+  var lastIdx = today.getUTCFullYear() * 12 + today.getUTCMonth();
+  // build_heat() only sends the last WEEKS weeks, so the oldest month we can show completely is the first one that
+  // starts after that. To go back further, raise HEAT_WEEKS in app.py.
+  var dataStart = todayMs - WEEKS * 7 * DAY, ds = new Date(dataStart);
+  var firstIdx = ds.getUTCFullYear() * 12 + ds.getUTCMonth();
+  if (Date.UTC(ds.getUTCFullYear(), ds.getUTCMonth(), 1) < dataStart) firstIdx++;
+  if (firstIdx > lastIdx) firstIdx = lastIdx;
 
   // 0 = nothing; 1-4 = how much of the day's goal was solved
   function level(n, goal) {
@@ -760,45 +786,42 @@
     var kind = box.getAttribute('data-kind'), D = H[kind];
     if (!D) return;
     var goal = D.goal, days = D.days || {};
-    var cells = '', months = '', total = 0, active = 0, best = 0, prevMonth = -1, lastLabel = -9, c, r;
+    var idx = lastIdx, tip = null;               // idx = the month on show
 
-    for (c = 0; c < WEEKS; c++) {
-      var colStart = firstSun + c * 7 * DAY, m = new Date(colStart).getUTCMonth();
-      if (m !== prevMonth) {
-        // the first column is left unlabelled when the next month starts straight after it
-        var crowded = c === 0 && new Date(colStart + 7 * DAY).getUTCMonth() !== m;
-        if (!crowded && c - lastLabel >= 3) {
-          months += '<span style="grid-column:' + (c + 1) + ' / span ' + Math.min(3, WEEKS - c) + '">' + MONTHS[m] + '</span>';
-          lastLabel = c;
-        }
-        prevMonth = m;
-      }
-      for (r = 0; r < 7; r++) {
-        var ms = colStart + r * DAY;
+    function draw() {
+      var y = Math.floor(idx / 12), m = idx % 12;
+      var first = Date.UTC(y, m, 1), count = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+      var cells = '', total = 0, active = 0, best = 0, d, i;
+
+      for (i = 0; i < WEEKDAYS.length; i++) cells += '<span class="heat-wd" aria-hidden="true">' + WEEKDAYS[i] + '</span>';
+      for (i = new Date(first).getUTCDay(); i > 0; i--) cells += '<i class="hc blank"></i>';      // empty squares before the 1st (weeks start on Sunday)
+      for (d = 1; d <= count; d++) {
+        var ms = first + (d - 1) * DAY;
         if (ms > todayMs) { cells += '<i class="hc fut"></i>'; continue; }
         var key = iso(ms), n = days[key] || 0;
-        if (ms >= yearAgo && n) { total += n; active++; if (n > best) best = n; }
-        cells += '<i class="hc l' + level(n, goal) + (ms === todayMs ? ' today' : '') + '" data-d="' + key + '" data-n="' + n + '"></i>';
+        if (n) { total += n; active++; if (n > best) best = n; }
+        cells += '<i class="hc l' + level(n, goal) + (ms === todayMs ? ' today' : '') + '" data-d="' + key + '" data-n="' + n + '"><span class="dn">' + d + '</span></i>';
       }
+
+      var label = MONTHS[m] + ' ' + y;
+      var sum = '<strong>' + total + '</strong> ' + (total === 1 ? 'question' : 'questions') + ' solved in ' + label +
+        (active ? ' \u00b7 ' + plural(active, 'active day', 'active days') + ' \u00b7 best day ' + best : '');
+      var aria = 'Questions solved in ' + NAMES[kind] + ' in ' + label + ': ' + total + ' on ' + plural(active, 'day', 'days') + '.';
+      box.innerHTML =
+        '<div class="activity-head"><h2 class="activity-title">Questions solved</h2><p class="activity-sum">' + sum + '</p></div>' +
+        '<div class="heat-nav-row">' +
+          '<button type="button" class="heat-nav" data-dir="-1" aria-label="Previous month"' + (idx <= firstIdx ? ' disabled' : '') + '>\u2039</button>' +
+          '<span class="heat-month-name" aria-live="polite">' + label + '</span>' +
+          '<button type="button" class="heat-nav" data-dir="1" aria-label="Next month"' + (idx >= lastIdx ? ' disabled' : '') + '>\u203a</button>' +
+        '</div>' +
+        '<div class="heat" role="img" aria-label="' + aria + '"><div class="heat-month">' + cells + '</div></div>' +
+        '<div class="heat-foot"><span>Daily goal: ' + goal + ' questions</span>' +
+          '<span class="heat-legend">Less <i class="hc l0"></i><i class="hc l1"></i><i class="hc l2"></i><i class="hc l3"></i><i class="hc l4"></i> More</span></div>' +
+        '<div class="heat-tip" hidden></div>';
+      tip = box.querySelector('.heat-tip');
     }
 
-    var sum = '<strong>' + total + '</strong> ' + (total === 1 ? 'question' : 'questions') + ' solved in the last year' +
-      (active ? ' \u00b7 ' + plural(active, 'active day', 'active days') + ' \u00b7 best day ' + best : '');
-    var aria = 'Questions solved in ' + NAMES[kind] + ': ' + total + ' in the last year on ' + plural(active, 'day', 'days') + '.';
-    box.innerHTML =
-      '<div class="activity-head"><h2 class="activity-title">Questions solved</h2><p class="activity-sum">' + sum + '</p></div>' +
-      '<div class="heat" role="img" aria-label="' + aria + '">' +
-        '<div class="heat-days" aria-hidden="true"><span style="grid-row:2">Mon</span><span style="grid-row:4">Wed</span><span style="grid-row:6">Fri</span></div>' +
-        '<div class="heat-scroll"><div class="heat-months" style="--cols:' + WEEKS + '">' + months + '</div><div class="heat-grid">' + cells + '</div></div>' +
-      '</div>' +
-      '<div class="heat-foot"><span>Daily goal: ' + goal + ' questions</span>' +
-        '<span class="heat-legend">Less <i class="hc l0"></i><i class="hc l1"></i><i class="hc l2"></i><i class="hc l3"></i><i class="hc l4"></i> More</span></div>' +
-      '<div class="heat-tip" hidden></div>';
-
-    var scroller = box.querySelector('.heat-scroll'), grid = box.querySelector('.heat-grid'), tip = box.querySelector('.heat-tip');
-    scroller.scrollLeft = scroller.scrollWidth;                // narrow screens: start at today, scroll back for older days
-
-    function hide() { tip.setAttribute('hidden', ''); }
+    function hide() { if (tip) tip.setAttribute('hidden', ''); }
     function show(cell) {
       var n = +cell.getAttribute('data-n'), ms = parse(cell.getAttribute('data-d'));
       tip.innerHTML = '<b>' + (n ? plural(n, 'question', 'questions') + ' solved' : 'No questions solved') + '</b><small>' + nice(ms) +
@@ -809,10 +832,27 @@
       tip.style.left = Math.min(Math.max(left, tw / 2 + 6), b.width - tw / 2 - 6) + 'px';
       tip.style.top = (r.top - b.top - 8) + 'px';
     }
-    grid.addEventListener('pointerover', function (e) { var t = e.target.closest ? e.target.closest('.hc[data-d]') : null; if (t) show(t); });
-    grid.addEventListener('pointerleave', hide);
-    grid.addEventListener('click', function (e) { var t = e.target.closest ? e.target.closest('.hc[data-d]') : null; if (t) show(t); });   // touch
-    scroller.addEventListener('scroll', hide);
+    function cellOf(e) { return e.target.closest ? e.target.closest('.hc[data-d]') : null; }
+
+    // the box itself stays; only its insides are redrawn, so these listeners are added once
+    box.addEventListener('pointerover', function (e) { var t = cellOf(e); if (t) show(t); else hide(); });
+    box.addEventListener('pointerleave', hide);
+    box.addEventListener('click', function (e) {
+      var nav = e.target.closest ? e.target.closest('.heat-nav') : null;
+      if (nav) {
+        if (nav.disabled) return;
+        var dir = nav.getAttribute('data-dir');
+        idx = Math.min(lastIdx, Math.max(firstIdx, idx + (+dir)));
+        draw();
+        // the buttons were redrawn: give the focus back so the arrow keys / Enter keep working
+        var again = box.querySelector('.heat-nav[data-dir="' + dir + '"]');
+        if (!again || again.disabled) again = box.querySelector('.heat-nav:not([disabled])');
+        if (again) again.focus();
+        return;
+      }
+      var t = cellOf(e); if (t) show(t);                       // touch
+    });
+    draw();
   }
 
   Array.prototype.forEach.call(document.querySelectorAll('.activity[data-kind]'), render);

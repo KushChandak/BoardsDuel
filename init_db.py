@@ -55,6 +55,12 @@ add_column_if_missing("users", "invite_locked_until", "REAL")
 # Practice bot: a plain column, so no reset is needed. Existing users are not bots.
 add_column_if_missing("users", "is_bot", "INTEGER NOT NULL DEFAULT 0 CHECK (is_bot IN (0, 1))")
 add_column_if_missing("lobbies", "invited", "TEXT")              # lobby code for the admin lookup
+# Elo ratings: nullable columns on duels, so no reset is needed. The ratings table
+# itself is created by schema.sql. Older duels simply have no Elo values.
+add_column_if_missing("duels", "host_elo_before", "REAL")
+add_column_if_missing("duels", "guest_elo_before", "REAL")
+add_column_if_missing("duels", "host_elo_after", "REAL")
+add_column_if_missing("duels", "guest_elo_after", "REAL")
 conn.commit()
 
 # Safety check: an old lobbies table (no skip columns) can't be upgraded with
