@@ -9,6 +9,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/vs-intro.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/round-card.css') }}">
     <style>
       /* make the question harder to copy or save (only stops casual attempts) */
       body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -28,6 +29,7 @@
     <script src="{{ url_for('static', filename='js/confetti.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/gsap.min.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/vs-intro.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/round-card.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/duel.js') }}" defer></script>
 </head>
 <body class="center-page">
@@ -48,6 +50,24 @@
         <div class="vs-name r"><small>Rival</small><b id="vsOpp"></b></div>
       </div>
       <div class="vs-flash"></div>
+    </div>
+
+    {# round title card: shown at the end of the answer reveal, driven by duel.js (see round-card.js) #}
+    <div id="roundCard" class="rc" aria-hidden="true" hidden>
+      <div class="rc-stage">
+        <div class="rc-half l"></div>
+        <div class="rc-half r"></div>
+        <div class="rc-center">
+          <div class="rc-label" id="rcLabel">Round</div>
+          <div class="rc-num" id="rcNum">2</div>
+          <div class="rc-score">
+            <span class="rc-side l"><small id="rcMe"></small><b id="rcMyScore">0</b></span>
+            <span class="rc-dash">:</span>
+            <span class="rc-side r"><b id="rcOppScore">0</b><small id="rcOpp"></small></span>
+          </div>
+        </div>
+      </div>
+      <div class="rc-flash"></div>
     </div>
 
     <main class="stage">

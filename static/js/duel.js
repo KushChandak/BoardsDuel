@@ -34,16 +34,28 @@ const seenReaction = { me: 0, opp: 0 };  // last reaction id shown for each side
 
 // ---- sounds: made in the browser with Web Audio, so no sound files are needed
 let soundOn = true;
-try { soundOn = localStorage.getItem("duelSound") !== "off"; } catch (err) {}
+// (stored as "On" / "Off", so compare case-insensitively: "Off" used to read back as on)
+try { soundOn = (localStorage.getItem("duelSound") || "On").toLowerCase() !== "off"; } catch (err) {}
 let audioCtx = null;
+let audioUnlocked = false;                         // the audio clock stays frozen until a real gesture
 
 function getAudio() {                              // browsers only allow sound after a click
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === "suspended") audioCtx.resume();
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+      // A suspended clock does not move, so sounds scheduled now would all fire together later.
+      // Skip them until the page has had a gesture instead of queueing them.
+      if (!audioUnlocked) return null;
+    }
   } catch (err) { audioCtx = null; }
   return audioCtx;
 }
+
+// The first tap or keypress anywhere unlocks sound for the rest of the page.
+["pointerdown", "keydown", "touchstart"].forEach((type) =>
+  document.addEventListener(type, () => { audioUnlocked = true; getAudio(); },
+                            { once: true, passive: true }));
 
 function beep(ctx, freq, start, length, type, volume) {
   const osc = ctx.createOscillator();
@@ -117,6 +129,13 @@ function playSound(kind) {
   } else if (kind === "hit") {                     // V/S intro: the letters collide
     noise(ctx, 0, 0.16, 1800, 120, 0.16);
     slide(ctx, 190, 55, 0, 0.28, "sine", 0.26);
+  } else if (kind === "card") {                    // round title card: a softer cousin of the "hit"
+    noise(ctx, 0, 0.12, 1400, 140, 0.1);
+    slide(ctx, 160, 60, 0, 0.22, "sine", 0.2);
+  } else if (kind === "final") {                   // FINAL ROUND card: heavier hit plus a short rising note
+    noise(ctx, 0, 0.2, 2000, 100, 0.15);
+    slide(ctx, 190, 50, 0, 0.35, "sine", 0.26);
+    beep(ctx, 523, 0.12, 0.35, "triangle", 0.07);
   }
 }
 
@@ -158,6 +177,7 @@ function render(s) {
   $("countdownBox").hidden = true;
   $("questionBox").hidden = false;
   if (window.VSIntro) VSIntro.end();               // safety: never leave the intro over a live question
+  if (s.phase === "question" && window.RoundCard) RoundCard.end();   // the next question started: no card over it
 
   if (s.question_no !== lastQ) {                  // a new question started
     lastQ = s.question_no;
@@ -202,6 +222,12 @@ function render(s) {
   if (s.phase === "reveal" && s.q_winner === "me" && confettiQ !== s.question_no) {
     confettiQ = s.question_no;                     // once per question
     if (window.confetti) window.confetti();
+    // "+1" flies up into my score
+    flyScoreBonus($("myScore"), "+1", "good");
+  }
+  if (s.phase === "reveal" && s.q_winner === "opponent" && confettiQ !== s.question_no) {
+    // opponent got the point: their score pops (no +1 for us, but their score animates)
+    flyScoreBonus($("oppScore"), "", "bad");
   }
 
   let msg = feedbackMsg;
@@ -267,9 +293,43 @@ function renderTimer() {                           // runs 5 times a second
     $("timer").textContent = qStartMs
       ? "Time " + clockText(Math.max(0, Math.floor((Date.now() - qStartMs) / 1000))) : "";
   } else if (state.phase === "reveal") {
+    // round title card in the last second or so of the pause (not after the final question: the result follows)
+    if (window.RoundCard && state.has_next) {
+      RoundCard.tick((deadline - Date.now()) / 1000, {
+        key: state.question_no,
+        next: state.skipped ? state.display_no : state.display_no + 1,   // a skipped slot doesn't use up a number
+        total: state.total,
+        me: ME, opp: state.opponent, myScore: state.my_score, oppScore: state.opp_score,
+      });
+    }
     $("timer").textContent = state.has_next
       ? "Next question in " + left + "s" : "Result in " + left + "s";
   }
+}
+
+// ---- score pop: "+1" flies up into the score when you win a question
+function flyScoreBonus(scoreEl, text, tone) {
+  // tone: "good" (green), "bad" (red), or "" (neutral pop)
+  if (!scoreEl) return;
+  var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduced) {
+    if (text) scoreEl.textContent = text;
+    gsap.fromTo(scoreEl, { scale: 1.3 }, { scale: 1, duration: 0.4, ease: "elastic.out(1, 0.5)" });
+    return;
+  }
+  // create the flying +1 element
+  var fly = document.createElement("span");
+  fly.className = "score-fly";
+  fly.textContent = text || "";
+  fly.style.cssText = "position:absolute; left:50%; transform:translateX(-50%); bottom:100%; pointer-events:none; "
+                    + "font:700 28px var(--font-display); color:" + (tone === "good" ? "var(--good)" : tone === "bad" ? "var(--bad)" : "var(--accent)")
+                    + "; text-shadow:0 0 12px currentColor; white-space:nowrap; z-index:2000;";
+  scoreEl.style.position = "relative";
+  scoreEl.appendChild(fly);
+
+  gsap.timeline({ onComplete: function () { fly.remove(); } })
+    .fromTo(fly, { y: 0, opacity: 1, scale: 1 }, { y: -40, opacity: 0, scale: 1.5, duration: 0.7, ease: "power2.out" }, 0)
+    .fromTo(scoreEl, { scale: 1 }, { scale: 1.18, duration: 0.15, ease: "power2.out", yoyo: true, repeat: 1 }, 0.05);
 }
 
 function selectOption(choice) {

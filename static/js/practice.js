@@ -232,6 +232,7 @@ async function loadHistory() {
     h("td", { text: run.score + " / " + run.max_score }),
     h("td", { text: run.correct + " of " + run.num_questions }),
     h("td", { text: run.seconds_used === null ? "-" : formatDuration(run.seconds_used) }),
+    h("td", { text: run.xp > 0 ? "+" + run.xp + " XP" : "-" }),
     h("td", null, h("button", {
       class: "navbtn", type: "button", text: "Review",
       "aria-label": "Review the " + (SUBJECT_LABEL[run.subject] || run.subject) + " run from " + run.date,
@@ -527,6 +528,19 @@ async function showResult(sid) {
   $("rsSkipped").textContent = d.skipped;
   $("rsAccuracy").textContent = attempted > 0 ? Math.round((d.correct / attempted) * 100) + "%" : "-";
   $("rsTime").textContent = d.seconds_used === null ? "-" : formatDuration(d.seconds_used);
+
+  // XP row (only on finished runs)
+  if (typeof d.xp === "number" && d.xp > 0) {
+    const xpRow = document.createElement("div");
+    xpRow.className = "stats";
+    xpRow.innerHTML = '<div><strong>+' + d.xp + '</strong><small>XP earned</small></div>' +
+                      '<div><strong>' + d.correct + '</strong><small>correct @ 1.5 XP each</small></div>';
+    if (typeof d.xp_full === "number" && d.xp_full > d.xp) {
+      xpRow.innerHTML += '<div class="stats-cap">Daily cap (' + d.xp_cap + ' XP/24h) reached — ' +
+                         (d.xp_full - d.xp) + ' XP was held back.</div>';
+    }
+    $("resultStats").appendChild(xpRow);
+  }
 
   reviewRows = d.review;
   buildReview("all");

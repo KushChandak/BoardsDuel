@@ -87,7 +87,7 @@
         </div>
         <ul>
           <li>The <a href="{{ url_for('leaderboard') }}">leaderboard</a> is ordered by total XP. Players with the same XP share a rank.</li>
-          <li>Solo practice does <strong>not</strong> give XP.</li>
+          <li>Solo practice gives <strong>{{ practice_xp_per_correct }} XP per correct answer</strong> (no win bonus), up to {{ practice_xp_daily_cap }} XP per day. It counts for the weekly league.</li>
         </ul>
       </section>
 

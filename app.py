@@ -102,6 +102,12 @@ PRACTICE_MARKS_WRONG = -1       # an unanswered question scores 0
 PRACTICE_GRACE_SECONDS = 2      # an answer that reaches the server this long after the deadline still counts (network delay)
 PRACTICE_HISTORY = 20           # runs shown in the history list
 
+# Solo runs pay XP too, but less than a bot duel: only for correct answers (no win bonus), at
+# 1.5 XP each (a bot match pays 2.5 per correct plus its win bonus). A 24-hour cap stops short
+# runs from being repeated to farm it. Like bot matches, it counts for the weekly league.
+PRACTICE_XP_PER_CORRECT = 1.5
+PRACTICE_XP_DAILY_CAP = 200
+
 # Mistakes notebook: a player bookmarks a question while playing and practises it later.
 # The notebook gives NO XP and does not count for the goal meters or the activity calendar
 # (it is not a practice_sessions run), so re-solving known questions can't be farmed.
@@ -322,6 +328,13 @@ BOT_XP_SQL = ("CREATE TABLE IF NOT EXISTS bot_xp ("
               "xp_full INTEGER NOT NULL DEFAULT 0 CHECK (xp_full >= 0), "
               "finished_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
 
+PRACTICE_XP_SQL = ("CREATE TABLE IF NOT EXISTS practice_xp ("
+                   "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                   "session_id INTEGER NOT NULL UNIQUE REFERENCES practice_sessions(id) ON DELETE CASCADE, "
+                   "username TEXT NOT NULL, xp INTEGER NOT NULL DEFAULT 0 CHECK (xp >= 0), "
+                   "xp_full INTEGER NOT NULL DEFAULT 0 CHECK (xp_full >= 0), "
+                   "finished_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+
 
 def add_notebooks_schema(conn):
     """Named notebooks: a notebooks table and notebook_entries.notebook_id. Added here by itself,
@@ -341,6 +354,9 @@ def check_schema():
         add_notebooks_schema(conn)   # so are the named notebooks
         conn.execute(BOT_XP_SQL)     # so is the table that records bot-match XP
         conn.execute("CREATE INDEX IF NOT EXISTS idx_bot_xp_user ON bot_xp(username, finished_at)")
+        conn.execute(PRACTICE_XP_SQL)  # and the one that records solo-practice XP
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_practice_xp_user "
+                     "ON practice_xp(username, finished_at)")
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(lobbies)")]
         duel_cols = [r["name"] for r in conn.execute("PRAGMA table_info(duels)")]
         q_cols = [r["name"] for r in conn.execute("PRAGMA table_info(questions)")]
@@ -1445,6 +1461,9 @@ def build_state(conn, d, me):
         return s
     if d["q_ended"] is None:
         s["phase"] = "question"
+        # seconds the question has been open: the page backdates its own clock with this, so a
+        # reload mid-question does not reset the "Time" clock to 0:00
+        s["elapsed"] = max(0.0, now - d["q_started"])
     else:
         s["phase"] = "reveal"
         s["seconds_to_next"] = max(0.0, d["q_ended"] + REVEAL_SECONDS - now)
@@ -1928,11 +1947,14 @@ def build_practice(conn, username):
            FROM practice_sessions WHERE username = ? AND status = 'finished'""",
         (username,)).fetchone()
     rows = conn.execute(
-        "SELECT * FROM practice_sessions WHERE username = ? AND status = 'finished' "
-        "ORDER BY id DESC LIMIT ?", (username, PRACTICE_HISTORY)).fetchall()
+        """SELECT ps.*, COALESCE(px.xp, 0) AS xp, COALESCE(px.xp_full, 0) AS xp_full
+           FROM practice_sessions ps LEFT JOIN practice_xp px ON px.session_id = ps.id
+           WHERE ps.username = ? AND ps.status = 'finished'
+           ORDER BY ps.id DESC LIMIT ?""", (username, PRACTICE_HISTORY)).fetchall()
     return {"runs": st["runs"], "correct": st["correct"], "wrong": st["wrong"],
             "skipped": st["skipped"], "best_score": st["best_score"],
-            "history": [dict(practice_summary(r), date=r["created_at"][:10]) for r in rows]}
+            "history": [dict(practice_summary(r, xp=r["xp"], xp_full=r["xp_full"]),
+                             date=r["created_at"][:10]) for r in rows]}
 
 
 def solved_per_day(conn, username, kind, since_day):
@@ -2518,6 +2540,28 @@ def my_practice(conn, sid):
     return s
 
 
+def pay_practice_xp(conn, s):
+    """Pay a finished solo run: PRACTICE_XP_PER_CORRECT for every correct answer (no win bonus),
+    never more than PRACTICE_XP_DAILY_CAP in 24 hours. session_id is UNIQUE in practice_xp, so a
+    run is paid once even if the timer and the Finish button close it together. Returns the XP paid."""
+    correct = s["correct_count"] or 0
+    full = math.floor(correct * PRACTICE_XP_PER_CORRECT + 0.5)
+    used = conn.execute("SELECT COALESCE(SUM(xp), 0) FROM practice_xp WHERE username = ? "
+                        "AND finished_at > datetime('now', '-24 hours')", (s["username"],)).fetchone()[0]
+    paid = max(0, min(full, PRACTICE_XP_DAILY_CAP - used))
+    cur = conn.execute("INSERT OR IGNORE INTO practice_xp (session_id, username, xp, xp_full) "
+                       "VALUES (?, ?, ?, ?)", (s["id"], s["username"], paid, full))
+    if cur.rowcount == 1:
+        add_xp(conn, s["username"], paid, league=True)     # league XP, like a bot match
+    return paid
+
+
+def practice_xp_paid(conn, sid):
+    """(XP paid, XP the run was worth before the daily cap) for one finished run."""
+    r = conn.execute("SELECT xp, xp_full FROM practice_xp WHERE session_id = ?", (sid,)).fetchone()
+    return (r["xp"], r["xp_full"]) if r else (0, 0)
+
+
 def finish_practice(conn, s, reason):
     """Close a run and fill in its result. The UPDATE only touches a run that is still
     'active', so the timer and a button press arriving together are counted once."""
@@ -2536,7 +2580,9 @@ def finish_practice(conn, s, reason):
            WHERE id = ? AND status = 'active'""",
         (reason, min(time.time(), s["ends_at"]), t["n_correct"], t["n_wrong"],
          t["n_skipped"], score, s["id"]))
-    return conn.execute("SELECT * FROM practice_sessions WHERE id = ?", (s["id"],)).fetchone()
+    s = conn.execute("SELECT * FROM practice_sessions WHERE id = ?", (s["id"],)).fetchone()
+    pay_practice_xp(conn, s)        # (does nothing the second time: the row is already there)
+    return s
 
 
 def close_if_over(conn, s):
@@ -2547,15 +2593,20 @@ def close_if_over(conn, s):
     return s
 
 
-def practice_summary(s):
-    return {"session_id": s["id"], "status": s["status"], "finish_reason": s["finish_reason"],
-            "subject": s["subject"], "syllabus": s["syllabus"], "chapter": s["chapter"],
-            "num_questions": s["num_questions"], "time_limit": s["time_limit"],
-            "correct": s["correct_count"], "wrong": s["wrong_count"],
-            "skipped": s["skipped_count"], "score": s["score"],
-            "max_score": s["num_questions"] * PRACTICE_MARKS_CORRECT,
-            "seconds_used": (round(s["finished_at"] - s["started_at"])
-                             if s["finished_at"] is not None else None)}
+def practice_summary(s, xp=None, xp_full=None):
+    out = {"session_id": s["id"], "status": s["status"], "finish_reason": s["finish_reason"],
+           "subject": s["subject"], "syllabus": s["syllabus"], "chapter": s["chapter"],
+           "num_questions": s["num_questions"], "time_limit": s["time_limit"],
+           "correct": s["correct_count"], "wrong": s["wrong_count"],
+           "skipped": s["skipped_count"], "score": s["score"],
+           "max_score": s["num_questions"] * PRACTICE_MARKS_CORRECT,
+           "seconds_used": (round(s["finished_at"] - s["started_at"])
+                            if s["finished_at"] is not None else None)}
+    if xp is not None:                       # finished runs only (the result screen and the history)
+        out["xp"] = xp
+        out["xp_full"] = xp_full if xp_full is not None else xp
+        out["xp_cap"] = PRACTICE_XP_DAILY_CAP
+    return out
 
 
 def practice_state(conn, s):
@@ -2670,7 +2721,8 @@ def rules():
         repeat_full=XP_REPEAT_FULL, repeat_half=XP_REPEAT_HALF,
         repeat_hours=REPEAT_WINDOW_HOURS, follow_limit=FOLLOW_LIMIT,
         daily_xp=DAILY_XP, league_promote_pct=round(LEAGUE_PROMOTE_SHARE * 100),
-        league_demote_pct=round(LEAGUE_DEMOTE_SHARE * 100), league_min_active=LEAGUE_MIN_ACTIVE)
+        league_demote_pct=round(LEAGUE_DEMOTE_SHARE * 100), league_min_active=LEAGUE_MIN_ACTIVE,
+        practice_xp_per_correct=PRACTICE_XP_PER_CORRECT, practice_xp_daily_cap=PRACTICE_XP_DAILY_CAP)
 
 @app.route("/api/practice/chapters")
 @login_required
@@ -2805,7 +2857,8 @@ def practice_finish(sid):
         s = my_practice(conn, sid)
         if s["status"] == "active":
             s = finish_practice(conn, s, "time_up" if time.time() >= s["ends_at"] else "submitted")
-        return jsonify(result="finished", **practice_summary(s))
+        xp, xp_full = practice_xp_paid(conn, sid)
+        return jsonify(result="finished", **practice_summary(s, xp=xp, xp_full=xp_full))
 
 
 @app.route("/api/practice/<int:sid>/result")
@@ -2833,7 +2886,9 @@ def practice_result(sid):
                    "status": ("skipped" if r["choice"] is None
                               else "correct" if r["is_correct"] else "wrong"),
                    "time_spent": round(r["time_spent"], 1)} for r in rows]
-        return jsonify(result="finished", review=review, **practice_summary(s))
+        xp, xp_full = practice_xp_paid(conn, sid)
+        return jsonify(result="finished", review=review,
+                       **practice_summary(s, xp=xp, xp_full=xp_full))
 
 
 @app.route("/api/practice/history")
@@ -2842,9 +2897,12 @@ def practice_history():
     """My last finished runs, newest first."""
     with db() as conn:
         rows = conn.execute(
-            "SELECT * FROM practice_sessions WHERE username = ? AND status = 'finished' "
-            "ORDER BY id DESC LIMIT ?", (session["username"], PRACTICE_HISTORY)).fetchall()
-    return jsonify(runs=[dict(practice_summary(r), date=r["created_at"][:10]) for r in rows])
+            """SELECT ps.*, COALESCE(px.xp, 0) AS xp, COALESCE(px.xp_full, 0) AS xp_full
+               FROM practice_sessions ps LEFT JOIN practice_xp px ON px.session_id = ps.id
+               WHERE ps.username = ? AND ps.status = 'finished'
+               ORDER BY ps.id DESC LIMIT ?""", (session["username"], PRACTICE_HISTORY)).fetchall()
+    return jsonify(runs=[dict(practice_summary(r, xp=r["xp"], xp_full=r["xp_full"]),
+                              date=r["created_at"][:10]) for r in rows])
 
 
 # ---------------------------------------------------------------- mistakes notebook
@@ -3795,9 +3853,10 @@ def _fp(value):
 
 
 def _state_fingerprint(state):
-    """Ignore the two values that tick down on their own: the browser already runs those clocks
-    from the last seconds_to_start / seconds_to_next it was given."""
-    out = {k: v for k, v in state.items() if k not in ("seconds_to_start", "seconds_to_next")}
+    """Ignore the values that tick on their own: the browser already runs those clocks from the
+    last seconds_to_start / seconds_to_next / elapsed it was given."""
+    out = {k: v for k, v in state.items()
+           if k not in ("seconds_to_start", "seconds_to_next", "elapsed")}
     for key in ("my_reaction", "opp_reaction"):
         r = out.get(key)
         out[key] = r.get("id") if r else None
