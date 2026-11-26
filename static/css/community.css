@@ -101,3 +101,10 @@
 .cm input[type="text"] {
   letter-spacing: normal;
 }
+
+/* profile pictures in the feed: same footprint as the letter circle they replace */
+.cm .cm-pic { width: 44px; height: 44px; margin: 0; }
+.cm .cm-pic.win { box-shadow: 0 0 0 2px var(--good); }
+.cm-notes .cm-pic { width: 36px; height: 36px; }
+.cm-comment .av { margin-right: 8px; position: relative; top: -1px; }
+@media (max-width: 560px) { .cm .cm-pic { width: 38px; height: 38px; } .cm-notes .cm-pic { width: 36px; height: 36px; } }

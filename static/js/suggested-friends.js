@@ -17,8 +17,17 @@
     li.className = "sg-row";
 
     var av = document.createElement("span");
-    av.className = "sg-av"; av.setAttribute("aria-hidden", "true");
-    av.textContent = p.username.charAt(0);
+    av.setAttribute("aria-hidden", "true");
+    if (p.avatar) {                                  // the player's profile picture (address comes from the server)
+      av.className = "av av-md";
+      av.style.margin = "0";
+      var img = document.createElement("img");
+      img.src = p.avatar; img.alt = ""; img.loading = "lazy";
+      av.appendChild(img);
+    } else {                                         // no picture: the old letter circle
+      av.className = "sg-av";
+      av.textContent = p.username.charAt(0);
+    }
 
     var info = document.createElement("div");
     info.className = "sg-info";

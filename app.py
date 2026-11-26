@@ -7,14 +7,16 @@ import re
 import secrets
 import sqlite3
 import statistics
+import struct
 import threading
 import time
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 
-from flask import (Flask, abort, flash, g, jsonify, redirect, render_template,
+from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_template,
                    request, session, url_for)
+from markupsafe import Markup
 from flask_bcrypt import Bcrypt
 from flask_socketio import SocketIO, emit, join_room
 
@@ -166,6 +168,10 @@ BOT_FORM_STEP = 0.05            # stronger / weaker after the player won / lost 
 GOAL_STEPS = 10                 # milestones on the meter
 GOAL_DUEL = 15                  # questions solved in duels per day to fill the home meter
 GOAL_PRACTICE = 30              # questions solved in solo practice per day to fill the practice meter
+# XP paid ONCE per day when a goal stage is reached: stage 1 (target/3), stage 2 (2*target/3) and
+# stage 3 (the goal itself). Each list goes small -> big. It counts for the all-time and the weekly
+# league XP. The most a player can get per day is the sum: duel 70, solo 35.
+GOAL_STAGE_XP = {"duel": (10, 20, 40), "practice": (5, 10, 20)}
 HEAT_WEEKS = 53                 # columns of the activity calendar (about one year)
 
 # Daily challenge: one question a day, the same for every player. The day changes at
@@ -267,6 +273,22 @@ def add_theme_column(conn):
         conn.execute("ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'default'")
 
 
+AVATAR_SQL = ("CREATE TABLE IF NOT EXISTS avatar_images ("
+              "username TEXT PRIMARY KEY, data BLOB NOT NULL, updated_at REAL NOT NULL)")
+
+
+def add_avatar_schema(conn):
+    """Profile pictures: users.avatar ('' = default picture, 'p:<slug>' = one of the ready-made
+    pictures, 'c' = the player's own upload), users.avatar_v (goes up on every change, so browsers
+    reload the new picture) and the table that holds the uploaded pictures. Safe to call again."""
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)")]
+    if "avatar" not in cols:
+        conn.execute("ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''")
+    if "avatar_v" not in cols:
+        conn.execute("ALTER TABLE users ADD COLUMN avatar_v INTEGER NOT NULL DEFAULT 0")
+    conn.execute(AVATAR_SQL)
+
+
 @app.before_request
 def check_account():
     """A banned or deleted account is logged out on its very next request. Also
@@ -300,7 +322,30 @@ def inject_admin():
     """Templates get is_admin (show the Admin link only to admins), csrf_token(), and the
     player's colour theme (the pages write it on <html data-theme="...">)."""
     return {"is_admin": g.get("is_admin", False), "csrf_token": csrf_token,
-            "theme": g.get("theme", DEFAULT_THEME), "theme_choices": THEME_CHOICES}
+            "theme": g.get("theme", DEFAULT_THEME), "theme_choices": THEME_CHOICES,
+            "nav_tier": nav_tier}
+
+
+def nav_tier():
+    """Called by _nav.html (so only pages that show the menu pay for the lookup): the tier line
+    in the top bar next to the player's name. See nav_tier_info."""
+    username = session.get("username")
+    if not username:
+        return {"ranked": False}
+    with db() as conn:
+        return nav_tier_info(conn, username)
+
+
+@app.context_processor
+def inject_streak():
+    """Templates get the logged-in user's streak (current, longest, active_today).
+    Only runs for logged-in users; adds one query per request (not per template)."""
+    username = session.get("username")
+    if not username:
+        return {"streak": None}
+    with db() as conn:
+        current, longest, active_today = get_streak(conn, username)
+    return {"streak": {"current": current, "longest": longest, "active_today": active_today}}
 
 
 @app.context_processor
@@ -347,6 +392,16 @@ PRACTICE_XP_SQL = ("CREATE TABLE IF NOT EXISTS practice_xp ("
                    "xp_full INTEGER NOT NULL DEFAULT 0 CHECK (xp_full >= 0), "
                    "finished_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
 
+# One row per goal stage paid. UNIQUE (username, kind, day, stage) is what stops a stage from being
+# paid twice, even if two requests finish a duel / run at the same moment.
+GOAL_REWARD_SQL = ("CREATE TABLE IF NOT EXISTS goal_rewards ("
+                   "id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, "
+                   "kind TEXT NOT NULL CHECK (kind IN ('duel', 'practice')), "
+                   "day TEXT NOT NULL, stage INTEGER NOT NULL CHECK (stage BETWEEN 1 AND 3), "
+                   "xp INTEGER NOT NULL CHECK (xp >= 0), "
+                   "paid_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                   "UNIQUE (username, kind, day, stage))")
+
 # The red flag on the result page: a player says a question (usually its answer key) is wrong.
 # Created here by itself like bot_xp / practice_xp, and also in database/schema.sql for init_db.py.
 QUESTION_REPORTS_SQL = ("CREATE TABLE IF NOT EXISTS question_reports ("
@@ -374,12 +429,14 @@ def check_schema():
     """Stop with a clear message if the lobbies table is from the old version."""
     with db() as conn:
         add_theme_column(conn)       # the colour theme column is added here by itself, no init_db.py needed
+        add_avatar_schema(conn)      # so are the profile picture columns and table
         add_notebooks_schema(conn)   # so are the named notebooks
         conn.execute(BOT_XP_SQL)     # so is the table that records bot-match XP
         conn.execute("CREATE INDEX IF NOT EXISTS idx_bot_xp_user ON bot_xp(username, finished_at)")
         conn.execute(PRACTICE_XP_SQL)  # and the one that records solo-practice XP
         conn.execute("CREATE INDEX IF NOT EXISTS idx_practice_xp_user "
                      "ON practice_xp(username, finished_at)")
+        conn.execute(GOAL_REWARD_SQL)  # and the one that records daily goal-stage XP
         conn.execute(QUESTION_REPORTS_SQL)   # and the table behind the result page's red flag
         conn.execute("CREATE INDEX IF NOT EXISTS idx_qreports_status ON question_reports(status, id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_qreports_question ON question_reports(question_id)")
@@ -1128,6 +1185,40 @@ def rating_summary(conn, username):
     return out
 
 
+def best_elo_by_user(conn, usernames):
+    """{username: rating_card} with each player's BEST ranked Elo card (same rule as nav_tier_info:
+    highest tier over the subjects where they have ELO_RANKED_AFTER rated duels, ties go to the
+    higher rating). A player with no ranked subject is simply not in the dict."""
+    names = list(set(usernames))
+    if not names:
+        return {}
+    marks = ",".join("?" * len(names))
+    rows = conn.execute(
+        f"SELECT username, subject, rating, games FROM ratings "
+        f"WHERE username IN ({marks}) AND games >= ?", (*names, ELO_RANKED_AFTER)).fetchall()
+    best = {}
+    for r in rows:
+        if r["subject"] not in SUBJECTS:
+            continue
+        card = rating_card(r["subject"], r["rating"], r["games"])
+        old = best.get(r["username"])
+        if old is None or (card["tier"], card["rating"]) > (old["tier"], old["rating"]):
+            best[r["username"]] = card
+    return best
+
+
+def nav_tier_info(conn, username):
+    """The ONE tier the page menu shows: the player's best Elo tier over the subjects where they
+    are ranked (ELO_RANKED_AFTER rated duels), so it always matches the profile cards. Ties on
+    the tier go to the higher rating. {'ranked': False} while no subject is ranked yet."""
+    cards = [c for c in rating_summary(conn, username) if c["ranked"]]
+    if not cards:
+        return {"ranked": False}
+    best = max(cards, key=lambda c: (c["tier"], c["rating"]))
+    return {"ranked": True, "tier": best["tier"], "tier_name": best["tier_name"],
+            "subject": best["subject"], "subject_label": best["subject"].capitalize()}
+
+
 def on_duel_finished(conn, d, winner, reason):
     """Called exactly once per duel, the moment it finishes (inside the same
     database transaction). Records the duel in the permanent history and pays out XP.
@@ -1176,6 +1267,8 @@ def on_duel_finished(conn, d, winner, reason):
         duel_id = cur.lastrowid                # the id of the duel row just saved
         add_xp(conn, host, host_xp)            # all-time XP and this week's league XP
         add_xp(conn, guest, guest_xp)
+        pay_goal_stages(conn, host, "duel")    # daily goal stages, if this duel reached one
+        pay_goal_stages(conn, guest, "duel")
         apply_elo(conn, duel_id, host, guest, d["subject"], winner, reason, factor)   # skill rating, same transaction
         check_answer_speed(conn, d["id"], host)       # flag only, no effect on the result
         check_answer_speed(conn, d["id"], guest)
@@ -1532,7 +1625,7 @@ def duel(code):
             elo_vs = {"subject": d["subject"], "opponent": opp,
                       "me": rating_card(d["subject"], *get_rating(conn, me, d["subject"])),
                       "opp": rating_card(d["subject"], *get_rating(conn, opp, d["subject"]))}
-    return render_template("duel.html", code=code, me=me, elo_vs=elo_vs)
+    return render_template("duel.html", code=code, me=me, elo_vs=elo_vs, opponent=opp)
 
 
 @app.route("/api/duel/<code>/state")
@@ -1915,6 +2008,7 @@ def leaderboard():
             "SELECT f.followee FROM follows f JOIN users u ON u.username = f.followee "
             "WHERE f.follower = ? AND u.banned = 0", (me,))}
         invite = invite_info(conn, me)
+        elo_best = best_elo_by_user(conn, [r["username"] for r in rows] + [me])
     board, rank, prev = [], 0, None
     for i, r in enumerate(rows, 1):
         if r["xp"] != prev:                 # equal XP shares the same rank
@@ -1923,11 +2017,13 @@ def leaderboard():
                       "wins": r["wins"], "me": r["username"] == me,
                       "online": r["username"] == me or is_online(r["last_seen"]),
                       "tier": r["league"] or 1,
+                      "elo": elo_best.get(r["username"]),
                       "following": r["username"] in following})
     show_mine = my_rank is not None and not any(b["me"] for b in board)
     return render_template("leaderboard.html", board=board, show_mine=show_mine, me=me,
                            my_rank=my_rank, my_xp=my_xp, my_wins=mine["wins"] if mine else 0,
                            view=view, following_count=len(following), invite=invite,
+                           my_elo=elo_best.get(me),
                            my_tier=(mine["league"] if mine else None) or 1,
                            league_names={l["tier"]: l["name"] for l in linfo["leagues"]},
                            leagues_open=linfo["open_count"],
@@ -1996,7 +2092,35 @@ def solved_per_day(conn, username, kind, since_day):
     return {r["day"]: r["n"] for r in rows if r["n"]}
 
 
-def goal_json(solved, target):
+def goal_stage_marks(kind, target):
+    """[(questions needed, XP), ...] for the three stages. The same numbers as the bubbles on the
+    page (target/3, 2*target/3, 3*(target/3)), so what is lit and what is paid never disagree."""
+    q = target // 3
+    return [(i * q, GOAL_STAGE_XP[kind][i - 1]) for i in (1, 2, 3)]
+
+
+def pay_goal_stages(conn, username, kind):
+    """Pay every goal stage that today's solved count has reached and that was not paid yet.
+    Called right after a duel / solo run is saved, in the same transaction. More than one stage
+    can be paid at once (a long run), and a stage already reached before this feature existed is
+    paid on the next finished duel / run. Returns the XP paid now."""
+    today = today_ist()
+    solved = solved_per_day(conn, username, kind, today).get(today, 0)
+    target = GOAL_DUEL if kind == "duel" else GOAL_PRACTICE
+    total = 0
+    for stage, (need, xp) in enumerate(goal_stage_marks(kind, target), start=1):
+        if solved < need:
+            break
+        # the UNIQUE key makes this pay once: INSERT OR IGNORE does nothing the second time
+        cur = conn.execute("INSERT OR IGNORE INTO goal_rewards (username, kind, day, stage, xp) "
+                           "VALUES (?, ?, ?, ?, ?)", (username, kind, today, stage, xp))
+        if cur.rowcount == 1:
+            add_xp(conn, username, xp, league=True)
+            total += xp
+    return total
+
+
+def goal_json(solved, target, kind="duel"):
     """One goal meter. `reached` milestones are lit; `fill` (0-100) is how far the line between
     the first and the last milestone is drawn, so it grows smoothly toward the next one."""
     progress = solved * GOAL_STEPS / target
@@ -2008,13 +2132,14 @@ def goal_json(solved, target):
     else:
         fill = round((reached - 1 + (progress - reached)) / (GOAL_STEPS - 1) * 100, 1)
     return {"solved": solved, "target": target, "steps": GOAL_STEPS, "reached": reached,
-            "fill": fill, "done": solved >= target}
+            "fill": fill, "done": solved >= target,
+            "stages": [{"at": at, "xp": xp} for at, xp in goal_stage_marks(kind, target)]}
 
 
 def goal_info(conn, username):
     """Today's two goal meters: {'duel': {...}, 'practice': {...}}."""
     today = today_ist()
-    return {kind: goal_json(solved_per_day(conn, username, kind, today).get(today, 0), target)
+    return {kind: goal_json(solved_per_day(conn, username, kind, today).get(today, 0), target, kind)
             for kind, target in (("duel", GOAL_DUEL), ("practice", GOAL_PRACTICE))}
 
 
@@ -2094,7 +2219,9 @@ def profile():
     with db() as conn:
         data = build_profile(conn, session["username"])
         invite = invite_info(conn, session["username"])
-    return render_template("profile.html", is_self=True, invite=invite, **data)
+    return render_template("profile.html", is_self=True, invite=invite,
+                           avatar_presets=AVATAR_PRESETS, avatar_current=avatar_info(session["username"]),
+                           **data)
 
 
 @app.route("/api/theme", methods=["POST"])
@@ -2124,6 +2251,157 @@ def public_profile(username):
     with db() as conn:
         data = build_profile(conn, username, viewer=session["username"])
     return render_template("profile.html", is_self=False, **data)
+
+
+# ---------------------------------------------------------------- profile pictures
+# A player picks one of the ready-made pictures (static/avatars/<slug>.svg) or uploads their own.
+# The browser crops an upload to a 256x256 PNG (static/js/avatar.js), the server only accepts exactly
+# that and checks it really is a PNG, so anything that is not an image is refused. Uploads live in
+# the avatar_images table and are served from /avatar/<username>. Every page shows a picture with
+#     {{ avatar_img(username, 'sm') }}      sizes: xs 22px, sm 30px, md 40px, lg 64px, xl 112px
+# (or {{ avatar_url(username) }} if you only need the address), so the picture follows the username.
+AVATAR_PRESETS = (          # (slug, label), the order of the picker (5 per row)
+    ("pi", "Pi"), ("sigma", "Sigma"), ("infinity", "Infinity"), ("integral", "Integral"), ("spiral", "Golden spiral"),
+    ("dragon-eye", "Dragon eye"), ("dragon-wing", "Dragon wing"), ("dragon-head", "Dragon"),
+    ("planet", "Ringed planet"), ("moon", "Moon"),
+    ("comet", "Comet"), ("galaxy", "Galaxy"), ("atom", "Atom"), ("dna", "DNA"), ("benzene", "Benzene"),
+)
+AVATAR_SLUGS = {slug for slug, _ in AVATAR_PRESETS}
+AVATAR_PX = 256                       # the size of an uploaded picture (the browser makes it)
+AVATAR_MAX_BYTES = 450 * 1024         # a 256x256 PNG is far smaller than this
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+PNG_END = b"\x00\x00\x00\x00IEND\xaeB`\x82"
+AVATAR_SIZES = ("xs", "sm", "md", "lg", "xl")
+
+
+def avatar_info(username):
+    """(kind, value, version) of a player's picture, looked up once per request.
+    kind is 'default', 'preset' (value = slug) or 'custom'."""
+    cache = getattr(g, "_avatar_cache", None)
+    if cache is None:
+        cache = g._avatar_cache = {}
+    if username not in cache:
+        try:
+            with db() as conn:
+                row = conn.execute("SELECT avatar, avatar_v FROM users WHERE username = ?", (username,)).fetchone()
+        except sqlite3.Error:                # a picture problem must never break a page: show the default
+            row = None
+        kind, value, version = "default", "default", 0
+        if row is not None:
+            version = row["avatar_v"] or 0
+            if row["avatar"] == "c":
+                kind, value = "custom", "c"
+            elif row["avatar"].startswith("p:") and row["avatar"][2:] in AVATAR_SLUGS:
+                kind, value = "preset", row["avatar"][2:]
+        cache[username] = {"kind": kind, "value": value, "v": version}
+    return cache[username]
+
+
+@app.template_global()
+def avatar_url(username):
+    a = avatar_info(username)
+    if a["kind"] == "custom":
+        return url_for("avatar_image", username=username, v=a["v"])
+    return url_for("static", filename="avatars/%s.svg" % a["value"], v=1)
+
+
+@app.template_global()
+def avatar_img(username, size="md", extra=""):
+    """The round picture of a player, ready to drop in a template."""
+    size = size if size in AVATAR_SIZES else "md"
+    return Markup('<span class="av av-{size} {extra}" data-user="{user}"><img src="{src}" alt="" '
+                  'loading="lazy" decoding="async"></span>').format(
+        size=size, extra=extra, user=username, src=avatar_url(username))
+
+
+@app.route("/avatar/<username>")
+@login_required
+def avatar_image(username):
+    """The uploaded picture of a player (the ready-made ones are plain static files)."""
+    with db() as conn:
+        row = conn.execute("SELECT data FROM avatar_images WHERE username = ?", (username,)).fetchone()
+    if row is None:
+        return redirect(url_for("static", filename="avatars/default.svg"))
+    resp = Response(row["data"], mimetype="image/png")
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    # the address changes (?v=) whenever the picture does, so browsers may keep it
+    resp.headers["Cache-Control"] = ("private, max-age=31536000, immutable" if request.args.get("v")
+                                     else "private, no-cache")
+    return resp
+
+
+def avatar_reply(username):
+    a = avatar_info(username)
+    return jsonify(ok=True, url=avatar_url(username), kind=a["kind"], value=a["value"])
+
+
+def save_avatar(username, value, png=None):
+    """value: '' (default), 'p:<slug>' or 'c' (with the PNG bytes)."""
+    with db() as conn:
+        if png is not None:
+            conn.execute("INSERT OR REPLACE INTO avatar_images (username, data, updated_at) VALUES (?, ?, ?)",
+                         (username, png, time.time()))
+        conn.execute("UPDATE users SET avatar = ?, avatar_v = avatar_v + 1 WHERE username = ?", (value, username))
+    g._avatar_cache = {}                 # so avatar_reply shows the new picture
+
+
+def clean_png(data):
+    """The PNG bytes to store, or None if this is not a proper 256x256 PNG. With Pillow installed the
+    picture is decoded and re-encoded (drops any hidden extra data); without it the PNG header and
+    end marker are checked."""
+    if len(data) > AVATAR_MAX_BYTES or len(data) < 70 or not data.startswith(PNG_SIGNATURE):
+        return None
+    if data[12:16] != b"IHDR" or struct.unpack(">II", data[16:24]) != (AVATAR_PX, AVATAR_PX):
+        return None
+    if not data.endswith(PNG_END):
+        return None
+    try:
+        from io import BytesIO
+        from PIL import Image
+    except ImportError:
+        return data
+    try:
+        im = Image.open(BytesIO(data))
+        im.load()
+        if im.size != (AVATAR_PX, AVATAR_PX):
+            return None
+        out = BytesIO()
+        im.convert("RGBA").save(out, "PNG", optimize=True)
+        return out.getvalue()
+    except Exception:
+        return None
+
+
+@app.route("/api/avatar/upload", methods=["POST"])
+@login_required
+def avatar_upload():
+    if not csrf_ok():
+        return jsonify(error="Your session expired. Reload the page and try again."), 400
+    if request.content_length and request.content_length > 2 * AVATAR_MAX_BYTES:
+        return jsonify(error="That file is too big."), 413
+    f = request.files.get("image")
+    if f is None:
+        return jsonify(error="No picture was sent."), 400
+    png = clean_png(f.read(AVATAR_MAX_BYTES + 1))
+    if png is None:
+        return jsonify(error="That is not a valid picture. Please choose a PNG, JPG, WEBP or GIF image."), 415
+    save_avatar(session["username"], "c", png)
+    return avatar_reply(session["username"])
+
+
+@app.route("/api/avatar/preset", methods=["POST"])
+@login_required
+def avatar_preset():
+    if not csrf_ok():
+        return jsonify(error="Your session expired. Reload the page and try again."), 400
+    slug = request.form.get("preset", "")
+    if slug == "default":
+        save_avatar(session["username"], "")
+    elif slug in AVATAR_SLUGS:
+        save_avatar(session["username"], "p:" + slug)
+    else:
+        return jsonify(error="Unknown picture."), 400
+    return avatar_reply(session["username"])
 
 
 # ---------------------------------------------------------------- following (friends)
@@ -2600,6 +2878,7 @@ def finish_practice(conn, s, reason):
          t["n_skipped"], score, s["id"]))
     s = conn.execute("SELECT * FROM practice_sessions WHERE id = ?", (s["id"],)).fetchone()
     pay_practice_xp(conn, s)        # (does nothing the second time: the row is already there)
+    pay_goal_stages(conn, s["username"], "practice")   # daily goal stages, if this run reached one
     record_activity(conn, s["username"])   # daily streak: finished practice run
     return s
 
@@ -2709,6 +2988,14 @@ def notebook_page():
 def practice_notebook():
     """Old address of the notebook page: keep old links and bookmarks working."""
     return redirect(url_for("notebook_page"))
+
+
+@app.route("/api/nav-tier")
+@login_required
+def nav_tier_api():
+    """The tier line of the page menu; _nav.html calls this to refresh it (Back button, old tab)."""
+    with db() as conn:
+        return no_store(jsonify(nav_tier_info(conn, session["username"])))
 
 
 @app.route("/api/goals")
@@ -3586,6 +3873,7 @@ def build_league_board(conn, me, tier, info):
     rows = conn.execute(f"SELECT username, league_xp, last_seen FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 "
                         f"ORDER BY {LEAGUE_ORDER}", (tier,)).fetchall()
     active = sum(1 for r in rows if r["league_xp"] > 0)
+    elo_best = best_elo_by_user(conn, [r["username"] for r in rows])    # best ranked Elo card per player
     up, down = league_move_counts(len(rows), active, tier, info["top_open"])
     last = {r["username"]: ("up" if r["to_tier"] > r["from_tier"] else "down" if r["to_tier"] < r["from_tier"] else None)
             for r in conn.execute("SELECT username, from_tier, to_tier FROM league_history WHERE week_no = ?",
@@ -3596,6 +3884,7 @@ def build_league_board(conn, me, tier, info):
             rank, prev = place, r["league_xp"]
         board.append({"rank": rank, "username": r["username"], "league_xp": r["league_xp"],
                       "me": r["username"] == me, "move": last.get(r["username"]),
+                      "elo": elo_best.get(r["username"]),
                       "online": r["username"] == me or is_online(r["last_seen"]),
                       "zone": "up" if place <= up else "down" if down and place > len(rows) - down else None})
     name = next(l["name"] for l in info["leagues"] if l["tier"] == tier)
@@ -3718,7 +4007,8 @@ def suggested_friends():
     picked.sort(key=lambda r: (r["duels"], r["last_seen"] or 0), reverse=True)
     return no_store(jsonify(suggestions=[
         {"username": r["username"], "duels_this_week": r["duels"], "xp": r["xp"],
-         "league": r["league"] or 1, "online": is_online(r["last_seen"])} for r in picked]))
+         "league": r["league"] or 1, "online": is_online(r["last_seen"]),
+         "avatar": avatar_url(r["username"])} for r in picked]))
 
 
 @app.route("/api/feed")
@@ -3745,7 +4035,9 @@ def feed_list():
         posts=[{"id": r["id"], "kind": r["kind"], "actor": r["actor"], "other_user": r["other_user"],
                 "detail": feed_json(r["detail"]), "age_seconds": max(0, r["age"]),
                 "mine": r["actor"] == me, "cheers": r["cheers"], "i_cheered": bool(r["i_cheered"]),
-                "comments": r["comments"]} for r in rows[:FEED_PAGE]]))
+                "comments": r["comments"], "actor_avatar": avatar_url(r["actor"]),
+                "other_avatar": avatar_url(r["other_user"]) if r["other_user"] else None}
+               for r in rows[:FEED_PAGE]]))
 
 
 @app.route("/api/feed/<int:event_id>/cheer", methods=["POST"])
@@ -3774,7 +4066,8 @@ def feed_cheer(event_id):
 
 def comment_json(r, me):
     return {"id": r["id"], "username": r["username"], "body": r["body"],
-            "age_seconds": max(0, r["age"]), "mine": r["username"] == me}
+            "age_seconds": max(0, r["age"]), "mine": r["username"] == me,
+            "avatar": avatar_url(r["username"])}
 
 
 @app.route("/api/feed/<int:event_id>/comments")
@@ -3906,7 +4199,8 @@ def feed_notifications():
                               {"me": me, "seen": seen}).fetchone()[0]
     return no_store(jsonify(unread=unread, notifications=[
         {"type": r["type"], "from": r["from_user"], "post_id": r["event_id"], "post_owner": r["owner"],
-         "age_seconds": max(0, r["age"]), "new": r["created_at"] > seen} for r in rows]))
+         "age_seconds": max(0, r["age"]), "new": r["created_at"] > seen,
+         "from_avatar": avatar_url(r["from_user"])} for r in rows]))
 
 
 @app.route("/api/feed/seen", methods=["POST"])

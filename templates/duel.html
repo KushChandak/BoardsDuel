@@ -7,9 +7,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/vs-intro.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/round-card.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/vs-intro.css') }}?v=2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/round-card.css') }}?v=2">
     <style>
       /* make the question harder to copy or save (only stops casual attempts) */
       body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -46,8 +46,8 @@
         <div class="vs-half r"></div>
         <div class="vs-streaks"></div>
         <div class="vs-letters"><span class="vs-l vs-v">V</span><span class="vs-l vs-s">S</span></div>
-        <div class="vs-name l"><small>You</small><b id="vsMe"></b></div>
-        <div class="vs-name r"><small>Rival</small><b id="vsOpp"></b></div>
+        <div class="vs-name l">{{ avatar_img(me, 'lg') }}<small>You</small><b id="vsMe"></b></div>
+        <div class="vs-name r">{% if opponent %}{{ avatar_img(opponent, 'lg') }}{% endif %}<small>Rival</small><b id="vsOpp"></b></div>
       </div>
       <div class="vs-flash"></div>
     </div>
@@ -61,9 +61,9 @@
           <div class="rc-label" id="rcLabel">Round</div>
           <div class="rc-num" id="rcNum">2</div>
           <div class="rc-score">
-            <span class="rc-side l"><small id="rcMe"></small><b id="rcMyScore">0</b></span>
+            <span class="rc-side l">{{ avatar_img(me, 'sm') }}<small id="rcMe"></small><b id="rcMyScore">0</b></span>
             <span class="rc-dash">:</span>
-            <span class="rc-side r"><b id="rcOppScore">0</b><small id="rcOpp"></small></span>
+            <span class="rc-side r"><b id="rcOppScore">0</b><small id="rcOpp"></small>{% if opponent %}{{ avatar_img(opponent, 'sm') }}{% endif %}</span>
           </div>
         </div>
       </div>
@@ -72,9 +72,9 @@
 
     <main class="stage">
       <header class="scorebar">
-        <div class="player"><span class="name" id="meName">{{ me }}</span><span class="pts" id="myScore">0</span><span class="bubble" id="myBubble" hidden></span></div>
+        <div class="player">{{ avatar_img(me, 'xs') }}<span class="name" id="meName">{{ me }}</span><span class="pts" id="myScore">0</span><span class="bubble" id="myBubble" hidden></span></div>
         <div class="mid"><span id="qLabel">&nbsp;</span><span id="timer"></span></div>
-        <div class="player right"><span class="pts" id="oppScore">0</span><span class="name" id="oppName"></span><span class="bubble theirs" id="oppBubble" hidden></span></div>
+        <div class="player right"><span class="pts" id="oppScore">0</span><span class="name" id="oppName"></span>{% if opponent %}{{ avatar_img(opponent, 'xs') }}{% endif %}<span class="bubble theirs" id="oppBubble" hidden></span></div>
       </header>
 
       {# both players' skill tiers in this subject (not shown in a bot match) #}

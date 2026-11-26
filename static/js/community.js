@@ -81,6 +81,17 @@
   }
 
   /* ---------- feed ---------- */
+  // a round profile picture (the address comes from the server); null when there is none
+  function avatar(url, size) {
+    if (!url) return null;
+    var a = node("span", "av av-" + size);
+    a.setAttribute("aria-hidden", "true");
+    var i = document.createElement("img");
+    i.src = url; i.alt = ""; i.loading = "lazy";
+    a.appendChild(i);
+    return a;
+  }
+
   function markFor(p) {
     var m = node("div", "cm-mark");
     m.setAttribute("aria-hidden", "true");
@@ -94,6 +105,8 @@
       svg.appendChild(use);
       m.appendChild(svg);
     } else {
+      var pic = avatar(p.actor_avatar, "md");
+      if (pic) { pic.classList.add("cm-pic"); if (p.kind === "duel_win") pic.classList.add("win"); return pic; }
       if (p.kind === "duel_win") m.classList.add("win");
       m.textContent = p.actor.charAt(0).toUpperCase();
     }
@@ -209,6 +222,8 @@
   function commentItem(c, onDelete) {
     var li = node("li", "cm-comment");
     var wrap = node("div");
+    var pic = avatar(c.avatar, "xs");
+    if (pic) wrap.appendChild(pic);
     wrap.appendChild(profileLink(c.username));
     wrap.appendChild(document.createTextNode(c.body));      // plain text only
     wrap.appendChild(node("time", null, ago(c.age_seconds)));
@@ -376,8 +391,9 @@
       notesList.textContent = "";
       r.data.notifications.forEach(function (n) {
         var li = node("li", n.new ? "new" : "");
-        var mark = node("div", "cm-mark", n.from.charAt(0).toUpperCase());
-        mark.setAttribute("aria-hidden", "true");
+        var mark = avatar(n.from_avatar, "md");
+        if (mark) mark.classList.add("cm-pic");
+        else { mark = node("div", "cm-mark", n.from.charAt(0).toUpperCase()); mark.setAttribute("aria-hidden", "true"); }
         var go = node("button", "cm-go", noteText(n));
         go.type = "button";
         go.addEventListener("click", function () {

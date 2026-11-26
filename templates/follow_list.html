@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
 </head>
 <body>
     {% include "_nav.html" %}
@@ -39,7 +39,7 @@
               {% for p in people %}
               <tr{% if p.me %} class="me"{% endif %}>
                 <td>
-                  <a href="{{ url_for('profile') if p.me else url_for('public_profile', username=p.username) }}">{{ p.username }}</a>
+                  {{ avatar_img(p.username, 'sm') }}<a href="{{ url_for('profile') if p.me else url_for('public_profile', username=p.username) }}">{{ p.username }}</a>
                   {% if p.me %}<span class="you-tag">you</span>{% elif p.friends %}<span class="relation friends">Friends</span>{% endif %}
                 </td>
                 <td>{{ p.xp }}</td>

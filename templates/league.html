@@ -7,11 +7,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/presence.css') }}">
 </head>
 <body>
     {% include "_league_icons.html" %}
+    {% include "_elo_icons.html" %}
     {% include "_nav.html" %}
     <h1>Leaderboard</h1>
     {% with tab = 'league' %}{% include "_board_tabs.html" %}{% endwith %}
@@ -21,6 +22,8 @@
     {% set my_name = (info.leagues | selectattr('tier', 'equalto', my_tier) | first).name %}
     {% set next_league = info.leagues | selectattr('tier', 'equalto', tier + 1) | first %}
     {% set mine = board | selectattr('me') | first %}
+
+{% macro elo_chip(e) %}{% if e %}<span class="elo-chip el-{{ e.tier }}" title="{{ e.tier_name }} in {{ e.subject|capitalize }} ({{ e.rating }})"><svg class="el-icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ e.tier }}"/></svg><span class="elo-chip-txt"><b>{{ e.tier_name }}</b><small>{{ e.subject|capitalize }}</small></span></span>{% else %}<span class="elo-none">Unranked</span>{% endif %}{% endmacro %}
 
     <main class="container">
       <section class="card wide lx lg-{{ tier }}">
@@ -75,10 +78,9 @@
         {% endif %}
 
         {% if board %}
-        {% set top = board[0].league_xp %}
         <div class="tablewrap">
           <table class="lx-board">
-            <thead><tr><th>#</th><th>Player</th><th>XP this week</th><th></th></tr></thead>
+            <thead><tr><th>#</th><th>Player</th><th>Elo tier</th><th></th></tr></thead>
             <tbody>
               {% for b in board %}
               {% if loop.first and b.zone == 'up' %}
@@ -90,11 +92,11 @@
               <tr class="{{ b.zone or '' }}{% if b.me %} me{% endif %}">
                 <td><span class="pos{% if b.rank <= 3 and b.league_xp > 0 %} p{{ b.rank }}{% endif %}">{{ b.rank }}</span></td>
                 <td>
-                  <span class="pdot {{ 'on' if b.online else 'off' }}" role="img" aria-label="{{ 'Online' if b.online else 'Offline' }}" title="{{ 'Online' if b.online else 'Offline' }}"></span><a href="{{ url_for('profile') if b.me else url_for('public_profile', username=b.username) }}">{{ b.username }}</a>
+                  <span class="pdot {{ 'on' if b.online else 'off' }}" role="img" aria-label="{{ 'Online' if b.online else 'Offline' }}" title="{{ 'Online' if b.online else 'Offline' }}"></span>{{ avatar_img(b.username, 'sm') }}<a href="{{ url_for('profile') if b.me else url_for('public_profile', username=b.username) }}">{{ b.username }}</a>
                   {% if b.me %}<span class="you-tag">you</span>{% endif %}
                   {% if b.move == 'up' %}<span class="mv up" title="Moved up last week">&#9650;</span>{% elif b.move == 'down' %}<span class="mv down" title="Moved down last week">&#9660;</span>{% endif %}
                 </td>
-                <td class="xpcell"><span class="xpnum">{{ b.league_xp }}</span><span class="xpbar" aria-hidden="true"><i style="width: {{ ((b.league_xp * 100 / top) | round(1)) if top else 0 }}%"></i></span></td>
+                <td>{{ elo_chip(b.elo) }}</td>
                 <td class="act">
                   {% if not b.me %}
                   <form method="post" action="{{ url_for('unfollow' if b.following else 'follow', username=b.username) }}">

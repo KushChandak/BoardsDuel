@@ -22,11 +22,91 @@
 @media (max-width: 600px) {
   .discord-btn span { display: none; }
   .discord-btn { padding: 8px; }
-}</style>
+}
+/* page menu icons: one small line icon before each option. The icon takes the text colour,
+   and turns the accent colour on the page you are on. */
+.menu-links a { display: flex; align-items: center; gap: 14px; }
+.menu-links .mi {
+  flex: none; width: 1.2em; height: 1.2em;
+  fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+}
+.menu-links a[aria-current="page"] .mi { color: var(--accent); }
+.menu-links .nav-badge { margin-left: auto; }   /* the unread count sits at the right end */
+
+/* top bar, right side: greeting + the player's picture and name, then their best Elo tier.
+   Self-contained (does not need the newest game.css), so it looks right on every page. */
+.topbar .av {
+  display: inline-flex; flex: none; width: 46px; height: 46px; border-radius: 50%; overflow: hidden;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--border-strong);
+}
+.topbar .av img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.nav-me { display: inline-flex; align-items: center; gap: 12px; min-width: 0; color: var(--text); text-decoration: none; }
+.nav-me-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.nav-me-txt small { color: var(--muted); font-size: 16px; }
+.nav-me-txt strong {
+  max-width: 18ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-display); font-weight: 700; font-size: 24px;
+}
+.nav-me:hover strong { color: var(--accent); }
+.nav-tier {
+  --bc: var(--el2, var(--muted));
+  position: relative; display: inline-flex; align-items: center; gap: 8px; overflow: hidden; flex: none;
+  padding: 5px 18px 5px 7px; border-radius: 999px; white-space: nowrap; text-decoration: none;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--bc) 20%, transparent), color-mix(in srgb, var(--bc) 8%, transparent));
+  border: 1px solid color-mix(in srgb, var(--bc) 45%, var(--border));
+}
+.nav-tier .el-icon { width: 38px; height: 38px; filter: drop-shadow(0 2px 5px color-mix(in srgb, var(--bc) 50%, transparent)); }
+.nav-tier-txt { display: flex; flex-direction: column; line-height: 1.15; text-align: left; }
+.nav-tier-txt b { color: var(--bc); font-size: 20px; font-weight: 700; }
+.nav-tier-txt small { color: var(--muted); font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; }
+.nav-tier-txt small:empty { display: none; }
+.nav-tier.unranked { padding: 9px 18px; }
+.nav-tier.unranked .el-icon { display: none; }
+.nav-tier.unranked .nav-tier-txt b { color: var(--muted); font-weight: 600; }
+.nav-tier::after {            /* the same faint shine as the tier chips on the boards */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.22) 50%, transparent 62%);
+  transform: translateX(-120%);
+}
+@media (prefers-reduced-motion: no-preference) { .nav-tier:not(.unranked)::after { animation: nav-shine 6s ease-in-out infinite; } }
+@keyframes nav-shine { 0%, 62% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
+@media (max-width: 860px) { .nav-me-txt strong { font-size: 21px; } .nav-tier-txt b { font-size: 18px; } }
+@media (max-width: 700px) { .nav-me-txt small { display: none; } }
+@media (max-width: 560px) {
+  .topbar { gap: 10px; }
+  .topbar .av { width: 40px; height: 40px; }
+  .nav-me-txt { display: none; }                                    /* phone: picture only (the name is the link title) */
+  .nav-tier:not(.unranked) { padding: 3px; }
+  .nav-tier .el-icon { width: 32px; height: 32px; }
+  .nav-tier:not(.unranked) .nav-tier-txt { display: none; }          /* hexagon only, the tier is in the tooltip */
+  .nav-tier-txt small { display: none; }
+}
+@media (max-width: 420px) {
+  .topbar { gap: 8px; }
+  .nav-tier.unranked { display: none; }
+}
+</style>
+{% include "_elo_icons.html" %}
 {% set ep = request.endpoint or '' %}
+{% set nt = nav_tier() %}
 {# Slim top bar: just the brand. On the home page the daily challenge bar hangs under it. #}
 <nav class="topbar">
   <a class="brand" href="{{ url_for('home') }}">JEE Duel</a>
+  {# who is signed in: greeting + picture + name (links to the profile), then the best Elo tier #}
+  {% set me_name = session['username'] %}
+  <a class="nav-me" href="{{ url_for('profile') }}" title="{{ me_name }} - your profile">
+    {{ avatar_img(me_name, 'sm') }}
+    <span class="nav-me-txt"><small id="navGreet">Hi,</small><strong>{{ me_name }}</strong></span>
+  </a>
+  <a id="menuTier" class="nav-tier {{ 'el-' ~ nt.tier if nt.ranked else 'unranked' }}" href="{{ url_for('profile') }}"
+     data-url="{{ url_for('nav_tier_api') }}"
+     title="{{ (nt.tier_name ~ ' in ' ~ nt.subject_label) if nt.ranked else 'Play 5 rated duels in a subject to get your Elo tier' }}">
+    <svg class="el-icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ nt.tier if nt.ranked else 1 }}"/></svg>
+    <span class="nav-tier-txt">
+      <b data-tier-name>{{ nt.tier_name if nt.ranked else 'Unranked' }}</b>
+      <small data-tier-subject>{{ nt.subject_label if nt.ranked else '' }}</small>
+    </span>
+  </a>
   {# Daily streak: flame icon + count, shown for logged-in users. Placed left of the theme toggle. #}
   {% if streak is not none %}
     <div class="streak-badge" title="{{ streak.current }} day streak{% if streak.current != 1 %}s{% endif %}{% if streak.active_today %}, activity done today{% else %}{% if streak.current > 0 %}, play today to keep it{% else %}, start a streak today{% endif %}{% endif %}">
@@ -80,16 +160,15 @@
     <div id="menuBody" class="menu-body">
       <div class="menu-inner">
         <div class="menu-links">
-          <a href="{{ url_for('home') }}"{% if ep == 'home' %} aria-current="page"{% endif %}>Home</a>
-          <a href="{{ url_for('practice') }}"{% if ep in ('practice', 'practice_solo', 'practice_bot') %} aria-current="page"{% endif %}>Practice</a>
-          <a href="{{ url_for('notebook_page') }}"{% if ep in ('notebook_page', 'practice_notebook') %} aria-current="page"{% endif %}>Notebook</a>
-          <a href="{{ url_for('leaderboard') }}"{% if ep in ('leaderboard', 'league_page') %} aria-current="page"{% endif %}>Leaderboard</a>
-          <a href="{{ url_for('community') }}"{% if ep == 'community' %} aria-current="page"{% endif %}>Community<span class="nav-badge" data-community-badge hidden>0</span></a>
-          {% if is_admin %}<a href="{{ url_for('admin_home') }}"{% if ep.startswith('admin') %} aria-current="page"{% endif %}>Admin</a>{% endif %}
-          <a href="{{ url_for('profile') }}"{% if ep == 'profile' %} aria-current="page"{% endif %}>Profile</a>
+          <a href="{{ url_for('home') }}"{% if ep == 'home' %} aria-current="page"{% endif %}><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9v11.5h14V9"/><path d="M10 20.5v-6h4v6"/></svg>Home</a>
+          <a href="{{ url_for('practice') }}"{% if ep in ('practice', 'practice_solo', 'practice_bot') %} aria-current="page"{% endif %}><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="0.9" fill="currentColor"/></svg>Practice</a>
+          <a href="{{ url_for('notebook_page') }}"{% if ep in ('notebook_page', 'practice_notebook') %} aria-current="page"{% endif %}><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3h11a1.5 1.5 0 0 1 1.5 1.5v15a1.5 1.5 0 0 1-1.5 1.5h-11V3Z"/><path d="M6.5 3A2.5 2.5 0 0 0 4 5.5v13A2.5 2.5 0 0 0 6.5 21"/><path d="M10 8h5.5M10 12h5.5"/></svg>Notebook</a>
+          <a href="{{ url_for('leaderboard') }}"{% if ep in ('leaderboard', 'league_page') %} aria-current="page"{% endif %}><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><path d="M4.5 21v-8h4.5v8M9.75 21V6h4.5v15M15 21v-5.5h4.5V21"/></svg>Leaderboard</a>
+          <a href="{{ url_for('community') }}"{% if ep == 'community' %} aria-current="page"{% endif %}><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14.2c2.3.2 4 2.1 4 4.8"/></svg>Community<span class="nav-badge" data-community-badge hidden>0</span></a>
+          {% if is_admin %}<a href="{{ url_for('admin_home') }}"{% if ep.startswith('admin') %} aria-current="page"{% endif %}><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6L12 3Z"/><path d="m9 12 2.2 2.2L15.5 10"/></svg>Admin</a>{% endif %}
+          <a href="{{ url_for('profile') }}"{% if ep == 'profile' %} aria-current="page"{% endif %}><svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.6-4 3.8-6.5 7.5-6.5s6.9 2.5 7.5 6.5"/></svg>Profile</a>
         </div>
         <div class="menu-foot">
-          <p class="menu-user">Signed in as <strong>{{ session['username'] }}</strong></p>
           <form method="post" action="{{ url_for('logout') }}">
             <button class="navbtn" type="submit">Log out</button>
           </form>
@@ -220,6 +299,43 @@
       }).then(function (r) { if (!r.ok) throw new Error("save failed"); })
         .catch(function () { apply(before); });                // could not save: go back to what it was
     });
+  })();
+</script>
+
+<script>
+  // greeting by the time of day on this device ("Hi," stays if anything goes wrong)
+  (function () {
+    var el = document.getElementById("navGreet");
+    if (!el) return;
+    var h = new Date().getHours();
+    el.textContent = h < 5 ? "Hello," : h < 12 ? "Good morning," : h < 17 ? "Good afternoon," : h < 22 ? "Good evening," : "Hello,";
+  })();
+</script>
+
+<script>
+  // tier line: the page is drawn with the tier at that moment. When you come back to it (Back button, a
+  // tab left open while you played) ask the server again, so a tier that changed shows up without a reload.
+  (function () {
+    var el = document.getElementById("menuTier");
+    if (!el || !window.fetch) return;
+    var use = el.querySelector("use");
+    var nameEl = el.querySelector("[data-tier-name]");
+    var subEl = el.querySelector("[data-tier-subject]");
+    function apply(d) {
+      el.className = "nav-tier " + (d.ranked ? "el-" + d.tier : "unranked");
+      if (d.ranked) use.setAttribute("href", "#el-" + d.tier);
+      nameEl.textContent = d.ranked ? d.tier_name : "Unranked";
+      subEl.textContent = d.ranked ? d.subject_label : "";
+      el.title = d.ranked ? d.tier_name + " in " + d.subject_label : "Play 5 rated duels in a subject to get your Elo tier";
+    }
+    function refresh() {
+      fetch(el.getAttribute("data-url"), { credentials: "same-origin", cache: "no-store", headers: { "Accept": "application/json" } })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) { if (d && typeof d.ranked === "boolean") apply(d); })
+        .catch(function () {});
+    }
+    window.addEventListener("pageshow", function (e) { if (e.persisted) refresh(); });
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
   })();
 </script>
 
