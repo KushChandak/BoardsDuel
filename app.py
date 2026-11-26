@@ -45,7 +45,7 @@ MAX_SLOTS = MAX_QUESTIONS + MAX_SKIPS      # 6 = the q1_id ... q6_id columns in 
 QUESTION_COLS = ", ".join(f"q{i}_id" for i in range(1, MAX_SLOTS + 1))   # "q1_id, q2_id, ... q6_id"
 # Anti-cheating: a player whose tab is hidden for this many seconds while a question
 # is open loses that question (the rival gets the point).
-AWAY_SECONDS = 10
+AWAY_SECONDS = 3
 # Anti-cheating: answer-speed check (flag only, nobody is penalised). After each duel,
 # a player's last SPEED_WINDOW correct answers are looked at (needs that many first):
 #   fast_answers: at least FAST_SHARE of them took under FAST_SECONDS
