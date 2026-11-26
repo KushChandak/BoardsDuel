@@ -1,4 +1,5 @@
 /* The Notebook page (/notebook): first your notebooks, then the saved questions of the one you open.
+   Click a saved question (or its Practice button) to open it big, answer it and see right or wrong.
    Needs notebook.js (it provides the note dialog) loaded before it.
    All text from the server is put in with textContent (never innerHTML). */
 (function () {
@@ -9,9 +10,11 @@
   var meta = { name_max: 40, note_max: 300 };
   var books = [];
   var loadId = 0;                       // a late answer for a page you already left is ignored
+  var loadedBook = null;                // id of the notebook whose questions are in `entries`
+  var entries = [];                     // the questions of that notebook, in the order they are shown
 
   function show(name) {
-    ["booksScreen", "bookScreen"].forEach(function (id) { $(id).hidden = id !== name; });
+    ["booksScreen", "bookScreen", "questionScreen"].forEach(function (id) { $(id).hidden = id !== name; });
   }
   function showError(msg) { $("nbError").textContent = msg; $("nbError").hidden = !msg; }
   function el(tag, cls, text) {
@@ -27,10 +30,13 @@
     });
   }
   function plural(n) { return n + (n === 1 ? " question" : " questions"); }
-  function currentId() {
-    var m = /^#book-(\d+)$/.exec(location.hash);
-    return m ? parseInt(m[1], 10) : null;
+
+  /* The address says where you are:  #book-12 = that notebook,  #book-12/q-345 = its question (entry) 345 opened big. */
+  function parseHash() {
+    var m = /^#book-(\d+)(?:\/q-(\d+))?$/.exec(location.hash);
+    return m ? { book: parseInt(m[1], 10), entry: m[2] ? parseInt(m[2], 10) : null } : { book: null, entry: null };
   }
+  function questionHash(bookId, entryId) { return "#book-" + bookId + "/q-" + entryId; }
 
   /* ---------------------------------------------------------------- 1. your notebooks */
   function loadBooks() {
@@ -87,28 +93,35 @@
   }
 
   /* ---------------------------------------------------------------- 2. one notebook */
+  // Resolves to true when the notebook was loaded and drawn, false otherwise.
   function loadBook(id) {
     var my = ++loadId;
     showError("");
     return api("/api/notebook?status=all&notebook=" + id).then(function (res) {
-      if (my !== loadId) return;
+      if (my !== loadId) return false;
       $("nbLoading").hidden = true;
-      if (res.status !== 200) { showError("Couldn't load this notebook. Reload the page to try again."); return; }
+      if (res.status !== 200) { showError("Couldn't load this notebook. Reload the page to try again."); return false; }
       var d = res.data;
       books = d.notebooks || books;
       meta.note_max = d.note_max || meta.note_max;
       var book = null;
       books.forEach(function (b) { if (b.id === id) book = b; });
-      if (!book) { location.hash = ""; return; }           // not one of mine
+      if (!book) { location.hash = ""; return false; }     // not one of mine
+      loadedBook = id;
+      entries = d.entries || [];
       $("bookTitle").textContent = book.name;
-      $("bookCount").textContent = plural(d.entries.length);
+      $("bookCount").textContent = plural(entries.length);
       var box = $("entries");
       box.textContent = "";
-      $("emptyMsg").hidden = d.entries.length > 0;
-      d.entries.forEach(function (e) { box.appendChild(entryCard(e, id)); });
+      $("emptyMsg").hidden = entries.length > 0;
+      entries.forEach(function (e) { box.appendChild(entryCard(e, id)); });
       show("bookScreen");
       window.scrollTo(0, 0);
-    }).catch(function () { if (my === loadId) { $("nbLoading").hidden = true; showError("Connection problem. Reload the page to try again."); } });
+      return true;
+    }).catch(function () {
+      if (my === loadId) { $("nbLoading").hidden = true; showError("Connection problem. Reload the page to try again."); }
+      return false;
+    });
   }
 
   function entryCard(e, bookId) {
@@ -117,15 +130,27 @@
     head.appendChild(el("span", "grow", (SUBJECT_NAME[e.subject] || e.subject) + " \u00b7 " + e.chapter));
     card.appendChild(head);
 
-    var board = el("div", "board");
+    // the picture opens the question big (a click, or Enter / Space with the keyboard)
+    var board = el("div", "board nb-clickable");
+    board.tabIndex = 0;
+    board.setAttribute("role", "button");
+    board.setAttribute("aria-label", "Open this question to practise it");
     var img = el("img", "nb-img"); img.src = e.image; img.alt = "Saved question"; img.loading = "lazy";
     board.appendChild(img);
+    function openIt() { location.hash = questionHash(bookId, e.id); }
+    board.addEventListener("click", openIt);
+    board.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); openIt(); }
+    });
     card.appendChild(board);
 
     var noteText = el("p", "nb-notetext");
     function showNote() { noteText.textContent = e.note || ""; noteText.hidden = !e.note; noteBtn.textContent = e.note ? "Edit note" : "Add a note"; }
 
     var acts = el("div", "nb-actions");
+    var openBtn = el("button", "nb-notebtn", "Practice");
+    openBtn.type = "button";
+    openBtn.addEventListener("click", openIt);
     var noteBtn = el("button", "nb-notebtn");
     noteBtn.type = "button"; noteBtn.setAttribute("aria-haspopup", "dialog");
     noteBtn.addEventListener("click", function () {
@@ -155,25 +180,165 @@
         else { rm.disabled = false; rm.textContent = "Couldn't remove. Try again."; armed = 0; }
       }).catch(function () { rm.disabled = false; rm.textContent = "Couldn't remove. Try again."; armed = 0; });
     });
-    acts.appendChild(noteBtn); acts.appendChild(rm);
+    acts.appendChild(openBtn); acts.appendChild(noteBtn); acts.appendChild(rm);
     card.appendChild(noteText);
     card.appendChild(acts);
     showNote();
     return card;
   }
 
-  /* ---------------------------------------------------------------- routing: #book-12 = that notebook */
+  /* ---------------------------------------------------------------- 3. one question, big */
+  // Answering asks the server (POST /api/notebook/<id>/result): it marks right or wrong and tells us the
+  // correct option. The question always STAYS in the notebook. (The server counts right answers in a row
+  // and marks the entry "mastered" after a few, but this page lists all of them, so nothing disappears.)
+  var q = { index: -1, answered: false, busy: false, bookId: null };
+  var OPTION_BTNS = [];
+
+  function optionButtons() {
+    if (!OPTION_BTNS.length) OPTION_BTNS = Array.prototype.slice.call($("qOptions").querySelectorAll(".opt"));
+    return OPTION_BTNS;
+  }
+
+  function setFeedback(text, kind) {
+    var f = $("qFeedback");
+    f.textContent = text || "";
+    f.className = "nb-feedback" + (kind ? " " + kind : "");
+    f.hidden = !text;
+  }
+
+  function resetQuestion() {
+    q.answered = false; q.busy = false;
+    var e = entries[q.index];
+    optionButtons().forEach(function (b) {
+      b.classList.remove("correct", "wrong");
+      b.setAttribute("aria-pressed", "false");
+      b.disabled = !!e.locked;
+    });
+    $("qRetry").hidden = true;
+    $("qNote").hidden = true;                          // the note could give the answer away: shown after you answer
+    setFeedback(e.locked ? "This question is in play right now, so its answer is hidden until you finish it." : "", "info");
+  }
+
+  function drawStreak(e) {
+    var need = 3;
+    $("qStreak").textContent = e.status === "mastered" ? "Mastered" : "Streak " + (e.correct_streak || 0) + "/" + need;
+    $("qStreak").hidden = false;
+  }
+
+  function openQuestion(entryId) {
+    var i = -1;
+    entries.forEach(function (e, n) { if (e.id === entryId) i = n; });
+    if (i < 0) { location.replace("#book-" + loadedBook); return; }     // not in this notebook (any more)
+    q.index = i; q.bookId = loadedBook;
+    var e = entries[i];
+    $("qTitle").textContent = (SUBJECT_NAME[e.subject] || e.subject) + " \u00b7 " + e.chapter;
+    $("qCount").textContent = "Question " + (i + 1) + " of " + entries.length;
+    $("qImg").src = e.image;
+    drawStreak(e);
+    $("qPrev").disabled = i === 0;
+    $("qNext").disabled = i === entries.length - 1;
+    resetQuestion();
+    show("questionScreen");
+    window.scrollTo(0, 0);
+  }
+
+  function goTo(step) {
+    var n = q.index + step;
+    if (n < 0 || n >= entries.length) return;
+    location.replace(questionHash(q.bookId, entries[n].id));      // replace: the Back button still goes to the notebook
+  }
+
+  function choose(choice) {
+    if (q.answered || q.busy || q.index < 0) return;
+    var e = entries[q.index];
+    if (e.locked) return;
+    q.busy = true;
+    var btns = optionButtons();
+    btns.forEach(function (b) { b.disabled = true; });
+    var mine = null;
+    btns.forEach(function (b) { if (b.getAttribute("data-choice") === choice) mine = b; });
+    if (mine) mine.setAttribute("aria-pressed", "true");
+    var index = q.index;
+    api("/api/notebook/" + e.id + "/result", { choice: choice }).then(function (res) {
+      if (q.index !== index) return;                              // you already moved to another question
+      q.busy = false;
+      var d = res.data || {};
+      if (res.status === 409) {                                   // in play right now
+        e.locked = true; resetQuestion(); return;
+      }
+      if (res.status !== 200 || (d.result !== "correct" && d.result !== "wrong")) {
+        btns.forEach(function (b) { b.disabled = false; b.setAttribute("aria-pressed", "false"); });
+        setFeedback("Couldn't check your answer. Try again.", "no");
+        return;
+      }
+      q.answered = true;
+      btns.forEach(function (b) {
+        b.setAttribute("aria-pressed", "false");
+        b.disabled = true;
+        if (b.getAttribute("data-choice") === d.correct_option) b.classList.add("correct");
+      });
+      if (d.result === "wrong" && mine) mine.classList.add("wrong");
+      e.status = d.status; e.correct_streak = d.streak; e.times_practiced = d.times_practiced;
+      drawStreak(e);
+      var need = d.master_streak || 3;
+      if (d.result === "correct") {
+        setFeedback(d.just_mastered ? "Right! " + need + " in a row: this question is mastered."
+                                    : "Right! " + d.streak + " of " + need + " in a row.", "ok");
+      } else {
+        setFeedback("Not quite. The right answer is " + String(d.correct_option || "").toUpperCase() + ".", "no");
+      }
+      $("qNote").textContent = e.note || "";
+      $("qNote").hidden = !e.note;
+      $("qRetry").hidden = false;
+      $("qRetry").focus();
+    }).catch(function () {
+      if (q.index !== index) return;
+      q.busy = false;
+      btns.forEach(function (b) { b.disabled = false; b.setAttribute("aria-pressed", "false"); });
+      setFeedback("Connection problem. Try again.", "no");
+    });
+  }
+
+  function setupQuestionScreen() {
+    optionButtons().forEach(function (b) {
+      b.addEventListener("click", function () { choose(b.getAttribute("data-choice")); });
+    });
+    $("qBackBtn").addEventListener("click", function () { location.hash = "#book-" + q.bookId; });
+    $("qPrev").addEventListener("click", function () { goTo(-1); });
+    $("qNext").addEventListener("click", function () { goTo(1); });
+    $("qRetry").addEventListener("click", function () { resetQuestion(); });
+    document.addEventListener("keydown", function (ev) {
+      if ($("questionScreen").hidden || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      if (document.querySelector("dialog[open]")) return;         // the note box is open
+      var t = ev.target && ev.target.tagName;
+      if (t === "INPUT" || t === "TEXTAREA" || t === "SELECT") return;
+      var k = ev.key.toLowerCase();
+      if (k === "a" || k === "b" || k === "c" || k === "d") { ev.preventDefault(); choose(k); }
+      else if (ev.key === "ArrowLeft") { ev.preventDefault(); goTo(-1); }
+      else if (ev.key === "ArrowRight") { ev.preventDefault(); goTo(1); }
+      else if (ev.key === "Escape") { ev.preventDefault(); $("qBackBtn").click(); }
+    });
+  }
+
+  /* ---------------------------------------------------------------- routing */
   function route() {
-    var id = currentId();
-    if (id == null) loadBooks(); else loadBook(id);
+    var r = parseHash();
+    if (r.book == null) { loadedBook = null; loadBooks(); return; }
+    if (loadedBook === r.book) {                        // that notebook is already loaded: no need to ask the server again
+      if (r.entry != null) openQuestion(r.entry);
+      else { show("bookScreen"); window.scrollTo(0, 0); }
+      return;
+    }
+    loadBook(r.book).then(function (ok) { if (ok && r.entry != null) openQuestion(r.entry); });
   }
 
   document.addEventListener("DOMContentLoaded", function () {
     setupNewForm();
+    setupQuestionScreen();
     $("backBtn").addEventListener("click", function () { location.hash = ""; });
     window.addEventListener("hashchange", route);
     // coming back with the Back button: show the current counts, not a stale page
-    window.addEventListener("pageshow", function (ev) { if (ev.persisted) route(); });
+    window.addEventListener("pageshow", function (ev) { if (ev.persisted) { loadedBook = null; route(); } });
     route();
   });
 })();

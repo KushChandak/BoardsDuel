@@ -1647,7 +1647,18 @@ def duel(code):
             elo_vs = {"subject": d["subject"], "opponent": opp,
                       "me": rating_card(d["subject"], *get_rating(conn, me, d["subject"])),
                       "opp": rating_card(d["subject"], *get_rating(conn, opp, d["subject"]))}
-    return render_template("duel.html", code=code, me=me, elo_vs=elo_vs, opponent=opp)
+    # what the V/S intro shows under each name: league + Elo tier in this duel's subject (none for the bot)
+    vs_cards = {}
+    with db() as conn:
+        lnames = {r["tier"]: r["name"] for r in conn.execute("SELECT tier, name FROM leagues")}
+        for who in (me, opp):
+            if not who or who == BOT_USERNAME:
+                continue
+            row = conn.execute("SELECT league FROM users WHERE username = ?", (who,)).fetchone()
+            tier = (row["league"] if row else None) or 1
+            vs_cards[who] = {"league_tier": tier, "league_name": lnames.get(tier, ""),
+                             "elo": rating_card(d["subject"], *get_rating(conn, who, d["subject"]))}
+    return render_template("duel.html", code=code, me=me, elo_vs=elo_vs, opponent=opp, vs_cards=vs_cards)
 
 
 @app.route("/api/duel/<code>/state")

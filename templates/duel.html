@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/vs-intro.css') }}?v=2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/vs-intro.css') }}?v=6">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/round-card.css') }}?v=2">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/count-reel.css') }}?v=1">
     <style>
@@ -29,13 +29,18 @@
     <script src="{{ url_for('static', filename='js/socket.io.min.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/confetti.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/gsap.min.js') }}" defer></script>
-    <script src="{{ url_for('static', filename='js/vs-intro.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/vs-intro.js') }}?v=5" defer></script>
     <script src="{{ url_for('static', filename='js/round-card.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/count-reel.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/duel.js') }}" defer></script>
 </head>
 <body class="center-page">
+    {% include "_league_icons.html" %}
     {% include "_elo_icons.html" %}
+    {% macro vs_stats(c) %}{% if c %}<div class="vs-stats">
+          <span class="vs-chip lg-{{ c.league_tier }}"><svg class="lg-icon" viewBox="0 0 64 72" aria-hidden="true"><use href="#lg-{{ c.league_tier }}"/></svg><span class="t"><small>League</small><b>{{ c.league_name }}</b></span></span>
+          <span class="vs-chip el-{{ c.elo.tier }}">{% if c.elo.ranked %}<svg class="el-icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ c.elo.tier }}"/></svg>{% endif %}<span class="t"><small>{{ c.elo.subject|capitalize }} tier</small><b>{{ c.elo.tier_name if c.elo.ranked else 'Unranked' }}</b></span></span>
+        </div>{% endif %}{% endmacro %}
     <script>
         const CODE = {{ code | tojson }};
         const ME = {{ me | tojson }};
@@ -48,8 +53,8 @@
         <div class="vs-half r"></div>
         <div class="vs-streaks"></div>
         <div class="vs-letters"><span class="vs-l vs-v">V</span><span class="vs-l vs-s">S</span></div>
-        <div class="vs-name l">{{ avatar_img(me, 'lg') }}<small>You</small><b id="vsMe"></b></div>
-        <div class="vs-name r">{% if opponent %}{{ avatar_img(opponent, 'lg') }}{% endif %}<small>Rival</small><b id="vsOpp"></b></div>
+        <div class="vs-name l">{{ avatar_img(me, 'lg') }}<div class="vs-id"><small>You</small><b id="vsMe"></b></div>{{ vs_stats(vs_cards.get(me)) }}</div>
+        <div class="vs-name r">{% if opponent %}{{ avatar_img(opponent, 'lg') }}{% endif %}<div class="vs-id"><small>Rival</small><b id="vsOpp"></b></div>{{ vs_stats(vs_cards.get(opponent)) }}</div>
       </div>
       <div class="vs-flash"></div>
     </div>
