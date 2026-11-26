@@ -1,0 +1,75 @@
+{% extends "admin_base.html" %}
+{% import "_admin_macros.html" as m with context %}
+{% block title %}Admin: reported questions{% endblock %}
+{% block content %}
+<h1>Reported questions</h1>
+
+<div class="cards">
+  <div class="stat"><b>{{ summary.new }}</b>Unreviewed reports</div>
+  <div class="stat"><b>{{ summary.questions }}</b>Questions reported</div>
+  <div class="stat"><b>{{ summary.all }}</b>Reports all time</div>
+</div>
+
+<section class="panel">
+  <form method="get" action="{{ url_for('admin_questions') }}" class="filters">
+    <label>Status
+      <select name="status">
+        <option value="new" {{ 'selected' if status == 'new' }}>New</option>
+        <option value="all" {{ 'selected' if status == 'all' }}>Any status</option>
+        {% for s in statuses %}{% if s != 'new' %}<option value="{{ s }}" {{ 'selected' if status == s }}>{{ s }}</option>{% endif %}{% endfor %}
+      </select>
+    </label>
+    <button class="btn" type="submit">Filter</button>
+    <a class="btn ghost" href="{{ url_for('admin_questions') }}">Reset</a>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Questions</h2>
+  <p class="muted">One block per question. Fix the answer key here, then mark the reports reviewed or dismiss them.</p>
+  {% if rows %}
+    {% for r in rows %}
+    <div class="qblock">
+      <div class="qblock-head">
+        <div>
+          <strong>Q{{ r.question_id }}</strong>
+          <span class="muted">{{ r.subject|capitalize }} &middot; {{ r.chapter|replace('_', ' ')|title }}{% if r.grade %} &middot; Grade {{ r.grade }}{% endif %}</span>
+          {% if r.unreviewed %}<span class="tag warn">{{ r.unreviewed }} new</span>{% endif %}
+        </div>
+        <div class="muted">{{ r.reports }} {{ 'report' if r.reports == 1 else 'reports' }} &middot; last {{ r.last_report[:16] }} UTC</div>
+      </div>
+      <div class="qblock-body">
+        <div class="qblock-img">
+          <img class="qimg" src="{{ url_for('static', filename=r.image_path) }}" alt="Question {{ r.question_id }}" loading="lazy">
+        </div>
+        <div class="qblock-side">
+          <p class="muted">Reported by: {{ r.who }}</p>
+
+          <form method="post" action="{{ url_for('admin_question_answer', qid=r.question_id, status=status) }}" class="answer-form">
+            {{ m.csrf() }}
+            <span>Answer key:</span>
+            {% for opt in ['a', 'b', 'c', 'd'] %}
+            <label class="opt"><input type="radio" name="correct_option" value="{{ opt }}" {{ 'checked' if r.correct_option == opt }}> {{ opt|upper }}</label>
+            {% endfor %}
+            <button class="btn" type="submit">Save answer</button>
+          </form>
+
+          <div class="qblock-actions">
+            <form method="post" action="{{ url_for('admin_question_review', qid=r.question_id, status=status) }}">
+              {{ m.csrf() }}
+              <button class="btn" name="action" value="reviewed" type="submit">Mark reviewed</button>
+            </form>
+            <form method="post" action="{{ url_for('admin_question_review', qid=r.question_id, status=status) }}">
+              {{ m.csrf() }}
+              <button class="btn ghost" name="action" value="dismissed" type="submit">Dismiss</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+  <p>No reports match these filters.</p>
+  {% endif %}
+</section>
+{% endblock %}

@@ -38,4 +38,26 @@
       if (s > 0) setTimeout(show, 1000);
     })();
   }
+
+  // red flag on the question review: report a wrong question / answer key to the admins
+  document.querySelectorAll(".qreport[data-qid]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      if (btn.dataset.reported === "1" || btn.disabled) return;
+      btn.disabled = true;
+      fetch("/api/questions/" + btn.dataset.qid + "/report", { method: "POST" })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { status: r.status, data: d }; }); })
+        .then(function (res) {
+          if (res.status === 200) {
+            btn.dataset.reported = "1";
+            btn.classList.add("reported");
+            btn.setAttribute("aria-pressed", "true");
+            btn.setAttribute("aria-label", "Question reported");
+            btn.title = "Reported - thanks";
+          } else {
+            btn.disabled = false;                  // let them try again
+          }
+        })
+        .catch(function () { btn.disabled = false; });
+    });
+  });
 })();

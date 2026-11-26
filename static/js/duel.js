@@ -23,6 +23,7 @@ let shownImage = "";
 let lastQ = 0;
 let qStartMs = 0;        // browser time (ms) when the current question was shown (for the clock)
 let confettiQ = 0;      // last question I threw confetti for
+let popQ = 0;           // last question the score pop / "+1" was shown for
 let sending = false;
 let reportArmedUntil = 0;  // "Tap again to confirm" is active until this time (ms)
 let warnUntil = 0;        // show the "you left the tab" warning until this time (ms)
@@ -222,12 +223,11 @@ function render(s) {
   if (s.phase === "reveal" && s.q_winner === "me" && confettiQ !== s.question_no) {
     confettiQ = s.question_no;                     // once per question
     if (window.confetti) window.confetti();
-    // "+1" flies up into my score
-    flyScoreBonus($("myScore"), "+1", "good");
   }
-  if (s.phase === "reveal" && s.q_winner === "opponent" && confettiQ !== s.question_no) {
-    // opponent got the point: their score pops (no +1 for us, but their score animates)
-    flyScoreBonus($("oppScore"), "", "bad");
+  if (s.phase === "reveal" && (s.q_winner === "me" || s.q_winner === "opponent") && popQ !== s.question_no) {
+    popQ = s.question_no;                          // once per question, for either side
+    if (s.q_winner === "me") flyScoreBonus($("myScore"), "+1", "good");   // "+1" flies up from my score
+    else flyScoreBonus($("oppScore"), "", "bad");                         // their score pops (no +1 for me)
   }
 
   let msg = feedbackMsg;
@@ -307,29 +307,26 @@ function renderTimer() {                           // runs 5 times a second
   }
 }
 
-// ---- score pop: "+1" flies up into the score when you win a question
+// ---- score pop: "+1" flies up out of the score when a point is won
+// The "+1" lives on <body> (not inside the score), because render() rewrites the score's text on every
+// state push, which would delete anything placed inside it halfway through the animation.
 function flyScoreBonus(scoreEl, text, tone) {
-  // tone: "good" (green), "bad" (red), or "" (neutral pop)
-  if (!scoreEl) return;
-  var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduced) {
-    if (text) scoreEl.textContent = text;
-    gsap.fromTo(scoreEl, { scale: 1.3 }, { scale: 1, duration: 0.4, ease: "elastic.out(1, 0.5)" });
-    return;
-  }
-  // create the flying +1 element
-  var fly = document.createElement("span");
-  fly.className = "score-fly";
-  fly.textContent = text || "";
-  fly.style.cssText = "position:absolute; left:50%; transform:translateX(-50%); bottom:100%; pointer-events:none; "
-                    + "font:700 28px var(--font-display); color:" + (tone === "good" ? "var(--good)" : tone === "bad" ? "var(--bad)" : "var(--accent)")
-                    + "; text-shadow:0 0 12px currentColor; white-space:nowrap; z-index:2000;";
-  scoreEl.style.position = "relative";
-  scoreEl.appendChild(fly);
-
-  gsap.timeline({ onComplete: function () { fly.remove(); } })
-    .fromTo(fly, { y: 0, opacity: 1, scale: 1 }, { y: -40, opacity: 0, scale: 1.5, duration: 0.7, ease: "power2.out" }, 0)
-    .fromTo(scoreEl, { scale: 1 }, { scale: 1.18, duration: 0.15, ease: "power2.out", yoyo: true, repeat: 1 }, 0.05);
+  if (!scoreEl || typeof gsap === "undefined") return;       // no GSAP: skip, never break render()
+  const reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  gsap.fromTo(scoreEl, { scale: 1 },
+    { scale: reduced ? 1.1 : 1.18, duration: 0.15, ease: "power2.out", yoyo: true, repeat: 1, overwrite: "auto" });
+  if (reduced || !text) return;                              // calm mode / opponent: just the pop
+  const r = scoreEl.getBoundingClientRect();
+  const fly = document.createElement("span");
+  fly.textContent = text;
+  fly.setAttribute("aria-hidden", "true");
+  fly.style.cssText = "position:fixed; left:" + (r.left + r.width / 2) + "px; top:" + r.top + "px; "
+    + "transform:translate(-50%,-100%); pointer-events:none; z-index:2000; white-space:nowrap; "
+    + "font:700 28px var(--font-display); text-shadow:0 0 12px currentColor; "
+    + "color:" + (tone === "bad" ? "var(--bad)" : "var(--good)") + ";";
+  document.body.appendChild(fly);
+  gsap.fromTo(fly, { y: 0, opacity: 1, scale: 1 },
+    { y: -44, opacity: 0, scale: 1.5, duration: 0.8, ease: "power2.out", onComplete: () => fly.remove() });
 }
 
 function selectOption(choice) {

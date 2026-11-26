@@ -13,16 +13,21 @@
   --border-strong: #3a4250;
   --text: #f2f4f7;
   --muted: #9aa4b2;
-  --accent: #ffb547;
-  --rival: #5cd6e0;
-  --good: #4ade80;
-  --bad: #ff6b6b;
+  /* Solo gold: ONE accent colour (your side, buttons, picked answer, progress). The rival has no colour of
+     its own: it is a soft off-white, so "you" reads as colour against neutral. */
+  --accent: #e9b44c;
+  --rival: #c9d1dc;
+  /* the iconic bright yellow stays ONLY on the brand: the logo mark, the menu button and the
+     current-page line in the menu. Every theme sets --brand (the blue themes follow their accent). */
+  --brand: #ffb547;
+  --good: #58cc8a;
+  --bad: #ef6b73;
   /* the same colours as "r, g, b" so a see-through tint can follow the theme:
      rgba(var(--accent-rgb), 0.1). Every theme sets these together with the colours above. */
   --bg-rgb: 14, 17, 22;
-  --accent-rgb: 255, 181, 71;
-  --good-rgb: 74, 222, 128;
-  --bad-rgb: 255, 107, 107;
+  --accent-rgb: 233, 180, 76;
+  --good-rgb: 88, 204, 138;
+  --bad-rgb: 239, 107, 115;
   --win-rgb: 79, 140, 240;
   --shadow-rgb: 0, 0, 0;
   /* text on the fixed gold / silver / bronze / league colours: always dark, in every theme */
@@ -55,6 +60,7 @@
   --scroll-thumb: color-mix(in srgb, var(--muted) 70%, #808080);
   --scroll-thumb-hover: color-mix(in srgb, var(--muted) 55%, #808080);
   --accent: #2f5fe0;
+  --brand: var(--accent);
   --rival: #0e7490;
   --good: #15803d;
   --bad: #c92a3a;
@@ -87,6 +93,7 @@
   --scroll-thumb: color-mix(in srgb, var(--muted) 70%, #808080);
   --scroll-thumb-hover: color-mix(in srgb, var(--muted) 55%, #808080);
   --accent: #5b9bff;
+  --brand: var(--accent);
   --rival: #4cc9f0;
   --good: #3fcf8e;
   --bad: #f26d7d;
@@ -174,7 +181,7 @@ h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
   content: "";
   width: 14px;
   height: 14px;
-  background: var(--accent);
+  background: var(--brand);
 }
 .topbar .inline { margin: 0; }
 .navbtn {
@@ -212,7 +219,7 @@ h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
   width: 60px;
   height: 60px;
   padding: 0;
-  background: color-mix(in srgb, var(--accent) 82%, var(--bg));   /* a touch softer than the full accent */
+  background: color-mix(in srgb, var(--brand) 82%, var(--bg));    /* a touch softer than the full brand colour */
   color: var(--bg);
   border: 0;
   border-radius: 12px;
@@ -269,7 +276,7 @@ h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
   bottom: 10px;
   width: 3px;
   border-radius: 2px;
-  background: var(--accent);
+  background: var(--brand);
   transform-origin: top;            /* the sliding script stretches it from the top */
 }
 

@@ -150,6 +150,26 @@ CREATE INDEX IF NOT EXISTS idx_flags_user ON cheat_flags(username);
 CREATE INDEX IF NOT EXISTS idx_flags_reporter ON cheat_flags(reporter);   -- "who does this player report?"
 CREATE INDEX IF NOT EXISTS idx_flags_status ON cheat_flags(status, id);   -- "show me the unreviewed ones"
 
+-- QUESTION REPORTS: the red flag on the result page. One row = one player saying a
+-- question (usually its answer key) looks wrong. The admin page groups these by question.
+--  * username is a text copy with no foreign key, like cheat_flags: the report survives
+--    when the account is deleted, and only the question's own cascade removes it.
+--  * UNIQUE (question_id, username): a player can report the same question only once, so
+--    two taps or two tabs can't make duplicates. It also answers "did I report this?".
+--  * status is the admin review state, the same three values as cheat_flags.
+CREATE TABLE IF NOT EXISTS question_reports (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+  username    TEXT NOT NULL,                  -- who flagged it
+  status      TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'reviewed', 'dismissed')),
+  reviewed_by TEXT,                           -- username of the admin
+  reviewed_at TEXT,
+  created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (question_id, username)
+);
+CREATE INDEX IF NOT EXISTS idx_qreports_status ON question_reports(status, id);   -- unreviewed first
+CREATE INDEX IF NOT EXISTS idx_qreports_question ON question_reports(question_id); -- the admin grouping
+
 -- What admins did, and why. No foreign keys, so the log survives when a user is deleted.
 CREATE TABLE IF NOT EXISTS admin_log (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,

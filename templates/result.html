@@ -202,8 +202,17 @@
                 </span>
                 <span class="rs-qans">Answer <b>{{ r.correct }}</b></span>
               </div>
-              {# bookmark: saves the question to your notebook (Practice > Notebook) #}
-              <button type="button" class="bookmark" data-qid="{{ r.question_id }}" data-saved="{{ 1 if r.bookmarked else 0 }}" data-source="{{ 'bot' if is_bot else 'duel' }}"></button>
+              <div class="rs-qtools">
+                {# bookmark: saves the question to your notebook (Practice > Notebook) #}
+                <button type="button" class="bookmark" data-qid="{{ r.question_id }}" data-saved="{{ 1 if r.bookmarked else 0 }}" data-source="{{ 'bot' if is_bot else 'duel' }}"></button>
+                {# red flag: report a wrong question / answer key to the admins #}
+                <button type="button" class="qreport{{ ' reported' if r.reported }}" data-qid="{{ r.question_id }}" data-reported="{{ 1 if r.reported else 0 }}" aria-pressed="{{ 'true' if r.reported else 'false' }}" aria-label="{{ 'Question reported' if r.reported else 'Report this question' }}" title="{{ 'Reported - thanks' if r.reported else 'Report a problem with this question' }}">
+                  <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">
+                    <path class="flag" d="M5 4h11l-2 4 2 4H5z" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M5 3v18" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                </button>
+              </div>
             </div>
             {% if r.away %}
             <p class="rs-away">{{ 'You' if r.away == 'me' else 'Your opponent' if r.away == 'opponent' else 'Both players' }} left the tab too long.</p>

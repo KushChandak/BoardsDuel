@@ -335,6 +335,17 @@ PRACTICE_XP_SQL = ("CREATE TABLE IF NOT EXISTS practice_xp ("
                    "xp_full INTEGER NOT NULL DEFAULT 0 CHECK (xp_full >= 0), "
                    "finished_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
 
+# The red flag on the result page: a player says a question (usually its answer key) is wrong.
+# Created here by itself like bot_xp / practice_xp, and also in database/schema.sql for init_db.py.
+QUESTION_REPORTS_SQL = ("CREATE TABLE IF NOT EXISTS question_reports ("
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                        "question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE, "
+                        "username TEXT NOT NULL, "
+                        "status TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'reviewed', 'dismissed')), "
+                        "reviewed_by TEXT, reviewed_at TEXT, "
+                        "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                        "UNIQUE (question_id, username))")
+
 
 def add_notebooks_schema(conn):
     """Named notebooks: a notebooks table and notebook_entries.notebook_id. Added here by itself,
@@ -357,6 +368,9 @@ def check_schema():
         conn.execute(PRACTICE_XP_SQL)  # and the one that records solo-practice XP
         conn.execute("CREATE INDEX IF NOT EXISTS idx_practice_xp_user "
                      "ON practice_xp(username, finished_at)")
+        conn.execute(QUESTION_REPORTS_SQL)   # and the table behind the result page's red flag
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_qreports_status ON question_reports(status, id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_qreports_question ON question_reports(question_id)")
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(lobbies)")]
         duel_cols = [r["name"] for r in conn.execute("PRAGMA table_info(duels)")]
         q_cols = [r["name"] for r in conn.execute("PRAGMA table_info(questions)")]
@@ -1007,17 +1021,6 @@ def repeat_factor(earlier):
     if earlier < XP_REPEAT_HALF:
         return 0.5
     return 0.0
-
-
-def repeat_note(opponent, earlier):
-    """A sentence for the result page when the guard reduced the XP ('' when it did not)."""
-    factor = repeat_factor(earlier)
-    if factor >= 1:
-        return ""
-    played = f"You and {opponent} have played {earlier + 1} duels in the last {REPEAT_WINDOW_HOURS} hours"
-    if factor == 0:
-        return played + ", so this duel gave no XP. Try a different opponent."
-    return played + ", so the XP from this duel was halved."
 
 
 def pay_bot_duel(conn, d, winner, reason):
@@ -1713,19 +1716,17 @@ def result(code):
             rows.append({"no": None if skipped else real_no, "image": qrow["image_path"],
                          "question_id": d[f"q{i}_id"],
                          "bookmarked": is_bookmarked(conn, me, d[f"q{i}_id"]),
+                         "reported": is_question_reported(conn, me, d[f"q{i}_id"]),
                          "correct": qrow["correct_option"].upper(),
                          "who": who, "skipped": skipped,
                          "away": away_loss_of(conn, d, i, me)})
     my_pts, opp_pts = scores(d, me)
     opponent = d["guest_id"] if me == d["host_id"] else d["host_id"]
-    xp_note = ""
+    xp_note = ""                               # set below only when the bot daily limit cut the payout
     with db() as conn:
-        rec = conn.execute("SELECT id, host, host_xp, guest_xp, finished_at FROM duels WHERE lobby_id = ?",
+        rec = conn.execute("SELECT id, host, host_xp, guest_xp FROM duels WHERE lobby_id = ?",
                            (d["id"],)).fetchone()
         reported = i_reported(conn, d, me)
-        if rec is not None and opponent:
-            earlier = repeat_count(conn, me, opponent, before_id=rec["id"], at=rec["finished_at"])
-            xp_note = repeat_note(opponent, earlier)
     xp_gain = None if rec is None else (rec["host_xp"] if rec["host"] == me else rec["guest_xp"])
     elo = None                                 # the rating change, when this duel was rated
     if rec is not None and opponent and opponent != BOT_USERNAME:
@@ -2920,6 +2921,12 @@ def is_bookmarked(conn, username, question_id):
                         (username, question_id)).fetchone() is not None
 
 
+def is_question_reported(conn, username, question_id):
+    """Has this player already flagged this question? (the red flag stays red after a reload)"""
+    return conn.execute("SELECT 1 FROM question_reports WHERE username = ? AND question_id = ?",
+                        (username, question_id)).fetchone() is not None
+
+
 def seen_sources(conn, me, qid):
     """Where this player has already met the question, as notebook sources. Empty = never,
     which also covers a question id that does not exist."""
@@ -3118,6 +3125,23 @@ def notebook_toggle():
         except sqlite3.IntegrityError:           # two taps / two tabs at the same instant: it is saved
             pass
         return jsonify(result="saved", saved=True, entry=notebook_entry_json(conn, me, qid))
+
+
+@app.route("/api/questions/<int:qid>/report", methods=["POST"])
+@login_required
+def question_report(qid):
+    """The red flag on the result page. Records that this player thinks the question (usually
+    its answer key) is wrong. One report per player per question: a second tap is harmless.
+    No CSRF token, like the other player actions (notebook, practice, daily)."""
+    me = session["username"]
+    with db() as conn:
+        if conn.execute("SELECT 1 FROM questions WHERE id = ?", (qid,)).fetchone() is None:
+            return jsonify(error="not found"), 404
+        if not seen_sources(conn, me, qid):
+            return jsonify(error="not seen"), 404      # can only flag a question they actually met
+        conn.execute("INSERT OR IGNORE INTO question_reports (question_id, username) VALUES (?, ?)",
+                     (qid, me))
+    return jsonify(result="reported", reported=True)
 
 
 @app.route("/api/notebook")
@@ -4381,12 +4405,93 @@ def admin_home():
         summary = {
             "new_flags": one("SELECT COUNT(*) FROM cheat_flags WHERE status = 'new'"),
             "new_reports": one("SELECT COUNT(*) FROM cheat_flags WHERE status = 'new' AND kind = 'report'"),
+            "new_question_reports": one("SELECT COUNT(*) FROM question_reports WHERE status = 'new'"),
             "flagged_week": one("SELECT COUNT(DISTINCT username) FROM cheat_flags "
                                 "WHERE created_at >= datetime('now', '-7 days')"),
             "banned": one("SELECT COUNT(*) FROM users WHERE banned = 1"),
         }
     return render_template("admin.html", players=players, summary=summary, filters=filters,
                            kinds=FLAG_KINDS, statuses=FLAG_STATUSES, limit=PLAYER_LIMIT)
+
+
+@app.route("/admin/questions")
+@admin_required
+def admin_questions():
+    """Questions players flagged from the result page, grouped by question so one bad answer
+    key shows up as one row with all its reporters. New reports first, then the most reported."""
+    status = request.args.get("status", "new")
+    if status not in FLAG_STATUSES:
+        status = "all"
+    where, params = "", []
+    if status != "all":
+        where, params = "WHERE r.status = ?", [status]
+    with db() as conn:
+        rows = conn.execute(f"""
+            SELECT q.id AS question_id, q.subject, q.chapter, q.grade, q.image_path, q.correct_option,
+                   COUNT(*)                     AS reports,
+                   COUNT(DISTINCT r.username)   AS reporters,
+                   SUM(r.status = 'new')        AS unreviewed,
+                   MAX(r.created_at)            AS last_report,
+                   GROUP_CONCAT(DISTINCT r.username) AS who
+            FROM question_reports r JOIN questions q ON q.id = r.question_id
+            {where}
+            GROUP BY q.id
+            ORDER BY unreviewed DESC, reports DESC, last_report DESC
+            LIMIT 200""", params).fetchall()
+        one = lambda sql: conn.execute(sql).fetchone()[0]
+        summary = {
+            "new": one("SELECT COUNT(*) FROM question_reports WHERE status = 'new'"),
+            "questions": one("SELECT COUNT(DISTINCT question_id) FROM question_reports"),
+            "all": one("SELECT COUNT(*) FROM question_reports"),
+        }
+    return render_template("admin_questions.html", rows=rows, summary=summary,
+                           status=status, statuses=FLAG_STATUSES)
+
+
+@app.route("/admin/questions/<int:qid>/review", methods=["POST"])
+@admin_required
+def admin_question_review(qid):
+    """Mark every new report on one question as reviewed or dismissed (the admin's verdict)."""
+    verify_csrf()
+    action = request.form.get("action", "reviewed")
+    if action not in ("reviewed", "dismissed"):
+        abort(400)
+    with db() as conn:
+        cur = conn.execute("UPDATE question_reports SET status = ?, reviewed_by = ?, "
+                           "reviewed_at = CURRENT_TIMESTAMP WHERE question_id = ? AND status = 'new'",
+                           (action, session["username"], qid))
+        if cur.rowcount:
+            log_admin(conn, "review_question", str(qid), action)
+            flash(f"Question {qid}: {cur.rowcount} report(s) marked {action}.")
+        else:
+            flash(f"Question {qid} has no new reports.")
+    return redirect(url_for("admin_questions", status=request.args.get("status", "new")))
+
+
+@app.route("/admin/questions/<int:qid>/answer", methods=["POST"])
+@admin_required
+def admin_question_answer(qid):
+    """Fix a wrong answer key. Refused while the question is in a duel that is still playing,
+    because the reveal reads correct_option live and a change would move the point."""
+    verify_csrf()
+    opt = request.form.get("correct_option", "").lower()
+    if opt not in ("a", "b", "c", "d"):
+        abort(400)
+    with db() as conn:
+        q = conn.execute("SELECT correct_option FROM questions WHERE id = ?", (qid,)).fetchone()
+        if q is None:
+            abort(404)
+        busy = conn.execute("SELECT 1 FROM lobbies WHERE status = 'playing' "
+                            "AND ? IN (q1_id, q2_id, q3_id, q4_id) LIMIT 1", (qid,)).fetchone()
+        if busy:
+            flash(f"Question {qid} is in a duel that is still playing. Try again after it ends.")
+        elif q["correct_option"] == opt:
+            flash(f"Question {qid} already has answer {opt.upper()}.")
+        else:
+            conn.execute("UPDATE questions SET correct_option = ? WHERE id = ?", (opt, qid))
+            log_admin(conn, "fix_question_answer", str(qid), f"{q['correct_option']} -> {opt}")
+            flash(f"Question {qid}: answer changed from {q['correct_option'].upper()} to {opt.upper()}.")
+    return redirect(url_for("admin_questions", status=request.args.get("status", "new")))
 
 
 @app.route("/admin/player/<username>")

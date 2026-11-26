@@ -145,6 +145,18 @@
 .rs-qans b { color: var(--text); }
 .rs-away { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
 
+/* red flag next to the bookmark: report a wrong question / answer key */
+.rs-qtools { display: flex; align-items: center; gap: 2px; flex: 0 0 auto; }
+.qreport { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 10px;
+  background: transparent; color: var(--bad); cursor: pointer; flex: 0 0 44px; opacity: .75;
+  font-size: 0; line-height: 0; transition: opacity .15s, background .15s; }
+.qreport:hover, .qreport:focus-visible { opacity: 1; background: rgba(var(--bad-rgb), .14); }
+.qreport svg { width: 24px; height: 24px; flex: 0 0 24px; fill: none; stroke: currentColor; }
+.qreport[aria-pressed="true"] { opacity: 1; cursor: default; }
+.qreport[aria-pressed="true"] .flag { fill: currentColor; }
+.qreport[disabled] { cursor: default; }
+
 @media (prefers-reduced-motion: reduce) {
   .rs-rise { animation: none; opacity: 1; transform: none; }
   .rs-hero::after { animation: none; }
