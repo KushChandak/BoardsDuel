@@ -303,6 +303,18 @@ def inject_admin():
             "theme": g.get("theme", DEFAULT_THEME), "theme_choices": THEME_CHOICES}
 
 
+@app.context_processor
+def inject_streak():
+    """Templates get the logged-in user's streak (current, longest, active_today).
+    Only runs for logged-in users; adds one query per request (not per template)."""
+    username = session.get("username")
+    if not username:
+        return {"streak": None}
+    with db() as conn:
+        current, longest, active_today = get_streak(conn, username)
+    return {"streak": {"current": current, "longest": longest, "active_today": active_today}}
+
+
 # ---------------------------------------------------------------- database
 @contextmanager
 def db():
@@ -1049,6 +1061,7 @@ def pay_bot_duel(conn, d, winner, reason):
                        (d["id"], human, paid, full))
     if cur.rowcount == 1:
         add_xp(conn, human, paid, league=True)
+        record_activity(conn, human)          # daily streak: finished bot match
 
 
 def get_rating(conn, username, subject):
@@ -1173,6 +1186,10 @@ def on_duel_finished(conn, d, winner, reason):
             won, lost = (host_score, guest_score) if winner == host else (guest_score, host_score)
             post_feed_event(conn, winner, "duel_win", loser, duel_id,
                             {"subject": d["subject"], "score": f"{won}-{lost}"})
+
+        # Daily streak: count this finished duel for both players
+        record_activity(conn, host)
+        record_activity(conn, guest)
 
 
 def finish(conn, code, winner, reason):
@@ -2583,6 +2600,7 @@ def finish_practice(conn, s, reason):
          t["n_skipped"], score, s["id"]))
     s = conn.execute("SELECT * FROM practice_sessions WHERE id = ?", (s["id"],)).fetchone()
     pay_practice_xp(conn, s)        # (does nothing the second time: the row is already there)
+    record_activity(conn, s["username"])   # daily streak: finished practice run
     return s
 
 
@@ -3287,6 +3305,60 @@ def notebook_reactivate(entry_id):
 def today_ist():
     """Today's date in India time, like '2026-11-12'."""
     return datetime.now(IST).strftime("%Y-%m-%d")
+
+
+def yesterday_ist():
+    """Yesterday's date in India time, like '2026-11-11'."""
+    return (datetime.now(IST) - timedelta(days=1)).strftime("%Y-%m-%d")
+
+
+def record_activity(conn, username):
+    """
+    Record that `username` completed a counted activity today (IST).
+    Called once per finished duel / practice run / bot match.
+    Updates current_streak, longest_streak, last_active_date atomically.
+    """
+    today = today_ist()
+    yesterday = yesterday_ist()
+
+    # Single atomic UPDATE: compare last_active_date and adjust streak in one statement.
+    # We use a CASE expression so two sessions ending at the same moment can't double-count.
+    conn.execute("""
+        UPDATE users
+        SET current_streak = CASE
+                WHEN last_active_date = ? THEN current_streak        -- already active today: no change
+                WHEN last_active_date = ? THEN current_streak + 1    -- consecutive day: increment
+                ELSE 1                                               -- first day or gap: reset to 1
+            END,
+            longest_streak = CASE
+                WHEN last_active_date = ? THEN longest_streak
+                WHEN last_active_date = ? THEN MAX(longest_streak, current_streak + 1)
+                ELSE MAX(longest_streak, 1)
+            END,
+            last_active_date = ?
+        WHERE username = ?
+    """, (today, yesterday, today, yesterday, today, username))
+
+
+def get_streak(conn, username):
+    """
+    Return (current_streak, longest_streak, active_today) for display.
+    Lazy reset: if last_active_date is older than yesterday, the streak shows as 0
+    even though the stored value hasn't been cleared yet.
+    """
+    row = conn.execute(
+        "SELECT current_streak, longest_streak, last_active_date FROM users WHERE username = ?",
+        (username,)).fetchone()
+    if row is None:
+        return 0, 0, False
+    current, longest, last_date = row["current_streak"], row["longest_streak"], row["last_active_date"]
+    today = today_ist()
+    yesterday = yesterday_ist()
+    active_today = (last_date == today)
+    # Lazy reset for display only
+    if last_date is not None and last_date < yesterday:
+        current = 0
+    return current, longest, active_today
 
 
 def seconds_until_reset():

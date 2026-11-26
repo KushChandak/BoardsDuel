@@ -27,6 +27,15 @@
 {# Slim top bar: just the brand. On the home page the daily challenge bar hangs under it. #}
 <nav class="topbar">
   <a class="brand" href="{{ url_for('home') }}">JEE Duel</a>
+  {# Daily streak: flame icon + count, shown for logged-in users. Placed left of the theme toggle. #}
+  {% if streak is not none %}
+    <div class="streak-badge" title="{{ streak.current }} day streak{% if streak.current != 1 %}s{% endif %}{% if streak.active_today %}, activity done today{% else %}{% if streak.current > 0 %}, play today to keep it{% else %}, start a streak today{% endif %}{% endif %}">
+      <svg class="streak-flame {% if streak.active_today %}active{% else %}dim{% endif %}" viewBox="0 0 24 24" aria-hidden="true" width="20" height="20">
+        <path d="M12 2C8 2 5 5 5 9c0 4 7 13 7 13s7-9 7-13c0-4-3-7-7-7zm0 2c2.5 0 4.5 2 4.5 5 0 3.5-4.5 10-4.5 10S7.5 17.5 7.5 14C7.5 11 9.5 9 12 9z"/>
+      </svg>
+      <span class="streak-count">{{ streak.current }}</span>
+    </div>
+  {% endif %}
   {# Theme switch, top right: cycles Default -> Light -> Night -> Default. Saved on the account (set_theme in app.py) so it follows you to every page and device. #}
   {% set theme_next = {'default': 'modern-blue-white', 'modern-blue-white': 'modern-night', 'modern-night': 'default'} %}
   {% set theme_name = {'default': 'Default', 'modern-blue-white': 'Light', 'modern-night': 'Night'} %}

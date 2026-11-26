@@ -184,6 +184,37 @@ h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
   background: var(--brand);
 }
 .topbar .inline { margin: 0; }
+
+/* Daily streak badge: flame icon + count, left of theme toggle */
+.streak-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: color-mix(in srgb, var(--surface) 80%, var(--bg));
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font: 600 16px var(--font-display);
+  color: var(--text);
+  white-space: nowrap;
+}
+.streak-flame {
+  flex: none;
+  transition: fill 0.2s, filter 0.2s;
+}
+.streak-flame.active {
+  fill: var(--accent);
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent));
+}
+.streak-flame.dim {
+  fill: var(--muted);
+  opacity: 0.6;
+}
+.streak-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Theme toggle colours stay as before; streak badge uses theme variables */
 .navbtn {
   min-height: 40px;
   padding: 0 16px;

@@ -61,6 +61,10 @@ add_column_if_missing("duels", "host_elo_before", "REAL")
 add_column_if_missing("duels", "guest_elo_before", "REAL")
 add_column_if_missing("duels", "host_elo_after", "REAL")
 add_column_if_missing("duels", "guest_elo_after", "REAL")
+# Daily streak columns: plain nullable/DEFAULT columns, no reset needed.
+add_column_if_missing("users", "current_streak", "INTEGER NOT NULL DEFAULT 0 CHECK (current_streak >= 0)")
+add_column_if_missing("users", "longest_streak", "INTEGER NOT NULL DEFAULT 0 CHECK (longest_streak >= 0)")
+add_column_if_missing("users", "last_active_date", "TEXT")
 conn.commit()
 
 # Safety check: an old lobbies table (no skip columns) can't be upgraded with

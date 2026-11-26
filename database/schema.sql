@@ -32,7 +32,13 @@ CREATE TABLE IF NOT EXISTS users (
   banned        INTEGER NOT NULL DEFAULT 0 CHECK (banned IN (0, 1)),
   ban_reason    TEXT,
   banned_at     TEXT,
-  banned_by     TEXT                          -- username of the admin who banned
+  banned_by     TEXT,                          -- username of the admin who banned
+
+  -- daily streak: consecutive days with at least one completed activity (duel / practice / bot).
+  -- A "day" is a calendar date in Asia/Kolkata (IST). Updated atomically in record_activity().
+  current_streak   INTEGER NOT NULL DEFAULT 0 CHECK (current_streak >= 0),
+  longest_streak   INTEGER NOT NULL DEFAULT 0 CHECK (longest_streak >= 0),
+  last_active_date TEXT                           -- YYYY-MM-DD in IST, nullable
 );
 
 CREATE TABLE IF NOT EXISTS questions (
