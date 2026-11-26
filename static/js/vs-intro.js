@@ -4,13 +4,13 @@
 // in the middle of the intro jumps to the right point instead of restarting.
 //
 //   countdown (COUNTDOWN_SECONDS in app.py = 12)
-//   |----- intro: 9s -----|--- 3 · 2 · 1 · Go! (the old countdown) ---|
-// Keep the countdown at least INTRO + TAIL (12) or the film is skipped (see start()).
+//   |--- V/S intro: 6s ---|-- question-count reel --|-- 2 · 1 · Go! --|
+// Keep COUNTDOWN_SECONDS at least INTRO + TAIL (12) or the film is skipped (see start()).
 (function () {
   "use strict";
 
-  var INTRO = 9.0;          // length of the film, in seconds (COUNTDOWN_SECONDS must be at least INTRO + TAIL = 12)
-  var TAIL = 3;             // seconds left on the server countdown when the film must be over
+  var INTRO = 6.0;          // length of the film; leaves a clean window for the question-count reel
+  var TAIL = 6;             // V/S intro ends with 6 seconds left, before the 3-second question-count reel
   var started = false;      // play once per page load
   var tl = null;
   var el = null;
