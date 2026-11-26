@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/vs-intro.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/vs-intro.css') }}?v=6">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/round-card.css') }}?v=2">
     <style>
       /* make the question harder to copy or save (only stops casual attempts) */
@@ -28,7 +28,7 @@
     <script src="{{ url_for('static', filename='js/socket.io.min.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/confetti.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/gsap.min.js') }}" defer></script>
-    <script src="{{ url_for('static', filename='js/vs-intro.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/vs-intro.js') }}?v=5" defer></script>
     <script src="{{ url_for('static', filename='js/round-card.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/duel.js') }}" defer></script>
 </head>
@@ -36,8 +36,8 @@
     {% include "_league_icons.html" %}
     {% include "_elo_icons.html" %}
     {% macro vs_stats(c) %}{% if c %}<div class="vs-stats">
-          <span class="vs-chip lg-{{ c.league_tier }}"><svg class="lg-icon" viewBox="0 0 64 72" aria-hidden="true"><use href="#lg-{{ c.league_tier }}"/></svg><span class="t"><b>{{ c.league_name }}</b><small>League</small></span></span>
-          <span class="vs-chip el-{{ c.elo.tier }}">{% if c.elo.ranked %}<svg class="el-icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ c.elo.tier }}"/></svg>{% endif %}<span class="t"><b>{{ c.elo.tier_name if c.elo.ranked else 'Unranked' }}</b><small>{{ c.elo.subject|capitalize }}</small></span></span>
+          <span class="vs-chip lg-{{ c.league_tier }}"><svg class="lg-icon" viewBox="0 0 64 72" aria-hidden="true"><use href="#lg-{{ c.league_tier }}"/></svg><span class="t"><small>League</small><b>{{ c.league_name }}</b></span></span>
+          <span class="vs-chip el-{{ c.elo.tier }}">{% if c.elo.ranked %}<svg class="el-icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ c.elo.tier }}"/></svg>{% endif %}<span class="t"><small>{{ c.elo.subject|capitalize }} tier</small><b>{{ c.elo.tier_name if c.elo.ranked else 'Unranked' }}</b></span></span>
         </div>{% endif %}{% endmacro %}
     <script>
         const CODE = {{ code | tojson }};
