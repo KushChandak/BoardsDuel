@@ -12,7 +12,6 @@
 </head>
 <body>
     {% include "_league_icons.html" %}
-    {% include "_elo_icons.html" %}
     {% include "_nav.html" %}
     <h1>{{ user.username }}</h1>
     <p class="subtitle presence-line {{ 'on' if online else 'off' }}"><span class="pdot {{ 'on' if online else 'off' }}" aria-hidden="true"></span>{{ 'Online' if online else 'Offline' }}</p>
@@ -134,16 +133,17 @@
         {# ---- skill ratings (Elo), one per subject. The tier name is the headline, the number is small.
              Before ELO_RANKED_AFTER rated duels a subject shows "Unranked" and how many are still needed. ---- #}
         {% if ratings %}
-        <div class="elo-row" role="list" aria-label="Skill ratings">
+        <div class="elo-badges" role="list" aria-label="Skill ratings">
           {% for r in ratings %}
-          <div class="elo-card{% if r.ranked %} el-{{ r.tier }}{% endif %}" role="listitem">
-            <span class="elo-subject">{{ r.subject|capitalize }}</span>
+          <div class="elo-badge{% if r.ranked %} el-{{ r.tier }}{% else %} locked{% endif %}" role="listitem">
+            <span class="elo-badge-subject">{{ r.subject|capitalize }}</span>
+            <svg class="el-icon elo-badge-icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ r.tier if r.ranked else 1 }}"/></svg>
             {% if r.ranked %}
-              <strong class="elo-tier"><svg class="el-icon sm" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ r.tier }}"/></svg>{{ r.tier_name }}</strong>
-              <small>{{ r.rating }}</small>
+              <strong class="elo-badge-tier">{{ r.tier_name }}</strong>
+              <span class="elo-badge-rating"><b>{{ r.rating }}</b> rating</span>
             {% else %}
-              <strong class="elo-tier unranked">Unranked</strong>
-              <small>{{ r.to_go }} more rated {{ 'duel' if r.to_go == 1 else 'duels' }}</small>
+              <strong class="elo-badge-tier">Unranked</strong>
+              <span class="elo-badge-rating">{{ r.to_go }} more rated {{ 'duel' if r.to_go == 1 else 'duels' }}</span>
             {% endif %}
           </div>
           {% endfor %}

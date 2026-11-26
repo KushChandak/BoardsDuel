@@ -166,6 +166,10 @@ BOT_FORM_STEP = 0.05            # stronger / weaker after the player won / lost 
 GOAL_STEPS = 10                 # milestones on the meter
 GOAL_DUEL = 15                  # questions solved in duels per day to fill the home meter
 GOAL_PRACTICE = 30              # questions solved in solo practice per day to fill the practice meter
+# XP paid ONCE per day when a goal stage is reached: stage 1 (target/3), stage 2 (2*target/3) and
+# stage 3 (the goal itself). Each list goes small -> big. It counts for the all-time and the weekly
+# league XP. The most a player can get per day is the sum: duel 70, solo 35.
+GOAL_STAGE_XP = {"duel": (10, 20, 40), "practice": (5, 10, 20)}
 HEAT_WEEKS = 53                 # columns of the activity calendar (about one year)
 
 # Daily challenge: one question a day, the same for every player. The day changes at
@@ -300,7 +304,18 @@ def inject_admin():
     """Templates get is_admin (show the Admin link only to admins), csrf_token(), and the
     player's colour theme (the pages write it on <html data-theme="...">)."""
     return {"is_admin": g.get("is_admin", False), "csrf_token": csrf_token,
-            "theme": g.get("theme", DEFAULT_THEME), "theme_choices": THEME_CHOICES}
+            "theme": g.get("theme", DEFAULT_THEME), "theme_choices": THEME_CHOICES,
+            "nav_tier": nav_tier}
+
+
+def nav_tier():
+    """Called by _nav.html (so only pages that show the menu pay for the lookup): the tier line
+    under 'Signed in as'. See nav_tier_info."""
+    username = session.get("username")
+    if not username:
+        return {"ranked": False}
+    with db() as conn:
+        return nav_tier_info(conn, username)
 
 
 # ---------------------------------------------------------------- database
@@ -335,6 +350,16 @@ PRACTICE_XP_SQL = ("CREATE TABLE IF NOT EXISTS practice_xp ("
                    "xp_full INTEGER NOT NULL DEFAULT 0 CHECK (xp_full >= 0), "
                    "finished_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
 
+# One row per goal stage paid. UNIQUE (username, kind, day, stage) is what stops a stage from being
+# paid twice, even if two requests finish a duel / run at the same moment.
+GOAL_REWARD_SQL = ("CREATE TABLE IF NOT EXISTS goal_rewards ("
+                   "id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL, "
+                   "kind TEXT NOT NULL CHECK (kind IN ('duel', 'practice')), "
+                   "day TEXT NOT NULL, stage INTEGER NOT NULL CHECK (stage BETWEEN 1 AND 3), "
+                   "xp INTEGER NOT NULL CHECK (xp >= 0), "
+                   "paid_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                   "UNIQUE (username, kind, day, stage))")
+
 
 def add_notebooks_schema(conn):
     """Named notebooks: a notebooks table and notebook_entries.notebook_id. Added here by itself,
@@ -357,6 +382,7 @@ def check_schema():
         conn.execute(PRACTICE_XP_SQL)  # and the one that records solo-practice XP
         conn.execute("CREATE INDEX IF NOT EXISTS idx_practice_xp_user "
                      "ON practice_xp(username, finished_at)")
+        conn.execute(GOAL_REWARD_SQL)  # and the one that records daily goal-stage XP
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(lobbies)")]
         duel_cols = [r["name"] for r in conn.execute("PRAGMA table_info(duels)")]
         q_cols = [r["name"] for r in conn.execute("PRAGMA table_info(questions)")]
@@ -1112,6 +1138,40 @@ def rating_summary(conn, username):
     return out
 
 
+def best_elo_by_user(conn, usernames):
+    """{username: rating_card} with each player's BEST ranked Elo card (same rule as nav_tier_info:
+    highest tier over the subjects where they have ELO_RANKED_AFTER rated duels, ties go to the
+    higher rating). A player with no ranked subject is simply not in the dict."""
+    names = list(set(usernames))
+    if not names:
+        return {}
+    marks = ",".join("?" * len(names))
+    rows = conn.execute(
+        f"SELECT username, subject, rating, games FROM ratings "
+        f"WHERE username IN ({marks}) AND games >= ?", (*names, ELO_RANKED_AFTER)).fetchall()
+    best = {}
+    for r in rows:
+        if r["subject"] not in SUBJECTS:
+            continue
+        card = rating_card(r["subject"], r["rating"], r["games"])
+        old = best.get(r["username"])
+        if old is None or (card["tier"], card["rating"]) > (old["tier"], old["rating"]):
+            best[r["username"]] = card
+    return best
+
+
+def nav_tier_info(conn, username):
+    """The ONE tier the page menu shows: the player's best Elo tier over the subjects where they
+    are ranked (ELO_RANKED_AFTER rated duels), so it always matches the profile cards. Ties on
+    the tier go to the higher rating. {'ranked': False} while no subject is ranked yet."""
+    cards = [c for c in rating_summary(conn, username) if c["ranked"]]
+    if not cards:
+        return {"ranked": False}
+    best = max(cards, key=lambda c: (c["tier"], c["rating"]))
+    return {"ranked": True, "tier": best["tier"], "tier_name": best["tier_name"],
+            "subject": best["subject"], "subject_label": best["subject"].capitalize()}
+
+
 def on_duel_finished(conn, d, winner, reason):
     """Called exactly once per duel, the moment it finishes (inside the same
     database transaction). Records the duel in the permanent history and pays out XP.
@@ -1160,6 +1220,8 @@ def on_duel_finished(conn, d, winner, reason):
         duel_id = cur.lastrowid                # the id of the duel row just saved
         add_xp(conn, host, host_xp)            # all-time XP and this week's league XP
         add_xp(conn, guest, guest_xp)
+        pay_goal_stages(conn, host, "duel")    # daily goal stages, if this duel reached one
+        pay_goal_stages(conn, guest, "duel")
         apply_elo(conn, duel_id, host, guest, d["subject"], winner, reason, factor)   # skill rating, same transaction
         check_answer_speed(conn, d["id"], host)       # flag only, no effect on the result
         check_answer_speed(conn, d["id"], guest)
@@ -1897,6 +1959,7 @@ def leaderboard():
             "SELECT f.followee FROM follows f JOIN users u ON u.username = f.followee "
             "WHERE f.follower = ? AND u.banned = 0", (me,))}
         invite = invite_info(conn, me)
+        elo_best = best_elo_by_user(conn, [r["username"] for r in rows] + [me])
     board, rank, prev = [], 0, None
     for i, r in enumerate(rows, 1):
         if r["xp"] != prev:                 # equal XP shares the same rank
@@ -1905,11 +1968,13 @@ def leaderboard():
                       "wins": r["wins"], "me": r["username"] == me,
                       "online": r["username"] == me or is_online(r["last_seen"]),
                       "tier": r["league"] or 1,
+                      "elo": elo_best.get(r["username"]),
                       "following": r["username"] in following})
     show_mine = my_rank is not None and not any(b["me"] for b in board)
     return render_template("leaderboard.html", board=board, show_mine=show_mine, me=me,
                            my_rank=my_rank, my_xp=my_xp, my_wins=mine["wins"] if mine else 0,
                            view=view, following_count=len(following), invite=invite,
+                           my_elo=elo_best.get(me),
                            my_tier=(mine["league"] if mine else None) or 1,
                            league_names={l["tier"]: l["name"] for l in linfo["leagues"]},
                            leagues_open=linfo["open_count"],
@@ -1978,7 +2043,35 @@ def solved_per_day(conn, username, kind, since_day):
     return {r["day"]: r["n"] for r in rows if r["n"]}
 
 
-def goal_json(solved, target):
+def goal_stage_marks(kind, target):
+    """[(questions needed, XP), ...] for the three stages. The same numbers as the bubbles on the
+    page (target/3, 2*target/3, 3*(target/3)), so what is lit and what is paid never disagree."""
+    q = target // 3
+    return [(i * q, GOAL_STAGE_XP[kind][i - 1]) for i in (1, 2, 3)]
+
+
+def pay_goal_stages(conn, username, kind):
+    """Pay every goal stage that today's solved count has reached and that was not paid yet.
+    Called right after a duel / solo run is saved, in the same transaction. More than one stage
+    can be paid at once (a long run), and a stage already reached before this feature existed is
+    paid on the next finished duel / run. Returns the XP paid now."""
+    today = today_ist()
+    solved = solved_per_day(conn, username, kind, today).get(today, 0)
+    target = GOAL_DUEL if kind == "duel" else GOAL_PRACTICE
+    total = 0
+    for stage, (need, xp) in enumerate(goal_stage_marks(kind, target), start=1):
+        if solved < need:
+            break
+        # the UNIQUE key makes this pay once: INSERT OR IGNORE does nothing the second time
+        cur = conn.execute("INSERT OR IGNORE INTO goal_rewards (username, kind, day, stage, xp) "
+                           "VALUES (?, ?, ?, ?, ?)", (username, kind, today, stage, xp))
+        if cur.rowcount == 1:
+            add_xp(conn, username, xp, league=True)
+            total += xp
+    return total
+
+
+def goal_json(solved, target, kind="duel"):
     """One goal meter. `reached` milestones are lit; `fill` (0-100) is how far the line between
     the first and the last milestone is drawn, so it grows smoothly toward the next one."""
     progress = solved * GOAL_STEPS / target
@@ -1990,13 +2083,14 @@ def goal_json(solved, target):
     else:
         fill = round((reached - 1 + (progress - reached)) / (GOAL_STEPS - 1) * 100, 1)
     return {"solved": solved, "target": target, "steps": GOAL_STEPS, "reached": reached,
-            "fill": fill, "done": solved >= target}
+            "fill": fill, "done": solved >= target,
+            "stages": [{"at": at, "xp": xp} for at, xp in goal_stage_marks(kind, target)]}
 
 
 def goal_info(conn, username):
     """Today's two goal meters: {'duel': {...}, 'practice': {...}}."""
     today = today_ist()
-    return {kind: goal_json(solved_per_day(conn, username, kind, today).get(today, 0), target)
+    return {kind: goal_json(solved_per_day(conn, username, kind, today).get(today, 0), target, kind)
             for kind, target in (("duel", GOAL_DUEL), ("practice", GOAL_PRACTICE))}
 
 
@@ -2582,6 +2676,7 @@ def finish_practice(conn, s, reason):
          t["n_skipped"], score, s["id"]))
     s = conn.execute("SELECT * FROM practice_sessions WHERE id = ?", (s["id"],)).fetchone()
     pay_practice_xp(conn, s)        # (does nothing the second time: the row is already there)
+    pay_goal_stages(conn, s["username"], "practice")   # daily goal stages, if this run reached one
     return s
 
 
@@ -2690,6 +2785,14 @@ def notebook_page():
 def practice_notebook():
     """Old address of the notebook page: keep old links and bookmarks working."""
     return redirect(url_for("notebook_page"))
+
+
+@app.route("/api/nav-tier")
+@login_required
+def nav_tier_api():
+    """The tier line of the page menu; _nav.html calls this to refresh it (Back button, old tab)."""
+    with db() as conn:
+        return no_store(jsonify(nav_tier_info(conn, session["username"])))
 
 
 @app.route("/api/goals")
@@ -3490,6 +3593,7 @@ def build_league_board(conn, me, tier, info):
     rows = conn.execute(f"SELECT username, league_xp, last_seen FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 "
                         f"ORDER BY {LEAGUE_ORDER}", (tier,)).fetchall()
     active = sum(1 for r in rows if r["league_xp"] > 0)
+    elo_best = best_elo_by_user(conn, [r["username"] for r in rows])    # best ranked Elo card per player
     up, down = league_move_counts(len(rows), active, tier, info["top_open"])
     last = {r["username"]: ("up" if r["to_tier"] > r["from_tier"] else "down" if r["to_tier"] < r["from_tier"] else None)
             for r in conn.execute("SELECT username, from_tier, to_tier FROM league_history WHERE week_no = ?",
@@ -3500,6 +3604,7 @@ def build_league_board(conn, me, tier, info):
             rank, prev = place, r["league_xp"]
         board.append({"rank": rank, "username": r["username"], "league_xp": r["league_xp"],
                       "me": r["username"] == me, "move": last.get(r["username"]),
+                      "elo": elo_best.get(r["username"]),
                       "online": r["username"] == me or is_online(r["last_seen"]),
                       "zone": "up" if place <= up else "down" if down and place > len(rows) - down else None})
     name = next(l["name"] for l in info["leagues"] if l["tier"] == tier)

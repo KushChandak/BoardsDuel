@@ -1312,7 +1312,7 @@ a.lx-step:hover .lg-icon { transform: scale(1.08); }
 }
 .lx-stat.main.r1 strong, .lx-stat.main.r2 strong, .lx-stat.main.r3 strong { color: var(--rk); }
 
-/* board: one rounded band per player, an XP bar to the leader, clear zones */
+/* board: one rounded band per player, an Elo tier chip, clear zones */
 .lx-board { border-collapse: separate; border-spacing: 0 6px; margin-top: -6px; }
 .lx-board th, .lx-board td { border-bottom: 0; }
 .lx-board thead th { padding: 6px 14px; }
@@ -1331,10 +1331,30 @@ a.lx-step:hover .lg-icon { transform: scale(1.08); }
 .lx-board tbody tr.zone.up td { background: rgba(var(--good-rgb), 0.18); color: var(--good); box-shadow: none; }
 .lx-board tbody tr.zone.down td { background: rgba(var(--bad-rgb), 0.18); color: var(--bad); box-shadow: none; }
 .lx-board tr.gap td { background: transparent; text-align: center; color: var(--muted); padding: 0; }
-.lx-board td.xpcell { min-width: 150px; }
 .xpnum { display: inline-block; min-width: 3ch; margin-right: 10px; font-weight: 600; font-variant-numeric: tabular-nums; vertical-align: middle; }
-.xpbar { display: inline-block; width: 72px; height: 6px; border-radius: 3px; background: var(--border); vertical-align: middle; overflow: hidden; }
-.xpbar i { display: block; height: 100%; border-radius: 3px; background: var(--tint); }
+/* Elo tier chip: the player's best tier (hexagon + name) with the subject under it, with a faint slow shine */
+
+.elo-chip {
+  --bc: var(--el2, var(--muted));
+  position: relative; display: inline-flex; align-items: center; gap: 8px; overflow: hidden;
+  padding: 4px 14px 4px 6px; border-radius: 999px; white-space: nowrap;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--bc) 20%, transparent), color-mix(in srgb, var(--bc) 8%, transparent));
+  border: 1px solid color-mix(in srgb, var(--bc) 45%, var(--border));
+}
+.elo-chip .el-icon { width: 30px; height: 30px; filter: drop-shadow(0 2px 5px color-mix(in srgb, var(--bc) 50%, transparent)); }
+.elo-chip-txt { display: flex; flex-direction: column; line-height: 1.15; text-align: left; }
+.elo-chip-txt b { color: var(--bc); font-size: 15px; font-weight: 700; }
+.elo-chip-txt small { color: var(--muted); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+.elo-chip::after {            /* the shine: a soft diagonal band that sweeps across now and then */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, 0.22) 50%, transparent 62%);
+  transform: translateX(-120%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .elo-chip::after { animation: elo-shine 6s ease-in-out infinite; }
+}
+@keyframes elo-shine { 0%, 62% { transform: translateX(-120%); } 85%, 100% { transform: translateX(120%); } }
+.elo-none { color: var(--muted); font-size: 15px; }
 
 @media (max-width: 560px) {
   .lx-ladder { --mh: 52px; }
@@ -1347,9 +1367,11 @@ a.lx-step:hover .lg-icon { transform: scale(1.08); }
   .lx-stat small { font-size: 14px; }
   .lx-board th, .lx-board td { padding-left: 8px; padding-right: 8px; }
   .lx-board td:first-child, .lx-board th:first-child { width: 44px; }
-  .lx-board td.xpcell { min-width: 0; }
   .xpnum { min-width: 0; margin-right: 0; }
-  .xpbar { display: none; }      /* no room for the bar on a phone: the number stays */
+  .elo-chip { padding: 3px 8px 3px 4px; gap: 5px; }
+  .elo-chip .el-icon { width: 24px; height: 24px; }
+  .elo-chip-txt b { display: none; }      /* phone: hexagon + subject only, the tier name is in the tooltip */
+  .elo-chip-txt small { font-size: 11px; }
   .lx-board { font-size: 16px; }
   .lx-board th { font-size: 14px; }
   .lx-board .followbtn { min-height: 32px; padding: 0 10px; font-size: 15px; }
@@ -1562,3 +1584,41 @@ html.theme-fade .theme-toggle svg { animation: tt-pop .5s cubic-bezier(.3, 1.4, 
 .elo-gain strong.down { color: var(--bad); }
 .elo-gain span { color: var(--muted); }
 .elo-vs { margin: 8px 0 0; text-align: center; font-size: .9em; }
+
+/* ---------- Elo badges on the profile: one big tier badge per subject ----------
+   Colours come from the el-1 ... el-5 class on the card (see above). A subject that is not ranked yet
+   ("locked") shows a greyed-out badge. */
+.elo-badges { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; margin-top: 14px; }
+.elo-badge {
+  --bc: var(--el2, var(--muted));
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 18px 14px; text-align: center;
+  background:
+    radial-gradient(140px 110px at 50% 38%, color-mix(in srgb, var(--bc) 24%, transparent), transparent 72%),
+    var(--surface);
+  border: 1px solid color-mix(in srgb, var(--bc) 50%, var(--border));
+  border-radius: 16px;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+.elo-badge:hover { transform: translateY(-3px); border-color: var(--bc); }
+.elo-badge-subject {
+  padding: 3px 12px; border-radius: 999px;
+  background: color-mix(in srgb, var(--bc) 18%, transparent);
+  color: var(--bc); font-size: 14px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase;
+}
+.elo-badge-icon {
+  width: 92px; height: 92px; margin: 4px 0 2px;
+  filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--bc) 55%, transparent));
+}
+.elo-badge-tier { font-family: var(--font-display); font-size: 24px; line-height: 1.15; color: var(--bc); }
+.elo-badge-rating { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+.elo-badge-rating b { color: var(--text); font-size: 17px; font-weight: 700; }
+.elo-badge.locked { border-style: dashed; background: var(--surface); }
+.elo-badge.locked .elo-badge-icon { filter: grayscale(1); opacity: 0.3; }
+.elo-badge.locked .elo-badge-subject { background: transparent; border: 1px solid var(--border); }
+.elo-badge.locked .elo-badge-tier { color: var(--muted); font-size: 20px; }
+@media (max-width: 560px) {
+  .elo-badges { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+  .elo-badge-icon { width: 78px; height: 78px; }
+}
+@media (prefers-reduced-motion: reduce) { .elo-badge { transition: none; } .elo-badge:hover { transform: none; } }
