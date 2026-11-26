@@ -52,7 +52,7 @@
           <p>Tell your friend to enter this code on their home page</p>
           <div class="code">{{ code }}</div>
         {% endif %}
-        <p>{{ amount }} {{ subject }} question{{ "s" if amount != 1 }}</p>
+        <p>{{ subject|capitalize }}{% if syllabus %} &middot; {% if syllabus == 'JE' %}Full JEE{% else %}{{ syllabus }}th{% endif %}{% endif %} duel</p>
         {% if invited %}<p id="inviteTimer" class="invite-timer">Expires in <span id="inviteLeft"></span></p>{% endif %}
         <div id="lobbyDots" class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></div>
         <form id="lobbyCancel" method="post" action="{{ url_for('leave', code=code) }}">

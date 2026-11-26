@@ -137,6 +137,13 @@ function playSound(kind) {
     noise(ctx, 0, 0.2, 2000, 100, 0.15);
     slide(ctx, 190, 50, 0, 0.35, "sine", 0.26);
     beep(ctx, 523, 0.12, 0.35, "triangle", 0.07);
+  } else if (kind === "tick") {                    // question-count reel: one click per number passing
+    beep(ctx, 1100, 0, 0.035, "square", 0.035);
+  } else if (kind === "land") {                    // question-count reel: it stops on the real number
+    noise(ctx, 0, 0.12, 1400, 140, 0.1);
+    slide(ctx, 160, 60, 0, 0.22, "sine", 0.2);
+    beep(ctx, 659, 0.1, 0.3, "triangle", 0.08);
+    beep(ctx, 880, 0.2, 0.4, "triangle", 0.07);
   }
 }
 
@@ -163,7 +170,8 @@ function render(s) {
   $("oppScore").textContent = s.opp_score;
   // display_no skips the skipped questions ("Question 2 of 3"); question_no is the
   // server's slot number and is only used for logic and for what we send back
-  $("qLabel").textContent = "Question " + (s.display_no || s.question_no) + " of " + s.total;
+  // (during the countdown the count is hidden until the reel has landed: see updateCountLabel)
+  if (s.phase !== "countdown") $("qLabel").textContent = "Question " + (s.display_no || s.question_no) + " of " + s.total;
 
   if (s.phase === "countdown") {
     // cinematic V/S intro, synced to the server's countdown (see vs-intro.js)
@@ -172,12 +180,14 @@ function render(s) {
     $("questionBox").hidden = true;
     $("timer").textContent = "";
     deadline = Date.now() + s.seconds_to_start * 1000;
+    updateCountLabel();
     return;
   }
 
   $("countdownBox").hidden = true;
   $("questionBox").hidden = false;
   if (window.VSIntro) VSIntro.end();               // safety: never leave the intro over a live question
+  if (window.CountReel) CountReel.end();           // same for the question-count reel
   if (s.phase === "question" && window.RoundCard) RoundCard.end();   // the next question started: no card over it
 
   if (s.question_no !== lastQ) {                  // a new question started
@@ -274,6 +284,17 @@ function clockText(secs) {                        // 75 -> "1:15"
   return Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
 }
 
+// The count is random and a surprise: the top bar stays empty during the countdown and shows
+// "N questions" once the reel has landed (count-reel.js ends the same moment, END seconds before
+// the start). If the reel could not run (reload late, no GSAP) the label still appears then.
+const COUNT_REVEAL_AT = 2;
+function updateCountLabel() {
+  if (!state || state.phase !== "countdown") return;
+  const secs = (deadline - Date.now()) / 1000;
+  const text = secs <= COUNT_REVEAL_AT ? state.total + " questions" : "\u00a0";
+  if ($("qLabel").textContent !== text) $("qLabel").textContent = text;
+}
+
 function renderTimer() {                           // runs 5 times a second
   if (!state) return;
   renderBotBubble();
@@ -286,6 +307,9 @@ function renderTimer() {                           // runs 5 times a second
   if (state.phase === "countdown") {
     const big = $("countdown");
     if (window.VSIntro) VSIntro.tick((deadline - Date.now()) / 1000);
+    // slot-machine reveal of the question count (see count-reel.js)
+    if (window.CountReel) CountReel.tick((deadline - Date.now()) / 1000, { key: CODE, total: state.total });
+    updateCountLabel();
     big.textContent = left > 0 ? left : "Go!";
     big.classList.toggle("go", left <= 0);
   } else if (state.phase === "question") {

@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS lobbies (
   subject       TEXT NOT NULL DEFAULT 'math'
                 CHECK (subject IN ('math', 'physics', 'chemistry')),
   num_questions INTEGER NOT NULL DEFAULT 1    -- how many REAL questions the duel must have
-                CHECK (num_questions BETWEEN 1 AND 3),
+                CHECK (num_questions BETWEEN 1 AND 5),   -- app.py draws 3 to 5 at random (MIN/MAX_QUESTIONS)
   syllabus      TEXT NOT NULL DEFAULT 'JE'    -- '11', '12' or 'JE' (full JEE syllabus)
                 CHECK (syllabus IN ('11', '12', 'JE')),
   is_public     INTEGER NOT NULL DEFAULT 0,
@@ -76,23 +76,29 @@ CREATE TABLE IF NOT EXISTS lobbies (
 
   -- the questions picked for this duel (same for both players).
   -- Slots = num_questions + MAX_SKIPS. The last slot is a spare that is only
-  -- shown if a question gets skipped.
+  -- shown if a question gets skipped. 6 columns = the most a duel can need (5 + 1 spare).
   q1_id         INTEGER REFERENCES questions(id),
   q2_id         INTEGER REFERENCES questions(id),
   q3_id         INTEGER REFERENCES questions(id),
   q4_id         INTEGER REFERENCES questions(id),
+  q5_id         INTEGER REFERENCES questions(id),
+  q6_id         INTEGER REFERENCES questions(id),
 
   -- who won the point for each question (NULL = nobody yet)
   w1_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
   w2_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
   w3_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
   w4_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
+  w5_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
+  w6_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
 
   -- skipped questions: 1 = this slot was skipped by both players
   sk1           INTEGER NOT NULL DEFAULT 0,
   sk2           INTEGER NOT NULL DEFAULT 0,
   sk3           INTEGER NOT NULL DEFAULT 0,
   sk4           INTEGER NOT NULL DEFAULT 0,
+  sk5           INTEGER NOT NULL DEFAULT 0,
+  sk6           INTEGER NOT NULL DEFAULT 0,
 
   -- skip votes: the slot number each player has voted to skip (NULL = no vote).
   -- A vote only counts if it equals cur_q, so old votes expire by themselves.
@@ -122,11 +128,11 @@ CREATE TABLE IF NOT EXISTS lobbies (
 );
 
 -- Every answer a player submits. UNIQUE = one attempt per player per question slot.
--- q_no is the SLOT number (1 to 4), not the number the player sees on screen.
+-- q_no is the SLOT number (1 to 6), not the number the player sees on screen.
 CREATE TABLE IF NOT EXISTS answers (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   lobby_id    INTEGER NOT NULL REFERENCES lobbies(id) ON DELETE CASCADE,
-  q_no        INTEGER NOT NULL CHECK (q_no BETWEEN 1 AND 4),
+  q_no        INTEGER NOT NULL CHECK (q_no BETWEEN 1 AND 6),
   username    TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
   choice      TEXT NOT NULL CHECK (choice IN ('a', 'b', 'c', 'd')),
   is_correct  INTEGER NOT NULL,
@@ -205,10 +211,11 @@ CREATE INDEX IF NOT EXISTS idx_times_user ON answer_times(username, id);
 
 CREATE INDEX IF NOT EXISTS idx_questions_subject ON questions(subject);
 CREATE INDEX IF NOT EXISTS idx_questions_subject_grade ON questions(subject, grade);
--- the matching index now includes syllabus, so replace the old one
+-- matching looks at subject and syllabus only (the question count is random, never chosen)
 DROP INDEX IF EXISTS idx_lobbies_matching;
-CREATE INDEX IF NOT EXISTS idx_lobbies_matching2
-  ON lobbies(is_public, status, subject, num_questions, syllabus);
+DROP INDEX IF EXISTS idx_lobbies_matching2;
+CREATE INDEX IF NOT EXISTS idx_lobbies_matching3
+  ON lobbies(is_public, status, subject, syllabus);
 
 -- Permanent record of every finished duel (lobbies get cleaned up after a day).
 -- Used for XP, the profile history and the stats. Names are stored as text copies.
@@ -515,7 +522,7 @@ CREATE TABLE IF NOT EXISTS duel_invites (
   code          TEXT NOT NULL,                -- that lobby's code, to send the invited player to it
   -- the duel's settings, copied from the lobby so the popup never needs the lobby
   subject       TEXT NOT NULL CHECK (subject IN ('math', 'physics', 'chemistry')),
-  num_questions INTEGER NOT NULL CHECK (num_questions BETWEEN 1 AND 3),
+  num_questions INTEGER NOT NULL CHECK (num_questions BETWEEN 1 AND 5),
   syllabus      TEXT NOT NULL CHECK (syllabus IN ('11', '12', 'JE')),
   status        TEXT NOT NULL DEFAULT 'pending'
                 CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled', 'expired')),
@@ -552,7 +559,7 @@ VALUES ('PracticeBot', '!', '12', 1);
 -- The rows go away with the lobby (the daily cleanup).
 CREATE TABLE IF NOT EXISTS bot_plans (
   lobby_id  INTEGER NOT NULL REFERENCES lobbies(id) ON DELETE CASCADE,
-  q_no      INTEGER NOT NULL CHECK (q_no BETWEEN 1 AND 4),   -- question SLOT, like answers.q_no
+  q_no      INTEGER NOT NULL CHECK (q_no BETWEEN 1 AND 6),   -- question SLOT, like answers.q_no
   choice    TEXT NOT NULL CHECK (choice IN ('a', 'b', 'c', 'd')),
   answer_at REAL NOT NULL,                    -- server time.time() when the bot "answers"
   done      INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),

@@ -35,12 +35,14 @@ FORFEIT_SECONDS = 20       # a player who stops responding this long loses
 WRONG_ANSWER_GIVES_POINT_TO_OPPONENT = True
 HOST_FRESH_SECONDS = 15    # only match with hosts that are still on the lobby page
 SUBJECTS = ("math", "physics", "chemistry")
-MAX_QUESTIONS = 3
+MIN_QUESTIONS = 3         # every duel gets a RANDOM number of questions from MIN to MAX.
+MAX_QUESTIONS = 5         # Players never choose it: fewer settings = a bigger matchmaking pool.
 MAX_SKIPS = 1              # skips allowed per duel. A skip needs BOTH players to press it.
 # Question slots in a lobby = real questions + spares. A skipped question does not
 # count, so the duel plays the spare(s) at the end and always has exactly
 # num_questions real questions. (More than 1 skip also needs more columns in schema.sql.)
-MAX_SLOTS = MAX_QUESTIONS + MAX_SKIPS
+MAX_SLOTS = MAX_QUESTIONS + MAX_SKIPS      # 6 = the q1_id ... q6_id columns in schema.sql
+QUESTION_COLS = ", ".join(f"q{i}_id" for i in range(1, MAX_SLOTS + 1))   # "q1_id, q2_id, ... q6_id"
 # Anti-cheating: a player whose tab is hidden for this many seconds while a question
 # is open loses that question (the rival gets the point).
 AWAY_SECONDS = 10
@@ -448,8 +450,19 @@ def check_schema():
         tables = [r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
         no_grade = (conn.execute("SELECT COUNT(*) FROM questions WHERE grade IS NULL").fetchone()[0]
                     if "grade" in q_cols else 0)
-    if "cur_q" not in cols or "skips_used" not in cols or "q4_id" not in cols:
+    if "cur_q" not in cols or "skips_used" not in cols or "q6_id" not in cols:
         raise SystemExit("\nYour lobbies table is out of date.\n"
+                         "Stop the app and run:  python init_db.py --reset-games\n")
+    # CREATE TABLE IF NOT EXISTS never changes an old table, and the old CHECKs (question slot 1-4,
+    # up to 3 questions) would reject a 5-question duel half way through. Look at the table text.
+    with db() as conn:
+        table_sql = {r["name"]: " ".join((r["sql"] or "").lower().split())
+                     for r in conn.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table' "
+                                           "AND name IN ('lobbies', 'answers', 'bot_plans')")}
+    if ("check (num_questions between 1 and 5)" not in table_sql.get("lobbies", "")
+            or "q_no between 1 and 6" not in table_sql.get("answers", "")
+            or "q_no between 1 and 6" not in table_sql.get("bot_plans", "")):
+        raise SystemExit("\nYour lobbies / answers tables still allow only the old number of questions.\n"
                          "Stop the app and run:  python init_db.py --reset-games\n")
     if "duels" not in tables:
         raise SystemExit("\nThe duels (history) table is missing.\n"
@@ -723,16 +736,19 @@ def make_code():
 
 
 def read_settings():
-    """Subject, number of questions and syllabus from the home page form
-    (None if invalid). Form fields: "subject", "amount", "syllabus"."""
+    """Subject and syllabus from the home page form (None if invalid). Form fields:
+    "subject" and "syllabus". There is no question-count field any more: the server draws
+    the count itself (random_question_count) and ignores an "amount" field if one is sent."""
     subject = request.form.get("subject", "")
-    amount = request.form.get("amount", "")
     syllabus = request.form.get("syllabus", DEFAULT_SYLLABUS).strip()
-    if subject not in SUBJECTS or not amount.isdigit() or syllabus not in SYLLABI:
+    if subject not in SUBJECTS or syllabus not in SYLLABI:
         return None
-    if not 1 <= int(amount) <= MAX_QUESTIONS:
-        return None
-    return subject, int(amount), syllabus
+    return subject, syllabus
+
+
+def random_question_count():
+    """How many real questions a new duel has: MIN_QUESTIONS to MAX_QUESTIONS, at random."""
+    return random.randint(MIN_QUESTIONS, MAX_QUESTIONS)
 
 
 def pick_question_ids(conn, subject, amount, syllabus):
@@ -751,10 +767,12 @@ def pick_question_ids(conn, subject, amount, syllabus):
     return [r["id"] for r in rows]
 
 
-def create_lobby(conn, host, subject, amount, syllabus, public, invited=None):
+def create_lobby(conn, host, subject, syllabus, public, invited=None):
     """Insert a waiting lobby with random questions picked now (so both players
     get the same ones). Returns the lobby code. invited = the one player who may take
-    the guest seat (a lobby made for a duel invite); None = anyone with the code."""
+    the guest seat (a lobby made for a duel invite); None = anyone with the code.
+    The number of questions is drawn here, at random (MIN_QUESTIONS to MAX_QUESTIONS), and
+    saved in lobbies.num_questions, so both players always play the same number."""
     # tidy up: very old lobbies, and my own abandoned waiting lobbies
     conn.execute("DELETE FROM lobbies WHERE created_at < datetime('now', '-1 day')")
     conn.execute("DELETE FROM lobbies WHERE status = 'waiting' "
@@ -763,10 +781,14 @@ def create_lobby(conn, host, subject, amount, syllabus, public, invited=None):
     cancel_invites_from(conn, host)       # a player has ONE waiting lobby, so a new one replaces the old invite
 
     # pick the spare question(s) now too, so both players get the same ones
-    wanted = amount + MAX_SKIPS
-    picked = pick_question_ids(conn, subject, wanted, syllabus)
-    if len(picked) < wanted:
-        raise NotEnoughQuestions()
+    amount = random_question_count()
+    picked = pick_question_ids(conn, subject, amount + MAX_SKIPS, syllabus)
+    if len(picked) < amount + MAX_SKIPS:
+        # a small question bank: play as many as there are (spare included), but never fewer
+        # than MIN_QUESTIONS
+        amount = len(picked) - MAX_SKIPS
+        if amount < MIN_QUESTIONS:
+            raise NotEnoughQuestions()
     ids = picked + [None] * (MAX_SLOTS - len(picked))
 
     for _ in range(30):
@@ -774,10 +796,11 @@ def create_lobby(conn, host, subject, amount, syllabus, public, invited=None):
         try:
             conn.execute(
                 """INSERT INTO lobbies (code, host_id, is_public, subject, num_questions,
-                                        syllabus, invited, q1_id, q2_id, q3_id, q4_id, host_seen)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                        syllabus, invited, q1_id, q2_id, q3_id, q4_id, q5_id, q6_id,
+                                        host_seen)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (code, host, public, subject, amount, syllabus, invited,
-                 ids[0], ids[1], ids[2], ids[3], time.time()),
+                 ids[0], ids[1], ids[2], ids[3], ids[4], ids[5], time.time()),
             )
             return code
         except sqlite3.IntegrityError as e:
@@ -815,9 +838,9 @@ def claim_lobby(conn, code, me, lobby_id=None):
 def find():
     settings = read_settings()
     if settings is None:
-        flash("Pick a subject, a syllabus and a number of questions.")
+        flash("Pick a subject and a syllabus.")
         return redirect(url_for("home"))
-    subject, amount, syllabus = settings
+    subject, syllabus = settings
     me = session["username"]
     try:
         with db() as conn:
@@ -828,12 +851,11 @@ def find():
             rows = conn.execute(
                 """SELECT code, host_id, (julianday('now') - julianday(created_at)) * 86400 AS waited
                    FROM lobbies
-                   WHERE is_public = 1 AND subject = ? AND num_questions = ?
-                     AND syllabus = ?
+                   WHERE is_public = 1 AND subject = ? AND syllabus = ?
                      AND status = 'waiting' AND guest_id IS NULL
                      AND host_id != ? AND host_seen > ?
                    ORDER BY id LIMIT 50""",
-                (subject, amount, syllabus, me, time.time() - HOST_FRESH_SECONDS),
+                (subject, syllabus, me, time.time() - HOST_FRESH_SECONDS),
             ).fetchall()
             fits = []
             for row in rows:
@@ -845,7 +867,7 @@ def find():
                 if claim_lobby(conn, code, me):
                     return redirect(url_for("lobby", code=code))
                 # someone else took it first: try the next one
-            code = create_lobby(conn, me, subject, amount, syllabus, public=1)
+            code = create_lobby(conn, me, subject, syllabus, public=1)
             return redirect(url_for("lobby", code=code))
     except NotEnoughQuestions:
         flash(f"Not enough {subject} questions for the {syllabus} syllabus yet.")
@@ -858,12 +880,12 @@ def create():
     """Private lobby: share the code with a friend."""
     settings = read_settings()
     if settings is None:
-        flash("Pick a subject, a syllabus and a number of questions.")
+        flash("Pick a subject and a syllabus.")
         return redirect(url_for("home"))
-    subject, amount, syllabus = settings
+    subject, syllabus = settings
     try:
         with db() as conn:
-            code = create_lobby(conn, session["username"], subject, amount, syllabus, public=0)
+            code = create_lobby(conn, session["username"], subject, syllabus, public=0)
         return redirect(url_for("lobby", code=code))
     except NotEnoughQuestions:
         flash(f"Not enough {subject} questions for the {syllabus} syllabus yet.")
@@ -901,12 +923,12 @@ def open_bot_duel(conn, me):
 @login_required
 def bot_start():
     """Practice vs Bot: a private lobby with the bot in the guest seat, so the duel starts at
-    once (no waiting, no matchmaking). Same form fields as the home page: subject, amount, syllabus."""
+    once (no waiting, no matchmaking). Same form fields as the home page: subject, syllabus."""
     settings = read_settings()
     if settings is None:
-        flash("Pick a subject, a syllabus and a number of questions.")
+        flash("Pick a subject and a syllabus.")
         return redirect(url_for("practice"))
-    subject, amount, syllabus = settings
+    subject, syllabus = settings
     me = session["username"]
     try:
         with db() as conn:
@@ -914,7 +936,7 @@ def bot_start():
             old_code = open_bot_duel(conn, me)
             if old_code:
                 return redirect(url_for("duel", code=old_code))
-            code = create_lobby(conn, me, subject, amount, syllabus, public=0)
+            code = create_lobby(conn, me, subject, syllabus, public=0)
             if not claim_lobby(conn, code, BOT_USERNAME):       # the bot takes the guest seat
                 flash("Could not start the bot duel. Try again.")
                 return redirect(url_for("practice"))
@@ -983,7 +1005,7 @@ def lobby(code):
     if d["status"] == "finished":
         return redirect(url_for("result", code=code))
     return render_template("lobby.html", code=code, public=bool(d["is_public"]),
-                           subject=d["subject"], amount=d["num_questions"],
+                           subject=d["subject"],
                            syllabus=d["syllabus"], is_host=(me == d["host_id"]),
                            invited=d["invited"])      # set = a duel invite's lobby: don't show the code
 
@@ -2617,7 +2639,7 @@ def invite_gone(conn, invite_id, now):
     return jsonify(result="gone", reason=settle_invite(conn, inv, now))
 
 
-def send_duel_invite(conn, me, username, subject, amount, syllabus, now):
+def send_duel_invite(conn, me, username, subject, syllabus, now):
     """Make a private lobby for `username` and send them an invite with these settings.
     Returns (code, None) on success, or (None, message) when it can't be sent right now.
     The caller has already checked that `username` is a real player (visible_user) and, for
@@ -2634,10 +2656,11 @@ def send_duel_invite(conn, me, username, subject, amount, syllabus, now):
     if in_duel(conn, username):
         return None, f"{username} is in a duel right now. Try again in a minute."
     try:
-        lobby_code = create_lobby(conn, me, subject, amount, syllabus, public=0, invited=username)
+        lobby_code = create_lobby(conn, me, subject, syllabus, public=0, invited=username)
     except NotEnoughQuestions:
         return None, f"Not enough {subject} questions for the {syllabus} syllabus yet."
-    lobby_id = conn.execute("SELECT id FROM lobbies WHERE code = ?", (lobby_code,)).fetchone()["id"]
+    made = conn.execute("SELECT id, num_questions FROM lobbies WHERE code = ?", (lobby_code,)).fetchone()
+    lobby_id, amount = made["id"], made["num_questions"]   # duel_invites.num_questions is NOT NULL: keep the drawn count
     try:
         conn.execute(
             """INSERT INTO duel_invites (from_user, to_user, lobby_id, code, subject, num_questions,
@@ -2683,10 +2706,10 @@ def challenge(username):
             flash(f"Follow {username} first, then you can challenge them.")
             return back
         if settings is None:
-            flash("Pick a subject, a syllabus and a number of questions.")
+            flash("Pick a subject and a syllabus.")
             return back
-        subject, amount, syllabus = settings
-        lobby_code, error = send_duel_invite(conn, me, username, subject, amount, syllabus, now)
+        subject, syllabus = settings
+        lobby_code, error = send_duel_invite(conn, me, username, subject, syllabus, now)
         if error:
             flash(error)
             return back
@@ -2696,7 +2719,8 @@ def challenge(username):
 @app.route("/result/<code>/rematch", methods=["POST"])
 @login_required
 def rematch(code):
-    """Rematch: invite the opponent of a just-finished duel with the same settings.
+    """Rematch: invite the opponent of a just-finished duel with the same subject and syllabus
+    (the number of questions is drawn again at random, like every duel).
     If they pressed Rematch too, join their waiting invite instead, so the pair goes
     straight into the duel. Works for any opponent (no follow needed); the usual invite
     popup appears on their pages."""
@@ -2723,8 +2747,7 @@ def rematch(code):
         inv = pending_invite_from(conn, rival, me, now)
         if inv is not None and claim_lobby(conn, inv["code"], me, inv["lobby_id"]):
             return redirect(url_for("duel", code=inv["code"]))
-        new_code, error = send_duel_invite(conn, me, rival, d["subject"], d["num_questions"],
-                                           d["syllabus"], now)
+        new_code, error = send_duel_invite(conn, me, rival, d["subject"], d["syllabus"], now)
         # Both pressed at nearly the same moment, so neither saw the other before writing.
         # Their invite may have landed while ours was being made: prefer it and drop ours.
         inv = pending_invite_from(conn, rival, me, now)
@@ -2753,7 +2776,7 @@ def pending_invites_payload(conn, me, now):
            ORDER BY i.id DESC LIMIT ?""", (me, now, INVITE_POLL_MAX)).fetchall()
     return {"invites": [
         {"id": r["id"], "from": r["from_user"], "subject": r["subject"],
-         "num_questions": r["num_questions"], "syllabus": r["syllabus"],
+         "syllabus": r["syllabus"],         # no question count: it is random and not shown
          "seconds_left": max(0, math.ceil(r["expires_at"] - now))} for r in rows]}
 
 
@@ -3025,7 +3048,7 @@ def goals_api():
 def rules():
     return render_template(
         "rules.html",
-        max_questions=MAX_QUESTIONS, max_skips=MAX_SKIPS,
+        min_questions=MIN_QUESTIONS, max_questions=MAX_QUESTIONS, max_skips=MAX_SKIPS,
         host_fresh=HOST_FRESH_SECONDS, countdown=COUNTDOWN_SECONDS, reveal=REVEAL_SECONDS,
         away_seconds=AWAY_SECONDS, forfeit=FORFEIT_SECONDS,
         wrong_gives_point=WRONG_ANSWER_GIVES_POINT_TO_OPPONENT,
@@ -3250,7 +3273,7 @@ def seen_sources(conn, me, qid):
     now = time.time()
     lobbies = conn.execute(
         "SELECT * FROM lobbies WHERE (host_id = ? OR guest_id = ?) AND status != 'waiting' "
-        "AND ? IN (q1_id, q2_id, q3_id, q4_id)", (me, me, qid)).fetchall()
+        f"AND ? IN ({QUESTION_COLS})", (me, me, qid)).fetchall()
     for d in lobbies:
         for i in range(1, MAX_SLOTS + 1):
             if d[f"q{i}_id"] != qid or i > d["cur_q"]:       # slots after cur_q were never shown
@@ -3277,10 +3300,10 @@ def live_question_ids(conn, me):
             "WHERE ps.username = ? AND ps.status = 'active' AND ps.ends_at + ? > ?",
             (me, PRACTICE_GRACE_SECONDS, now)):
         live.add(r["question_id"])
-    for d in conn.execute("SELECT q1_id, q2_id, q3_id, q4_id FROM lobbies "
+    for d in conn.execute(f"SELECT {QUESTION_COLS} FROM lobbies "
                           "WHERE (host_id = ? OR guest_id = ?) AND status IN ('waiting', 'playing')",
                           (me, me)):
-        live.update(q for q in (d["q1_id"], d["q2_id"], d["q3_id"], d["q4_id"]) if q is not None)
+        live.update(q for q in tuple(d) if q is not None)
     r = conn.execute("SELECT c.question_id FROM daily_challenges c WHERE c.day = ? AND NOT EXISTS "
                      "(SELECT 1 FROM daily_attempts a WHERE a.day = c.day AND a.username = ?)",
                      (today_ist(), me)).fetchone()
@@ -4859,7 +4882,7 @@ def admin_question_answer(qid):
         if q is None:
             abort(404)
         busy = conn.execute("SELECT 1 FROM lobbies WHERE status = 'playing' "
-                            "AND ? IN (q1_id, q2_id, q3_id, q4_id) LIMIT 1", (qid,)).fetchone()
+                            f"AND ? IN ({QUESTION_COLS}) LIMIT 1", (qid,)).fetchone()
         if busy:
             flash(f"Question {qid} is in a duel that is still playing. Try again after it ends.")
         elif q["correct_option"] == opt:
