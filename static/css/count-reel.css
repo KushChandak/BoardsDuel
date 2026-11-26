@@ -1,0 +1,33 @@
+/* count-reel.css  ->  static/css/count-reel.css
+   The slot-machine reveal of the question count (see count-reel.js). Flat surfaces and hairline
+   borders only, every colour is a theme variable, same as the rest of the duel screens. */
+
+.cr {
+  --h: clamp(120px, 30vw, 200px);          /* height of the reel window = height of one digit */
+  position: fixed; inset: 0; z-index: 70; display: grid; place-items: center;
+  background: var(--bg); color: var(--text);
+}
+.cr[hidden] { display: none; }
+
+.cr-stage { display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 0 16px; text-align: center; }
+.cr-label, .cr-unit {
+  font: 600 clamp(15px, 3.4vw, 22px) var(--font-body); letter-spacing: 0.18em; text-transform: uppercase; color: var(--muted);
+}
+
+.cr-window {
+  width: calc(var(--h) * 1.1); height: var(--h); overflow: hidden;
+  background: var(--surface); border: 2px solid var(--border-strong); border-radius: 24px;
+  transition: border-color 0.2s ease;
+}
+.cr-strip { will-change: transform, filter; }
+.cr-n {
+  display: grid; place-items: center; height: var(--h);
+  font: 700 calc(var(--h) * 0.78) / 1 var(--font-display); color: var(--text); transition: color 0.2s ease;
+}
+
+/* the moment it lands on the real number */
+.cr.landed .cr-window { border-color: var(--accent); }
+.cr.landed .cr-n { color: var(--accent); }
+.cr.landed .cr-unit { color: var(--text); }
+
+.cr-flash { position: absolute; inset: 0; background: var(--text); opacity: 0; pointer-events: none; }

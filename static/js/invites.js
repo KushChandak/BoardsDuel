@@ -45,10 +45,10 @@
 
   /* ---------------------------------------------------------------- cards */
   function detailText(inv) {
-    var n = inv.num_questions;
+    // no question count: it is drawn at random when the duel starts, so it is not shown
     var subject = SUBJECTS[inv.subject] || inv.subject;
     var syllabus = SYLLABI[inv.syllabus] || inv.syllabus;
-    return n + " " + subject + " question" + (n === 1 ? "" : "s") + ", " + syllabus + " syllabus";
+    return subject + ", " + syllabus + " syllabus";
   }
 
   function makeCard(inv) {
