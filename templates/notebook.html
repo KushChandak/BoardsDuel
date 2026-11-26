@@ -9,8 +9,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=3">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/notebook.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/notebook-view.css') }}?v=1">
     <script src="{{ url_for('static', filename='js/notebook.js') }}?v=2" defer></script>
-    <script src="{{ url_for('static', filename='js/notebook_page.js') }}?v=2" defer></script>
+    <script src="{{ url_for('static', filename='js/notebook_page.js') }}?v=3" defer></script>
 </head>
 <body>
     {% include "_nav.html" %}
@@ -55,6 +56,35 @@
         </div>
         <p id="emptyMsg" class="nb-empty" hidden>Nothing here yet. Tap the bookmark on a question while you play, or from the review after a duel or run, and pick this notebook.</p>
         <div id="entries"></div>
+      </div>
+
+      <!-- ============ 3. ONE QUESTION, BIG ============ -->
+      <div id="questionScreen" hidden>
+        <div class="nb-booktop">
+          <button id="qBackBtn" class="navbtn" type="button">&larr; Back to notebook</button>
+          <div class="nb-booktitle">
+            <h2 id="qTitle"></h2>
+            <span id="qCount" class="nb-counts"></span>
+          </div>
+        </div>
+        <section class="card nb-qcard">
+          <div class="nb-qmeta"><span id="qStreak" class="nb-streak" hidden></span></div>
+          <div class="board"><img id="qImg" alt="Saved question"></div>
+          <div id="qOptions" class="options nb-qoptions" role="group" aria-label="Answer options">
+            <button class="opt" data-choice="a" type="button" aria-pressed="false">A</button>
+            <button class="opt" data-choice="b" type="button" aria-pressed="false">B</button>
+            <button class="opt" data-choice="c" type="button" aria-pressed="false">C</button>
+            <button class="opt" data-choice="d" type="button" aria-pressed="false">D</button>
+          </div>
+          <p id="qFeedback" class="nb-feedback" role="status" aria-live="polite" hidden></p>
+          <p id="qNote" class="nb-notetext nb-qnote" hidden></p>
+          <p class="nb-keys">Keys: A to D to answer, left and right arrows to move, Esc to go back.</p>
+          <div class="btn-row nb-qnav">
+            <button id="qPrev" class="btn ghost" type="button">Previous</button>
+            <button id="qRetry" class="btn ghost" type="button" hidden>Try again</button>
+            <button id="qNext" class="btn" type="button">Next</button>
+          </div>
+        </section>
       </div>
     </main>
 </body>
