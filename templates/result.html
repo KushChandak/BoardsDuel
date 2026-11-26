@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/notebook.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/result.css') }}">
     <script src="{{ url_for('static', filename='js/notebook.js') }}" defer></script>
@@ -55,7 +55,7 @@
         {% if note %}<p class="rs-note rs-rise" style="--d:140ms">{{ note }}</p>{% endif %}
         <div class="rs-versus rs-rise" style="--d:200ms">
           <div class="rs-player me">
-            <span class="rs-avatar">{{ me[:1]|upper }}</span>
+            {{ avatar_img(me, 'lg') }}
             <span class="rs-pname">{{ me }}</span>
             {% set my_t = elo or elo_now %}{% if my_t %}{{ tier_chip(my_t) }}{% endif %}
           </div>
@@ -63,7 +63,7 @@
             <span data-count="{{ my_pts }}">0</span><i>:</i><span data-count="{{ opp_pts }}">0</span>
           </div>
           <div class="rs-player them">
-            <span class="rs-avatar">{{ opponent[:1]|upper }}</span>
+            {% if is_bot %}<span class="rs-avatar">{{ opponent[:1]|upper }}</span>{% else %}{{ avatar_img(opponent, 'lg') }}{% endif %}
             <span class="rs-pname">{{ opponent }}</span>
             {% if elo and not is_bot %}{{ tier_chip({'ranked': elo.opp.ranked, 'tier': elo.opp.tier, 'tier_name': elo.opp.tier_name}) }}{% endif %}
           </div>

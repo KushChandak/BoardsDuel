@@ -7,14 +7,16 @@ import re
 import secrets
 import sqlite3
 import statistics
+import struct
 import threading
 import time
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from functools import wraps
 
-from flask import (Flask, abort, flash, g, jsonify, redirect, render_template,
+from flask import (Flask, Response, abort, flash, g, jsonify, redirect, render_template,
                    request, session, url_for)
+from markupsafe import Markup
 from flask_bcrypt import Bcrypt
 from flask_socketio import SocketIO, emit, join_room
 
@@ -271,6 +273,22 @@ def add_theme_column(conn):
         conn.execute("ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'default'")
 
 
+AVATAR_SQL = ("CREATE TABLE IF NOT EXISTS avatar_images ("
+              "username TEXT PRIMARY KEY, data BLOB NOT NULL, updated_at REAL NOT NULL)")
+
+
+def add_avatar_schema(conn):
+    """Profile pictures: users.avatar ('' = default picture, 'p:<slug>' = one of the ready-made
+    pictures, 'c' = the player's own upload), users.avatar_v (goes up on every change, so browsers
+    reload the new picture) and the table that holds the uploaded pictures. Safe to call again."""
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)")]
+    if "avatar" not in cols:
+        conn.execute("ALTER TABLE users ADD COLUMN avatar TEXT NOT NULL DEFAULT ''")
+    if "avatar_v" not in cols:
+        conn.execute("ALTER TABLE users ADD COLUMN avatar_v INTEGER NOT NULL DEFAULT 0")
+    conn.execute(AVATAR_SQL)
+
+
 @app.before_request
 def check_account():
     """A banned or deleted account is logged out on its very next request. Also
@@ -310,7 +328,7 @@ def inject_admin():
 
 def nav_tier():
     """Called by _nav.html (so only pages that show the menu pay for the lookup): the tier line
-    under 'Signed in as'. See nav_tier_info."""
+    in the top bar next to the player's name. See nav_tier_info."""
     username = session.get("username")
     if not username:
         return {"ranked": False}
@@ -376,6 +394,7 @@ def check_schema():
     """Stop with a clear message if the lobbies table is from the old version."""
     with db() as conn:
         add_theme_column(conn)       # the colour theme column is added here by itself, no init_db.py needed
+        add_avatar_schema(conn)      # so are the profile picture columns and table
         add_notebooks_schema(conn)   # so are the named notebooks
         conn.execute(BOT_XP_SQL)     # so is the table that records bot-match XP
         conn.execute("CREATE INDEX IF NOT EXISTS idx_bot_xp_user ON bot_xp(username, finished_at)")
@@ -1574,7 +1593,7 @@ def duel(code):
             elo_vs = {"subject": d["subject"], "opponent": opp,
                       "me": rating_card(d["subject"], *get_rating(conn, me, d["subject"])),
                       "opp": rating_card(d["subject"], *get_rating(conn, opp, d["subject"]))}
-    return render_template("duel.html", code=code, me=me, elo_vs=elo_vs)
+    return render_template("duel.html", code=code, me=me, elo_vs=elo_vs, opponent=opp)
 
 
 @app.route("/api/duel/<code>/state")
@@ -2170,7 +2189,9 @@ def profile():
     with db() as conn:
         data = build_profile(conn, session["username"])
         invite = invite_info(conn, session["username"])
-    return render_template("profile.html", is_self=True, invite=invite, **data)
+    return render_template("profile.html", is_self=True, invite=invite,
+                           avatar_presets=AVATAR_PRESETS, avatar_current=avatar_info(session["username"]),
+                           **data)
 
 
 @app.route("/api/theme", methods=["POST"])
@@ -2200,6 +2221,157 @@ def public_profile(username):
     with db() as conn:
         data = build_profile(conn, username, viewer=session["username"])
     return render_template("profile.html", is_self=False, **data)
+
+
+# ---------------------------------------------------------------- profile pictures
+# A player picks one of the ready-made pictures (static/avatars/<slug>.svg) or uploads their own.
+# The browser crops an upload to a 256x256 PNG (static/js/avatar.js), the server only accepts exactly
+# that and checks it really is a PNG, so anything that is not an image is refused. Uploads live in
+# the avatar_images table and are served from /avatar/<username>. Every page shows a picture with
+#     {{ avatar_img(username, 'sm') }}      sizes: xs 22px, sm 30px, md 40px, lg 64px, xl 112px
+# (or {{ avatar_url(username) }} if you only need the address), so the picture follows the username.
+AVATAR_PRESETS = (          # (slug, label), the order of the picker (5 per row)
+    ("pi", "Pi"), ("sigma", "Sigma"), ("infinity", "Infinity"), ("integral", "Integral"), ("spiral", "Golden spiral"),
+    ("dragon-eye", "Dragon eye"), ("dragon-wing", "Dragon wing"), ("dragon-head", "Dragon"),
+    ("planet", "Ringed planet"), ("moon", "Moon"),
+    ("comet", "Comet"), ("galaxy", "Galaxy"), ("atom", "Atom"), ("dna", "DNA"), ("benzene", "Benzene"),
+)
+AVATAR_SLUGS = {slug for slug, _ in AVATAR_PRESETS}
+AVATAR_PX = 256                       # the size of an uploaded picture (the browser makes it)
+AVATAR_MAX_BYTES = 450 * 1024         # a 256x256 PNG is far smaller than this
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+PNG_END = b"\x00\x00\x00\x00IEND\xaeB`\x82"
+AVATAR_SIZES = ("xs", "sm", "md", "lg", "xl")
+
+
+def avatar_info(username):
+    """(kind, value, version) of a player's picture, looked up once per request.
+    kind is 'default', 'preset' (value = slug) or 'custom'."""
+    cache = getattr(g, "_avatar_cache", None)
+    if cache is None:
+        cache = g._avatar_cache = {}
+    if username not in cache:
+        try:
+            with db() as conn:
+                row = conn.execute("SELECT avatar, avatar_v FROM users WHERE username = ?", (username,)).fetchone()
+        except sqlite3.Error:                # a picture problem must never break a page: show the default
+            row = None
+        kind, value, version = "default", "default", 0
+        if row is not None:
+            version = row["avatar_v"] or 0
+            if row["avatar"] == "c":
+                kind, value = "custom", "c"
+            elif row["avatar"].startswith("p:") and row["avatar"][2:] in AVATAR_SLUGS:
+                kind, value = "preset", row["avatar"][2:]
+        cache[username] = {"kind": kind, "value": value, "v": version}
+    return cache[username]
+
+
+@app.template_global()
+def avatar_url(username):
+    a = avatar_info(username)
+    if a["kind"] == "custom":
+        return url_for("avatar_image", username=username, v=a["v"])
+    return url_for("static", filename="avatars/%s.svg" % a["value"], v=1)
+
+
+@app.template_global()
+def avatar_img(username, size="md", extra=""):
+    """The round picture of a player, ready to drop in a template."""
+    size = size if size in AVATAR_SIZES else "md"
+    return Markup('<span class="av av-{size} {extra}" data-user="{user}"><img src="{src}" alt="" '
+                  'loading="lazy" decoding="async"></span>').format(
+        size=size, extra=extra, user=username, src=avatar_url(username))
+
+
+@app.route("/avatar/<username>")
+@login_required
+def avatar_image(username):
+    """The uploaded picture of a player (the ready-made ones are plain static files)."""
+    with db() as conn:
+        row = conn.execute("SELECT data FROM avatar_images WHERE username = ?", (username,)).fetchone()
+    if row is None:
+        return redirect(url_for("static", filename="avatars/default.svg"))
+    resp = Response(row["data"], mimetype="image/png")
+    resp.headers["X-Content-Type-Options"] = "nosniff"
+    # the address changes (?v=) whenever the picture does, so browsers may keep it
+    resp.headers["Cache-Control"] = ("private, max-age=31536000, immutable" if request.args.get("v")
+                                     else "private, no-cache")
+    return resp
+
+
+def avatar_reply(username):
+    a = avatar_info(username)
+    return jsonify(ok=True, url=avatar_url(username), kind=a["kind"], value=a["value"])
+
+
+def save_avatar(username, value, png=None):
+    """value: '' (default), 'p:<slug>' or 'c' (with the PNG bytes)."""
+    with db() as conn:
+        if png is not None:
+            conn.execute("INSERT OR REPLACE INTO avatar_images (username, data, updated_at) VALUES (?, ?, ?)",
+                         (username, png, time.time()))
+        conn.execute("UPDATE users SET avatar = ?, avatar_v = avatar_v + 1 WHERE username = ?", (value, username))
+    g._avatar_cache = {}                 # so avatar_reply shows the new picture
+
+
+def clean_png(data):
+    """The PNG bytes to store, or None if this is not a proper 256x256 PNG. With Pillow installed the
+    picture is decoded and re-encoded (drops any hidden extra data); without it the PNG header and
+    end marker are checked."""
+    if len(data) > AVATAR_MAX_BYTES or len(data) < 70 or not data.startswith(PNG_SIGNATURE):
+        return None
+    if data[12:16] != b"IHDR" or struct.unpack(">II", data[16:24]) != (AVATAR_PX, AVATAR_PX):
+        return None
+    if not data.endswith(PNG_END):
+        return None
+    try:
+        from io import BytesIO
+        from PIL import Image
+    except ImportError:
+        return data
+    try:
+        im = Image.open(BytesIO(data))
+        im.load()
+        if im.size != (AVATAR_PX, AVATAR_PX):
+            return None
+        out = BytesIO()
+        im.convert("RGBA").save(out, "PNG", optimize=True)
+        return out.getvalue()
+    except Exception:
+        return None
+
+
+@app.route("/api/avatar/upload", methods=["POST"])
+@login_required
+def avatar_upload():
+    if not csrf_ok():
+        return jsonify(error="Your session expired. Reload the page and try again."), 400
+    if request.content_length and request.content_length > 2 * AVATAR_MAX_BYTES:
+        return jsonify(error="That file is too big."), 413
+    f = request.files.get("image")
+    if f is None:
+        return jsonify(error="No picture was sent."), 400
+    png = clean_png(f.read(AVATAR_MAX_BYTES + 1))
+    if png is None:
+        return jsonify(error="That is not a valid picture. Please choose a PNG, JPG, WEBP or GIF image."), 415
+    save_avatar(session["username"], "c", png)
+    return avatar_reply(session["username"])
+
+
+@app.route("/api/avatar/preset", methods=["POST"])
+@login_required
+def avatar_preset():
+    if not csrf_ok():
+        return jsonify(error="Your session expired. Reload the page and try again."), 400
+    slug = request.form.get("preset", "")
+    if slug == "default":
+        save_avatar(session["username"], "")
+    elif slug in AVATAR_SLUGS:
+        save_avatar(session["username"], "p:" + slug)
+    else:
+        return jsonify(error="Unknown picture."), 400
+    return avatar_reply(session["username"])
 
 
 # ---------------------------------------------------------------- following (friends)
@@ -3727,7 +3899,8 @@ def suggested_friends():
     picked.sort(key=lambda r: (r["duels"], r["last_seen"] or 0), reverse=True)
     return no_store(jsonify(suggestions=[
         {"username": r["username"], "duels_this_week": r["duels"], "xp": r["xp"],
-         "league": r["league"] or 1, "online": is_online(r["last_seen"])} for r in picked]))
+         "league": r["league"] or 1, "online": is_online(r["last_seen"]),
+         "avatar": avatar_url(r["username"])} for r in picked]))
 
 
 @app.route("/api/feed")
@@ -3754,7 +3927,9 @@ def feed_list():
         posts=[{"id": r["id"], "kind": r["kind"], "actor": r["actor"], "other_user": r["other_user"],
                 "detail": feed_json(r["detail"]), "age_seconds": max(0, r["age"]),
                 "mine": r["actor"] == me, "cheers": r["cheers"], "i_cheered": bool(r["i_cheered"]),
-                "comments": r["comments"]} for r in rows[:FEED_PAGE]]))
+                "comments": r["comments"], "actor_avatar": avatar_url(r["actor"]),
+                "other_avatar": avatar_url(r["other_user"]) if r["other_user"] else None}
+               for r in rows[:FEED_PAGE]]))
 
 
 @app.route("/api/feed/<int:event_id>/cheer", methods=["POST"])
@@ -3783,7 +3958,8 @@ def feed_cheer(event_id):
 
 def comment_json(r, me):
     return {"id": r["id"], "username": r["username"], "body": r["body"],
-            "age_seconds": max(0, r["age"]), "mine": r["username"] == me}
+            "age_seconds": max(0, r["age"]), "mine": r["username"] == me,
+            "avatar": avatar_url(r["username"])}
 
 
 @app.route("/api/feed/<int:event_id>/comments")
@@ -3915,7 +4091,8 @@ def feed_notifications():
                               {"me": me, "seen": seen}).fetchone()[0]
     return no_store(jsonify(unread=unread, notifications=[
         {"type": r["type"], "from": r["from_user"], "post_id": r["event_id"], "post_owner": r["owner"],
-         "age_seconds": max(0, r["age"]), "new": r["created_at"] > seen} for r in rows]))
+         "age_seconds": max(0, r["age"]), "new": r["created_at"] > seen,
+         "from_avatar": avatar_url(r["from_user"])} for r in rows]))
 
 
 @app.route("/api/feed/seen", methods=["POST"])

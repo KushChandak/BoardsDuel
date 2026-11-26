@@ -59,3 +59,14 @@
   .vs-name.r { top: auto; bottom: 14%; transform: none; }
   .vs-name b { font-size: clamp(24px, 8vw, 40px); }
 }
+
+/* profile pictures above the player names (the picture moves with its name) */
+.vs-name .av {
+  display: inline-flex; flex: none; border-radius: 50%; overflow: hidden; margin-bottom: 8px;
+  width: clamp(64px, 9vw, 128px); height: clamp(64px, 9vw, 128px);
+  box-shadow: 0 0 0 3px var(--accent), 0 0 32px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.vs-name .av img { width: 100%; height: 100%; display: block; object-fit: cover; }
+.vs-name.l .av { align-self: flex-start; }
+.vs-name.r .av { align-self: flex-end; box-shadow: 0 0 0 3px var(--rival), 0 0 32px color-mix(in srgb, var(--rival) 45%, transparent); }
+@media (max-width: 640px) { .vs-name .av { width: 64px; height: 64px; } }

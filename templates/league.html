@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/presence.css') }}">
 </head>
 <body>
@@ -92,7 +92,7 @@
               <tr class="{{ b.zone or '' }}{% if b.me %} me{% endif %}">
                 <td><span class="pos{% if b.rank <= 3 and b.league_xp > 0 %} p{{ b.rank }}{% endif %}">{{ b.rank }}</span></td>
                 <td>
-                  <span class="pdot {{ 'on' if b.online else 'off' }}" role="img" aria-label="{{ 'Online' if b.online else 'Offline' }}" title="{{ 'Online' if b.online else 'Offline' }}"></span><a href="{{ url_for('profile') if b.me else url_for('public_profile', username=b.username) }}">{{ b.username }}</a>
+                  <span class="pdot {{ 'on' if b.online else 'off' }}" role="img" aria-label="{{ 'Online' if b.online else 'Offline' }}" title="{{ 'Online' if b.online else 'Offline' }}"></span>{{ avatar_img(b.username, 'sm') }}<a href="{{ url_for('profile') if b.me else url_for('public_profile', username=b.username) }}">{{ b.username }}</a>
                   {% if b.me %}<span class="you-tag">you</span>{% endif %}
                   {% if b.move == 'up' %}<span class="mv up" title="Moved up last week">&#9650;</span>{% elif b.move == 'down' %}<span class="mv down" title="Moved down last week">&#9660;</span>{% endif %}
                 </td>

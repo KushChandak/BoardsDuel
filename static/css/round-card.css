@@ -55,3 +55,10 @@
 @media (max-width: 640px) {
   .rc-side small { max-width: 24vw; }
 }
+
+/* profile pictures beside the names in the score line */
+.rc-side .av {
+  display: inline-flex; flex: none; align-self: center; border-radius: 50%; overflow: hidden;
+  width: clamp(30px, 4vw, 48px); height: clamp(30px, 4vw, 48px);
+}
+.rc-side .av img { width: 100%; height: 100%; display: block; object-fit: cover; }

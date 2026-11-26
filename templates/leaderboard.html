@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/presence.css') }}">
 </head>
 <body>
@@ -51,7 +51,7 @@
               {% for b in board %}
               <tr class="{% if b.me %}me{% endif %}">
                 <td><span class="pos{% if b.rank <= 3 %} p{{ b.rank }}{% endif %}">{{ b.rank }}</span></td>
-                <td><span class="pdot {{ 'on' if b.online else 'off' }}" role="img" aria-label="{{ 'Online' if b.online else 'Offline' }}" title="{{ 'Online' if b.online else 'Offline' }}"></span>{% if leagues_open > 1 %}<svg class="lg-icon mini lg-{{ b.tier }}" viewBox="0 0 64 72" role="img" aria-label="{{ league_names[b.tier] }}"><title>{{ league_names[b.tier] }}</title><use href="#lg-{{ b.tier }}"/></svg>{% endif %}<a href="{{ url_for('public_profile', username=b.username) if not b.me else url_for('profile') }}">{{ b.username }}</a>{% if b.me %} <span class="you-tag">you</span>{% endif %}</td>
+                <td><span class="pdot {{ 'on' if b.online else 'off' }}" role="img" aria-label="{{ 'Online' if b.online else 'Offline' }}" title="{{ 'Online' if b.online else 'Offline' }}"></span>{% if leagues_open > 1 %}<svg class="lg-icon mini lg-{{ b.tier }}" viewBox="0 0 64 72" role="img" aria-label="{{ league_names[b.tier] }}"><title>{{ league_names[b.tier] }}</title><use href="#lg-{{ b.tier }}"/></svg>{% endif %}{{ avatar_img(b.username, 'sm') }}<a href="{{ url_for('public_profile', username=b.username) if not b.me else url_for('profile') }}">{{ b.username }}</a>{% if b.me %} <span class="you-tag">you</span>{% endif %}</td>
                 <td>{{ b.wins }}</td>
                 <td class="xpcell"><span class="xpnum">{{ b.xp }}</span></td>
                 <td>{{ elo_chip(b.elo) }}</td>
@@ -70,7 +70,7 @@
               <tr class="gap"><td colspan="6">...</td></tr>
               <tr class="me">
                 <td><span class="pos">{{ my_rank }}</span></td>
-                <td><span class="pdot on" role="img" aria-label="Online" title="Online"></span>{% if leagues_open > 1 %}<svg class="lg-icon mini lg-{{ my_tier }}" viewBox="0 0 64 72" role="img" aria-label="{{ league_names[my_tier] }}"><title>{{ league_names[my_tier] }}</title><use href="#lg-{{ my_tier }}"/></svg>{% endif %}<a href="{{ url_for('profile') }}">{{ me }}</a> <span class="you-tag">you</span></td>
+                <td><span class="pdot on" role="img" aria-label="Online" title="Online"></span>{% if leagues_open > 1 %}<svg class="lg-icon mini lg-{{ my_tier }}" viewBox="0 0 64 72" role="img" aria-label="{{ league_names[my_tier] }}"><title>{{ league_names[my_tier] }}</title><use href="#lg-{{ my_tier }}"/></svg>{% endif %}{{ avatar_img(me, 'sm') }}<a href="{{ url_for('profile') }}">{{ me }}</a> <span class="you-tag">you</span></td>
                 <td>{{ my_wins }}</td>
                 <td class="xpcell"><span class="xpnum">{{ my_xp }}</span></td>
                 <td>{{ elo_chip(my_elo) }}</td>

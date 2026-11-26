@@ -7,14 +7,26 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/presence.css') }}">
 </head>
 <body>
     {% include "_league_icons.html" %}
     {% include "_nav.html" %}
-    <h1>{{ user.username }}</h1>
-    <p class="subtitle presence-line {{ 'on' if online else 'off' }}"><span class="pdot {{ 'on' if online else 'off' }}" aria-hidden="true"></span>{{ 'Online' if online else 'Offline' }}</p>
+    <div class="prof-head">
+      {% if is_self %}
+      <button type="button" id="avatarOpen" class="av-edit" aria-haspopup="dialog" aria-controls="avDrawer" aria-label="Change profile picture">
+        {{ avatar_img(user.username, 'xl') }}
+        <span class="av-pen" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
+      </button>
+      {% else %}
+      {{ avatar_img(user.username, 'xl') }}
+      {% endif %}
+      <div class="prof-id">
+        <h1>{{ user.username }}</h1>
+        <p class="subtitle presence-line {{ 'on' if online else 'off' }}"><span class="pdot {{ 'on' if online else 'off' }}" aria-hidden="true"></span>{{ 'Online' if online else 'Offline' }}</p>
+      </div>
+    </div>
 
     {# practice numbers come from build_profile() as "practice". If the backend does not send them yet, the tab simply shows zeros. #}
     {% set pr = practice|default({'runs': 0, 'correct': 0, 'wrong': 0, 'skipped': 0, 'best_score': none, 'history': []}, true) %}
@@ -192,7 +204,7 @@
                   {% for h in history %}
                   <tr>
                     <td class="{{ h.result|lower }}">{{ h.result }}{% if h.forfeit %}*{% endif %}</td>
-                    <td><a href="{{ url_for('public_profile', username=h.opponent) }}">{{ h.opponent }}</a></td>
+                    <td>{{ avatar_img(h.opponent, 'sm') }}<a href="{{ url_for('public_profile', username=h.opponent) }}">{{ h.opponent }}</a></td>
                     <td>{{ h.mine }} : {{ h.theirs }}</td>
                     <td>{{ h.subject|capitalize }}{% if h.syllabus %} &middot; {{ {'11': '11th', '12': '12th', 'JE': 'Full JEE'}.get(h.syllabus, h.syllabus) }}{% endif %}</td>
                     <td>{{ h.date }}</td>
@@ -889,6 +901,75 @@
         });
       })();
     </script>
+    {% endif %}
+
+    {% if is_self %}
+    {# ---- profile picture drawer: opens from the right, no separate page (logic in static/js/avatar.js) ---- #}
+    <div class="av-backdrop" id="avBackdrop" hidden></div>
+    <aside class="av-drawer" id="avDrawer" role="dialog" aria-modal="true" aria-labelledby="avTitle" aria-hidden="true"
+           data-user="{{ user.username }}" data-csrf="{{ csrf_token() }}"
+           data-current="{{ avatar_current.value }}"
+           data-default-url="{{ url_for('static', filename='avatars/default.svg', v=1) }}"
+           data-preset-url="{{ url_for('avatar_preset') }}" data-upload-url="{{ url_for('avatar_upload') }}">
+      <header class="av-head">
+        <h2 id="avTitle">Profile picture</h2>
+        <button type="button" class="av-x" id="avClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </header>
+
+      <div class="av-body">
+        <div class="av-col">
+          <section aria-label="Preview">
+            <h3>Preview</h3>
+            <div class="av-preview">
+              <span class="av av-xl" data-prev><img src="{{ avatar_url(user.username) }}" alt=""></span>
+              <div class="av-preview-rows">
+                <div class="av-preview-row"><span class="av av-md" data-prev><img src="{{ avatar_url(user.username) }}" alt=""></span>{{ user.username }}</div>
+                <div class="av-preview-row"><span class="av av-sm" data-prev><img src="{{ avatar_url(user.username) }}" alt=""></span><small>on the leaderboard</small></div>
+              </div>
+            </div>
+          </section>
+
+          <section aria-label="Ready-made pictures">
+            <h3>Pick one</h3>
+            <div class="av-grid">
+              {% for slug, label in avatar_presets %}
+              <button type="button" class="av-tile" data-slug="{{ slug }}" title="{{ label }}" aria-label="{{ label }}" aria-pressed="false"><img src="{{ url_for('static', filename='avatars/' ~ slug ~ '.svg', v=1) }}" alt=""></button>
+              {% endfor %}
+            </div>
+            <button type="button" class="av-link" id="avDefault">Use the default picture</button>
+          </section>
+        </div>
+
+        <div class="av-col">
+          <section aria-label="Upload your own">
+            <h3>Or upload your own</h3>
+            <label class="av-drop" id="avDrop">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+              <span><strong>Click to choose a picture</strong><br>or drop it here</span>
+              <small>PNG, JPG, WEBP or GIF, up to 10 MB</small>
+              <input type="file" id="avFile" accept="image/png,image/jpeg,image/webp,image/gif">
+            </label>
+
+            <div class="av-editor" id="avEditor" hidden>
+              <canvas class="av-stage" id="avStage" tabindex="0" aria-label="Crop area. Drag to move, scroll or use plus and minus to zoom."></canvas>
+              <label class="av-zoom"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4M8 11h6"/></svg>
+                <input type="range" id="avZoom" min="0" max="100" value="0" aria-label="Zoom">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4-4M8 11h6M11 8v6"/></svg></label>
+              <p class="av-info" id="avInfo"></p>
+              <button type="button" class="av-link" id="avAnother" style="align-self:center">Choose a different picture</button>
+            </div>
+          </section>
+        </div>
+
+        <p class="av-error" id="avError" role="alert" hidden style="grid-column:1/-1"></p>
+      </div>
+
+      <footer class="av-foot">
+        <button type="button" class="btn ghost" id="avCancel">Cancel</button>
+        <button type="button" class="btn" id="avSave" disabled>Save</button>
+      </footer>
+    </aside>
+    <script src="{{ url_for('static', filename='js/avatar.js') }}?v=1"></script>
     {% endif %}
 </body>
 </html>
