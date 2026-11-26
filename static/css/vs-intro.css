@@ -38,29 +38,46 @@
 .vs-v { color: var(--accent); }
 .vs-s { color: var(--rival); }
 
-/* player names on the sides */
+/* player cards on the sides: picture, name, then the stats. Full-height columns centred on the middle,
+   so JS can slide the whole thing up or down without fighting a CSS transform. */
 .vs-name {
-  position: absolute; top: 50%; display: flex; flex-direction: column; gap: 6px;
+  position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; gap: 6px;
   max-width: min(32vw, 440px); will-change: transform, opacity;
 }
+.vs-id { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .vs-name small { font: 600 clamp(12px, 1.6vw, 18px) var(--font-body); letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); }
 .vs-name b {
   display: block; font-weight: 700; font-size: clamp(22px, 4.2vw, 56px); line-height: 1.05;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.vs-name.l { left: clamp(16px, 4vw, 64px); transform: translateY(-50%); }
+.vs-name.l { left: clamp(16px, 4vw, 64px); }
 .vs-name.l b { color: var(--accent); }
-.vs-name.r { right: clamp(16px, 4vw, 64px); transform: translateY(-50%); text-align: right; align-items: flex-end; }
+.vs-name.r { right: clamp(16px, 4vw, 64px); text-align: right; align-items: flex-end; }
 .vs-name.r b { color: var(--rival); }
+
+/* stats: league + Elo tier */
+.vs-stats { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.vs-name.r .vs-stats { align-items: flex-end; }
+.vs-chip {
+  display: inline-flex; align-items: center; gap: 10px; padding: 6px 16px 6px 10px; border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  will-change: transform, clip-path;
+}
+.vs-chip .lg-icon { width: 26px; height: 29px; }
+.vs-chip .el-icon { width: 30px; height: 30px; }
+.vs-chip .t { display: flex; flex-direction: column; line-height: 1.1; text-align: left; }
+.vs-chip .t b { font: 700 clamp(14px, 1.6vw, 18px) var(--font-body); color: var(--text); }
+.vs-chip .t small { font-size: 11px; letter-spacing: 0.14em; }
 
 /* impact flash */
 .vs-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
 
-/* phones: names go above and below the letters instead of the sides */
+/* phones: the left card takes the top part of the screen, the right card the bottom part */
 @media (max-width: 640px) {
   .vs-name { max-width: 78vw; }
-  .vs-name.l { top: 14%; transform: none; }
-  .vs-name.r { top: auto; bottom: 14%; transform: none; }
+  .vs-name.l { top: 2%; bottom: 58%; }
+  .vs-name.r { top: 58%; bottom: 2%; }
   .vs-name b { font-size: clamp(24px, 8vw, 40px); }
 }
 

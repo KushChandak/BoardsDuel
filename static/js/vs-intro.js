@@ -29,6 +29,11 @@
     var streaks = el.querySelector(".vs-streaks");
     var V = el.querySelector(".vs-v"), S = el.querySelector(".vs-s");
     var nameL = el.querySelector(".vs-name.l"), nameR = el.querySelector(".vs-name.r");
+    var avL = nameL.querySelector(".av"), avR = nameR.querySelector(".av");
+    var idL = nameL.querySelector(".vs-id"), idR = nameR.querySelector(".vs-id");
+    var chipsL = nameL.querySelectorAll(".vs-chip"), chipsR = nameR.querySelectorAll(".vs-chip");
+    var avs = [avL, avR].filter(Boolean), ids = [idL, idR];
+    var chips = [].slice.call(chipsL).concat([].slice.call(chipsR));
     var flash = el.querySelector(".vs-flash");
 
     var t = gsap.timeline({ paused: true, onComplete: finish });
@@ -36,7 +41,9 @@
     if (reduced) {
       // calm version: no flying or shaking, just fades
       t.from(el, { opacity: 0, duration: 0.4 })
-       .from([V, S, nameL, nameR], { opacity: 0, duration: 0.5 }, 0.3)
+       .from([V, S].concat(avs), { opacity: 0, duration: 0.5 }, 0.3)
+       .from(ids, { opacity: 0, duration: 0.4 }, 0.9)
+       .from(chips, { opacity: 0, duration: 0.4, stagger: 0.15 }, 1.3)
        .to(el, { opacity: 0, duration: 0.5 }, INTRO - 0.5);
       return t;
     }
@@ -72,19 +79,34 @@
          .to(stage, { x: 0, y: 0, duration: 0.06 });
     t.add(shake, 0.93);
 
-    // 1.1  names slide in from the screen edges
-    t.from(nameL, { x: "-100vw", opacity: 0, duration: 0.6, ease: "power4.out" }, 1.1)
-     .from(nameR, { x: "100vw", opacity: 0, duration: 0.6, ease: "power4.out" }, 1.2);
+    // 0.35  profile pictures slide in: yours comes DOWN from the top, the rival's comes UP from the bottom,
+    //       and both stop in the middle of their side
+    if (avL) t.fromTo(avL, { y: "-100vh" }, { y: 0, duration: 0.7, ease: "power3.out" }, 0.35);
+    if (avR) t.fromTo(avR, { y: "100vh" }, { y: 0, duration: 0.7, ease: "power3.out" }, 0.35);
 
-    // 1.7 - 4.3  hold: letters breathe, halves drift a little so it never feels frozen
+    // 1.3  display names fade in
+    t.fromTo(ids, { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.out" }, 1.3);
+
+    // 1.9  stats grow out of nothing from the outer edge, one after the other
+    if (chipsL.length) t.fromTo(chipsL,
+        { clipPath: "inset(0 100% 0 0)", x: -40, opacity: 0 },
+        { clipPath: "inset(0 0% 0 0)", x: 0, opacity: 1, duration: 0.55, ease: "power3.out", stagger: 0.18 }, 1.9);
+    if (chipsR.length) t.fromTo(chipsR,
+        { clipPath: "inset(0 0 0 100%)", x: 40, opacity: 0 },
+        { clipPath: "inset(0 0 0 0%)", x: 0, opacity: 1, duration: 0.55, ease: "power3.out", stagger: 0.18 }, 1.9);
+
+    // 1.7 - 3.9  hold: letters breathe, halves drift a little so it never feels frozen
     t.to([V, S], { scale: 1.04, duration: 1.2, ease: "sine.inOut", yoyo: true, repeat: 1 }, 1.7)
      .to(halfL, { x: "-1.5vw", duration: 2.6, ease: "sine.inOut" }, 1.7)
      .to(halfR, { x: "1.5vw", duration: 2.6, ease: "sine.inOut" }, 1.7);
 
-    // 4.3 - 5.0  exit: names leave, letters rush toward the camera, everything fades
-    t.to(nameL, { x: "-30vw", opacity: 0, duration: 0.45, ease: "power3.in" }, 4.3)
-     .to(nameR, { x: "30vw", opacity: 0, duration: 0.45, ease: "power3.in" }, 4.3)
-     .to([V, S], { scale: 2.2, opacity: 0, filter: "blur(12px)", duration: 0.5, ease: "power3.in" }, 4.35)
+    // 3.9 - 4.7  exit: stats and names fade, then each picture keeps going the way it came
+    //            (yours down off the bottom, the rival's up off the top)
+    t.to(chips, { opacity: 0, duration: 0.25, ease: "power1.in" }, 3.9)
+     .to(ids, { opacity: 0, duration: 0.3, ease: "power1.in" }, 3.95);
+    if (avL) t.to(avL, { y: "100vh", duration: 0.6, ease: "power2.in" }, 4.05);
+    if (avR) t.to(avR, { y: "-100vh", duration: 0.6, ease: "power2.in" }, 4.05);
+    t.to([V, S], { scale: 2.2, opacity: 0, filter: "blur(12px)", duration: 0.5, ease: "power3.in" }, 4.35)
      .to(el, { opacity: 0, duration: 0.35, ease: "power1.in" }, INTRO - 0.35);
 
     return t;
