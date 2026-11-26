@@ -14,7 +14,7 @@
 
   var MIN = 3, MAX = 5;     // the possible counts (MIN_QUESTIONS / MAX_QUESTIONS in app.py)
   var CYCLES = 7;           // how many times the 3-4-5 strip repeats: more = a longer spin
-  var END = 2.0;            // the reel is gone when this many seconds are left (keep in sync with duel.js)
+  var END = 3.0;            // the reel is gone when this many seconds are left (keep in sync with duel.js)
   var LEN = 3.0;            // length of the whole reel animation, in seconds
   var EARLY = 0.2;          // start this much early (tick runs every 0.2 s) and wait, so it ends on time
   var MIN_AVAIL = 1.4;      // less time than this left (a reload late in the countdown): skip it

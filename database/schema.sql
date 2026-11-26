@@ -84,7 +84,7 @@ CREATE TABLE IF NOT EXISTS lobbies (
   q5_id         INTEGER REFERENCES questions(id),
   q6_id         INTEGER REFERENCES questions(id),
 
-  -- who won the point for each question (NULL = nobody yet)
+  -- who won the point for each question (NULL = no point; q_ended distinguishes an open question from a resolved draw)
   w1_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
   w2_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
   w3_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
@@ -109,7 +109,7 @@ CREATE TABLE IF NOT EXISTS lobbies (
   -- game clock (all times are the server's time.time())
   cur_q         INTEGER NOT NULL DEFAULT 1,   -- question slot currently being played
   q_started     REAL,                         -- when cur_q is/was shown
-  q_ended       REAL,                         -- when cur_q was decided (NULL = still open)
+  q_ended       REAL,                         -- when cur_q was decided (NULL = open; non-NULL includes a no-point draw)
 
   -- "is the player still here?" heartbeats
   host_seen     REAL,

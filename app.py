@@ -28,11 +28,10 @@ COUNTDOWN_SECONDS = 10      # "get ready" before question 1. The first 5s are th
                            # (static/js/vs-intro.js) and the last 3s are the 3·2·1·Go countdown.
 REVEAL_SECONDS = 4         # pause after a question to show the answer
 FORFEIT_SECONDS = 20       # a player who stops responding this long loses
-# There is NO time limit per question: first correct answer wins the point.
-# True : a wrong answer gives the point to the opponent straight away.
-# False: a wrong answer only locks you out; the opponent can still answer
-#        (if both answer wrong, nobody gets the point).
-WRONG_ANSWER_GIVES_POINT_TO_OPPONENT = True
+# There is NO general time limit per question. A first wrong answer locks that player out
+# and gives the opponent WRONG_ANSWER_LOCKOUT_SECONDS to solve; otherwise the question draws.
+WRONG_ANSWER_GIVES_POINT_TO_OPPONENT = False  # legacy setting; wrong answers no longer award points
+WRONG_ANSWER_LOCKOUT_SECONDS = 30  # opponent's time to solve after a wrong answer
 HOST_FRESH_SECONDS = 15    # only match with hosts that are still on the lobby page
 SUBJECTS = ("math", "physics", "chemistry")
 MIN_QUESTIONS = 3         # every duel gets a RANDOM number of questions from MIN to MAX.
@@ -1471,11 +1470,13 @@ def bot_answer_if_due(conn, d, now):
     except sqlite3.IntegrityError:
         return False
     conn.execute("UPDATE lobbies SET guest_skip_q = NULL WHERE code = ?", (d["code"],))   # answering cancels its skip vote
-    take_point = f"UPDATE lobbies SET w{n}_id = ? WHERE code = ? AND w{n}_id IS NULL AND q_ended IS NULL"
+    # A correct answer scores. A wrong answer starts the same lockout window as a
+    # human wrong answer; advance() decides whether the human solves it or it draws.
     if is_correct:
-        conn.execute(take_point, (BOT_USERNAME, d["code"]))
-    elif WRONG_ANSWER_GIVES_POINT_TO_OPPONENT:
-        conn.execute(take_point, (d["host_id"], d["code"]))
+        conn.execute(
+            f"UPDATE lobbies SET w{n}_id = ? "
+            f"WHERE code = ? AND w{n}_id IS NULL AND q_ended IS NULL",
+            (BOT_USERNAME, d["code"]))
     return True
 
 
@@ -1489,7 +1490,11 @@ def bot_skip_vote(conn, d, n, vote):
 
 def advance(conn, code):
     """Moves the duel forward based on the clock. Safe to call from every poll:
-    each step is a conditional UPDATE, so it happens only once."""
+    each step is a conditional UPDATE, so it happens only once.
+
+    A first wrong answer gives the other player WRONG_ANSWER_LOCKOUT_SECONDS to solve.
+    A second wrong answer or an expired lockout ends the question with no point.
+    """
     for _ in range(8):
         now = time.time()
         d = conn.execute("SELECT * FROM lobbies WHERE code = ?", (code,)).fetchone()
@@ -1498,7 +1503,6 @@ def advance(conn, code):
 
         # 1) did someone stop responding?
         host_gone = now - (d["host_seen"] or now) > FORFEIT_SECONDS
-        # (the bot sends no heartbeats, so it can never be "gone")
         guest_gone = d["guest_id"] != BOT_USERNAME and now - (d["guest_seen"] or now) > FORFEIT_SECONDS
         if host_gone or guest_gone:
             winner = d["guest_id"] if host_gone and not guest_gone else \
@@ -1512,12 +1516,44 @@ def advance(conn, code):
         if d["q_ended"] is None:
             if now < d["q_started"]:
                 break                                        # still counting down
-            if d["guest_id"] == BOT_USERNAME and bot_answer_if_due(conn, d, now):
-                continue                                     # the bot answered: look at the question again
+
             losers = away_losers(conn, d, now)               # tab hidden too long?
             if losers:
                 apply_away_penalty(conn, d, losers, now)
                 continue
+
+            # A first wrong answer starts a fixed, server-side response window.
+            # Check expiry BEFORE running the bot, so a late bot poll cannot answer
+            # after the opponent's window has already expired.
+            first_wrong = conn.execute(
+                "SELECT username, answered_at FROM answers "
+                "WHERE lobby_id = ? AND q_no = ? AND is_correct = 0 "
+                "ORDER BY answered_at, id LIMIT 1",
+                (d["id"], n)).fetchone()
+            if first_wrong is not None:
+                wrong_count = conn.execute(
+                    "SELECT COUNT(*) FROM answers "
+                    "WHERE lobby_id = ? AND q_no = ? AND is_correct = 0",
+                    (d["id"], n)).fetchone()[0]
+                if wrong_count >= 2:
+                    conn.execute(
+                        "UPDATE lobbies SET q_ended = ? "
+                        "WHERE code = ? AND cur_q = ? AND q_ended IS NULL",
+                        (now, code, n))
+                    continue
+
+                lockout_deadline = first_wrong["answered_at"] + WRONG_ANSWER_LOCKOUT_SECONDS
+                if now >= lockout_deadline:
+                    conn.execute(
+                        "UPDATE lobbies SET q_ended = ? "
+                        "WHERE code = ? AND cur_q = ? AND q_ended IS NULL",
+                        (now, code, n))
+                    continue
+
+            # The bot gets its planned attempt, subject to the same lockout deadline.
+            if d["guest_id"] == BOT_USERNAME and bot_answer_if_due(conn, d, now):
+                continue                                     # re-read the question and its answers
+
             decided = d[f"w{n}_id"] is not None
             if not decided:
                 answered = conn.execute(
@@ -1624,6 +1660,27 @@ def build_state(conn, d, me):
     mine = conn.execute("SELECT choice FROM answers WHERE lobby_id = ? AND q_no = ? AND username = ?",
                         (d["id"], n, me)).fetchone()
     s["my_choice"] = mine["choice"] if mine else None
+
+    # The first incorrect answer determines who is locked out and when the opponent's
+    # solving window ends. answers.answered_at is the authoritative start time.
+    if s["phase"] == "question":
+        first_wrong = conn.execute(
+            "SELECT username, answered_at FROM answers "
+            "WHERE lobby_id = ? AND q_no = ? AND is_correct = 0 "
+            "ORDER BY answered_at, id LIMIT 1",
+            (d["id"], n)).fetchone()
+        if first_wrong is not None:
+            lockout_deadline = first_wrong["answered_at"] + WRONG_ANSWER_LOCKOUT_SECONDS
+            s["lockout_active"] = True
+            s["my_locked_out"] = first_wrong["username"] == me
+            s["lockout_seconds_left"] = max(0, lockout_deadline - now)
+            s["lockout_seconds"] = WRONG_ANSWER_LOCKOUT_SECONDS
+        else:
+            s["lockout_active"] = False
+            s["my_locked_out"] = False
+            s["lockout_seconds_left"] = 0
+            s["lockout_seconds"] = WRONG_ANSWER_LOCKOUT_SECONDS
+
     if s["phase"] == "reveal":
         s["correct_option"] = q["correct_option"]
         w = d[f"w{n}_id"]
@@ -1695,31 +1752,30 @@ def duel_answer(code):
         correct = conn.execute("SELECT correct_option FROM questions WHERE id = ?",
                                (d[f"q{q_no}_id"],)).fetchone()["correct_option"]
         is_correct = int(choice == correct)
+        answered_at = time.time()
         try:
             conn.execute("INSERT INTO answers (lobby_id, q_no, username, choice, is_correct, answered_at) "
-                         "VALUES (?, ?, ?, ?, ?, ?)", (d["id"], q_no, me, choice, is_correct, time.time()))
+                         "VALUES (?, ?, ?, ?, ?, ?)", (d["id"], q_no, me, choice, is_correct, answered_at))
         except sqlite3.IntegrityError:
             return jsonify(result="already")      # one attempt per question
         # remember how long it took (for the answer-speed check)
         conn.execute("INSERT OR IGNORE INTO answer_times (lobby_id, q_no, username, seconds, is_correct) "
                      "VALUES (?, ?, ?, ?, ?)",
-                     (d["id"], q_no, me, max(0.0, time.time() - d["q_started"]), is_correct))
+                     (d["id"], q_no, me, max(0.0, answered_at - d["q_started"]), is_correct))
         # answering cancels my own skip vote
         conn.execute(f"UPDATE lobbies SET {skip_cols(d, me)[0]} = NULL WHERE code = ?", (code,))
 
-        # "UPDATE ... WHERE w_id IS NULL" means only the first one to get here scores
-        # (same trick as taking the guest seat).
-        take_point = f"UPDATE lobbies SET w{q_no}_id = ? " \
-                     f"WHERE code = ? AND w{q_no}_id IS NULL AND q_ended IS NULL"
         if is_correct:
+            take_point = (f"UPDATE lobbies SET w{q_no}_id = ? "
+                         f"WHERE code = ? AND w{q_no}_id IS NULL AND q_ended IS NULL")
             cur = conn.execute(take_point, (me, code))
             result = "won" if cur.rowcount == 1 else "late"
-        elif WRONG_ANSWER_GIVES_POINT_TO_OPPONENT:
-            opponent = d["guest_id"] if me == d["host_id"] else d["host_id"]
-            cur = conn.execute(take_point, (opponent, code))
-            result = "wrong" if cur.rowcount == 1 else "closed"
         else:
-            result = "wrong"
+            wrong_count = conn.execute(
+                "SELECT COUNT(*) FROM answers WHERE lobby_id = ? AND q_no = ? AND is_correct = 0",
+                (d["id"], q_no)).fetchone()[0]
+            result = "wrong_draw" if wrong_count >= 2 else "wrong_lockout"
+
         advance(conn, code)
         return jsonify(result=result)
 
@@ -1748,9 +1804,10 @@ def duel_skip(code):
         # limit reached (the next-slot check is only a safety net)
         if d["skips_used"] >= MAX_SKIPS or n >= MAX_SLOTS or d[f"q{n + 1}_id"] is None:
             return jsonify(result="no_skips")
-        # you can't skip a question you have already answered
-        if conn.execute("SELECT 1 FROM answers WHERE lobby_id = ? AND q_no = ? AND username = ?",
-                        (d["id"], n, me)).fetchone():
+        # Once either player has answered, this is an active solve/lockout situation,
+        # not a skip opportunity. A wrong answer must be answered by the opponent or draw.
+        if conn.execute("SELECT 1 FROM answers WHERE lobby_id = ? AND q_no = ?",
+                        (d["id"], n)).fetchone():
             return jsonify(result="answered")
 
         mine_col, _ = skip_cols(d, me)

@@ -16,6 +16,7 @@ const oppBubble = $("oppBubble");
 
 let state = null;        // latest state from the server
 let deadline = 0;        // browser time (ms) when the running countdown ends
+let lockoutDeadline = 0; // browser time (ms) when the opponent's solving window ends
 let selected = null;     // the option I have highlighted but not submitted yet
 let submitted = null;    // {q, choice}: my submitted answer, kept until the server confirms
 let feedbackMsg = "";    // result of my last answer ("You got the point!", ...)
@@ -206,10 +207,17 @@ function render(s) {
   if (s.phase === "reveal") {
     deadline = Date.now() + s.seconds_to_next * 1000;
   }
+  if (s.phase === "question" && s.lockout_active) {
+    lockoutDeadline = Date.now() + Math.max(0, s.lockout_seconds_left || 0) * 1000;
+  } else {
+    lockoutDeadline = 0;
+  }
 
   // what I have already submitted for this question (server is the truth)
   const mine = s.my_choice || (submitted && submitted.q === s.question_no ? submitted.choice : null);
-  const canPick = s.phase === "question" && mine === null;
+  const lockedOut = s.phase === "question" && !!s.my_locked_out;
+  const lockoutActive = s.phase === "question" && !!s.lockout_active;
+  const canPick = s.phase === "question" && mine === null && !lockedOut;
 
   buttons.forEach((b) => {
     const c = b.dataset.choice;
@@ -219,12 +227,16 @@ function render(s) {
     b.classList.toggle("wrong", s.phase === "reveal" && mine === c && s.correct_option !== c);
   });
   submitBtn.disabled = !canPick || selected === null || sending;
-  submitBtn.hidden = s.phase === "reveal";
+  submitBtn.hidden = s.phase === "reveal" || lockedOut;
 
-  // skip button: only while a question is open and a skip is still available
-  const skipAvailable = s.phase === "question" && s.skips_left > 0;
-  skipBtn.hidden = !skipAvailable;
-  skipBtn.disabled = mine !== null || skipSending;     // can't skip after answering
+  // During a wrong-answer lockout, neither player can skip. The player who answered
+  // incorrectly is locked out of every gameplay control; React remains available.
+  const skipAvailable = s.phase === "question" && s.skips_left > 0 && !lockoutActive;
+  skipBtn.hidden = !skipAvailable || lockedOut;
+  skipBtn.disabled = mine !== null || skipSending;
+  soundBtn.disabled = lockedOut;
+  reportBtn.disabled = lockedOut || !!s.reported;
+  reactBtn.disabled = false;
   skipBtn.textContent = s.my_skip ? "Cancel skip" : "Skip question";
   skipNote.textContent = !skipAvailable || mine !== null ? ""
     : s.my_skip ? "Waiting for your rival to skip..."
@@ -254,6 +266,11 @@ function render(s) {
     msg = s.q_winner === "me" ? "You got the point!"
         : s.q_winner === "opponent" ? "Your opponent got the point."
         : "Nobody got this one.";
+  } else if (lockoutActive && s.my_locked_out) {
+    msg = "Wrong answer. Opponent is solving...";
+  } else if (lockoutActive) {
+    msg = "Your opponent answered incorrectly. You have " +
+          Math.ceil(s.lockout_seconds_left || 0) + " seconds to solve it!";
   } else if (!msg && mine) {
     msg = "Answer submitted. Waiting for your opponent...";
   }
@@ -313,9 +330,15 @@ function renderTimer() {                           // runs 5 times a second
     big.textContent = left > 0 ? left : "Go!";
     big.classList.toggle("go", left <= 0);
   } else if (state.phase === "question") {
-    // no time limit on a question: the clock only shows how long it has been open
-    $("timer").textContent = qStartMs
-      ? "Time " + clockText(Math.max(0, Math.floor((Date.now() - qStartMs) / 1000))) : "";
+    if (state.lockout_active) {
+      const lockLeft = Math.max(0, Math.ceil((lockoutDeadline - Date.now()) / 1000));
+      $("timer").textContent = (state.my_locked_out ? "Opponent solving · " : "Your turn · ")
+        + clockText(lockLeft);
+    } else {
+      // no time limit on a normal question: show how long it has been open
+      $("timer").textContent = qStartMs
+        ? "Time " + clockText(Math.max(0, Math.floor((Date.now() - qStartMs) / 1000))) : "";
+    }
   } else if (state.phase === "reveal") {
     // round title card in the last second or so of the pause (not after the final question: the result follows)
     if (window.RoundCard && state.has_next) {
@@ -377,11 +400,12 @@ async function submitAnswer() {
     });
     const data = await response.json();
     feedbackMsg = {
-      won:     "Correct! You got the point!",
-      late:    "Correct, but your opponent was faster.",
-      wrong:   "Wrong answer. Your opponent gets the point.",
-      closed:  "Too late, this question is already over.",
-      already: "You already answered this question.",
+      won:          "Correct! You got the point!",
+      late:         "Correct, but your opponent was faster.",
+      wrong_lockout:"Wrong answer. Opponent is solving...",
+      wrong_draw:   "Both answers were incorrect. No point for this question.",
+      closed:       "Too late, this question is already over.",
+      already:      "You already answered this question.",
     }[data.result] || "";
     if (data.result === "won" || data.result === "late") playSound("correct");
     else if (data.result === "wrong") playSound("wrong");
@@ -465,6 +489,7 @@ function botMessage() {
   if (!s || !s.vs_bot) return "";
   const pick = (list) => list[s.question_no % list.length];     // same question = same remark
   if (s.phase === "question") {
+    if (s.lockout_active && !s.my_locked_out) return "Oops, your turn!";
     const secs = Math.max(0, Date.now() - qStartMs) / 1000;
     const step = secs < BOT_FIRST ? 0 : 1 + Math.floor((secs - BOT_FIRST) / BOT_STEP);
     // always start with "Reading the question", then go through the others in turn
