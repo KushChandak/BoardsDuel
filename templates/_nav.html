@@ -85,6 +85,15 @@
   .topbar { gap: 8px; }
   .nav-tier.unranked { display: none; }
 }
+/* daily streak badge (flame + number), left of the theme button */
+.streak-badge { display: inline-flex; align-items: center; gap: 4px; flex: none; font-weight: 700; font-size: 18px; color: var(--text); cursor: default; }
+.streak-flame { flex: none; display: block; }
+.streak-flame .flame-outer { fill: #ff8a00; }
+.streak-flame .flame-inner { fill: #ffd54a; }
+.streak-flame.active { filter: drop-shadow(0 0 6px rgba(255, 138, 0, 0.6)); }
+.streak-flame.dim .flame-outer { fill: var(--muted); }
+.streak-flame.dim .flame-inner { fill: var(--surface); }
+.streak-badge:has(.streak-flame.dim) .streak-count { color: var(--muted); }
 </style>
 {% include "_elo_icons.html" %}
 {% set ep = request.endpoint or '' %}
@@ -110,8 +119,9 @@
   {# Daily streak: flame icon + count, shown for logged-in users. Placed left of the theme toggle. #}
   {% if streak is not none %}
     <div class="streak-badge" title="{{ streak.current }} day streak{% if streak.current != 1 %}s{% endif %}{% if streak.active_today %}, activity done today{% else %}{% if streak.current > 0 %}, play today to keep it{% else %}, start a streak today{% endif %}{% endif %}">
-      <svg class="streak-flame {% if streak.active_today %}active{% else %}dim{% endif %}" viewBox="0 0 24 24" aria-hidden="true" width="20" height="20">
-        <path d="M12 2C8 2 5 5 5 9c0 4 7 13 7 13s7-9 7-13c0-4-3-7-7-7zm0 2c2.5 0 4.5 2 4.5 5 0 3.5-4.5 10-4.5 10S7.5 17.5 7.5 14C7.5 11 9.5 9 12 9z"/>
+      <svg class="streak-flame {% if streak.active_today %}active{% else %}dim{% endif %}" viewBox="0 0 24 24" aria-hidden="true" width="22" height="22">
+        <path class="flame-outer" d="M12 2c0 0 .5 3.5-2 6.5C8 11 6 12.5 6 15.5a6 6 0 0 0 12 0c0-2-1-3.5-2-4.5-.3 1.2-1 2-2 2.3.7-3.3-.2-7.5-2-11.3z"/>
+        <path class="flame-inner" d="M12 21a3 3 0 0 1-3-3c0-1.5 1-2.5 3-4.5 2 2 3 3 3 4.5a3 3 0 0 1-3 3z"/>
       </svg>
       <span class="streak-count">{{ streak.current }}</span>
     </div>

@@ -13,10 +13,10 @@
   --border-strong: #3a4250;
   --text: #f2f4f7;
   --muted: #9aa4b2;
-  /* Solo gold: ONE accent colour (your side, buttons, picked answer, progress). The rival has no colour of
-     its own: it is a soft off-white, so "you" reads as colour against neutral. */
+  /* Solo gold: ONE accent colour (your side, buttons, picked answer, progress). The rival has its own colour:
+     lime, so "you" (gold) and "them" (lime) are easy to tell apart. */
   --accent: #e9b44c;
-  --rival: #c9d1dc;
+  --rival: #a3e635;
   /* the iconic bright yellow stays ONLY on the brand: the logo mark, the menu button and the
      current-page line in the menu. Every theme sets --brand (the blue themes follow their accent). */
   --brand: #ffb547;
@@ -92,21 +92,21 @@
   --muted: #8493ad;
   --scroll-thumb: color-mix(in srgb, var(--muted) 70%, #808080);
   --scroll-thumb-hover: color-mix(in srgb, var(--muted) 55%, #808080);
-  --accent: #86efac;   /* soft mint green */
+  --accent: #6c8cff;   /* bright blue */
   --rival: #4cc9f0;
   --good: #3fcf8e;
   --bad: #f26d7d;
-  --win: #86efac;
+  --win: #6c8cff;
   --draw: #e0b95a;
   --loss: #c2455b;
-  --on-win: #052e16;
+  --on-win: #060b1f;
   --on-draw: #1a1405;
   --on-loss: #ffffff;
   --bg-rgb: 7, 11, 20;
-  --accent-rgb: 134, 239, 172;
+  --accent-rgb: 108, 140, 255;
   --good-rgb: 63, 207, 142;
   --bad-rgb: 242, 109, 125;
-  --win-rgb: 134, 239, 172;
+  --win-rgb: 108, 140, 255;
   --shadow-rgb: 0, 0, 0;
   --question-bg: #0a1020;
   color-scheme: dark;
@@ -199,16 +199,16 @@ h2 { font-size: 28px; font-weight: 700; margin-bottom: 20px; }
 }
 .streak-flame {
   flex: none;
-  transition: fill 0.2s, filter 0.2s;
+  display: block;
+  transition: filter 0.2s;
 }
-.streak-flame.active {
-  fill: var(--accent);
-  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent));
-}
-.streak-flame.dim {
-  fill: var(--muted);
-  opacity: 0.6;
-}
+.streak-flame .flame-outer { fill: #ff8a00; transition: fill 0.2s; }
+.streak-flame .flame-inner { fill: #ffd54a; transition: fill 0.2s; }
+.streak-flame.active { filter: drop-shadow(0 0 6px rgba(255, 138, 0, 0.6)); }
+.streak-flame.dim { opacity: 0.7; }
+.streak-flame.dim .flame-outer { fill: var(--muted); }
+.streak-flame.dim .flame-inner { fill: var(--surface); }
+.streak-badge:has(.streak-flame.dim) .streak-count { color: var(--muted); }
 .streak-count {
   font-variant-numeric: tabular-nums;
 }
