@@ -722,6 +722,30 @@ input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 0; 
 
 /* ---------- tables (leaderboard, history) ---------- */
 .tablewrap { overflow-x: auto; margin-top: 8px; }
+
+/* ---------- recent runs: "Clear all" and its wipe (deliberately ignores prefers-reduced-motion) ---------- */
+.runs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.runs-head h2 { margin-bottom: 0; }
+.clear-runs {
+  align-self: center;
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 42px; padding: 0 20px;
+  background: transparent; color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: 8px;
+  font: 600 17px var(--font-body); cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, opacity 0.3s ease;
+}
+.clear-runs:hover { border-color: var(--muted); }
+.clear-runs.armed { border-color: var(--accent); color: var(--accent); }
+.clear-runs:disabled { cursor: default; }
+.clear-runs.gone { opacity: 0; }
+.wipe-box.wiping tbody tr { animation: runWipe 0.4s ease-in forwards; animation-delay: calc(var(--i, 0) * 30ms); }
+.wipe-box.wiping thead, .wipe-box.wiping > p { opacity: 0; transition: opacity 0.4s ease; }
+@keyframes runWipe {
+  to { opacity: 0; transform: translateX(14px); }
+}
+.runs-empty { animation: runsFade 0.4s ease both; }
+@keyframes runsFade { from { opacity: 0; } to { opacity: 1; } }
 table { width: 100%; border-collapse: collapse; font-size: 18px; }
 th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
 th { font-size: 16px; font-weight: 500; color: var(--muted); }
@@ -1630,6 +1654,7 @@ html.theme-fade .theme-toggle svg { animation: tt-pop .5s cubic-bezier(.3, 1.4, 
   --bc: var(--el2, var(--muted));
   display: flex; flex-direction: column; align-items: center; gap: 8px;
   padding: 18px 14px; text-align: center;
+  font: inherit; color: inherit; cursor: pointer; width: 100%;
   background:
     radial-gradient(140px 110px at 50% 38%, color-mix(in srgb, var(--bc) 24%, transparent), transparent 72%),
     var(--surface);
@@ -1638,6 +1663,7 @@ html.theme-fade .theme-toggle svg { animation: tt-pop .5s cubic-bezier(.3, 1.4, 
   transition: transform 0.2s ease, border-color 0.2s ease;
 }
 .elo-badge:hover { transform: translateY(-3px); border-color: var(--bc); }
+.elo-badge:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .elo-badge-subject {
   padding: 3px 12px; border-radius: 999px;
   background: color-mix(in srgb, var(--bc) 18%, transparent);
@@ -1651,7 +1677,7 @@ html.theme-fade .theme-toggle svg { animation: tt-pop .5s cubic-bezier(.3, 1.4, 
 .elo-badge-rating { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
 .elo-badge-rating b { color: var(--text); font-size: 17px; font-weight: 700; }
 .elo-badge.locked { border-style: dashed; background: var(--surface); }
-.elo-badge.locked .elo-badge-icon { filter: grayscale(1); opacity: 0.3; }
+.elo-badge.locked .elo-badge-icon { filter: grayscale(0.55) brightness(0.85) saturate(0.45); opacity: 0.5; }
 .elo-badge.locked .elo-badge-subject { background: transparent; border: 1px solid var(--border); }
 .elo-badge.locked .elo-badge-tier { color: var(--muted); font-size: 20px; }
 @media (max-width: 560px) {
@@ -1659,6 +1685,121 @@ html.theme-fade .theme-toggle svg { animation: tt-pop .5s cubic-bezier(.3, 1.4, 
   .elo-badge-icon { width: 78px; height: 78px; }
 }
 @media (prefers-reduced-motion: reduce) { .elo-badge { transition: none; } .elo-badge:hover { transform: none; } }
+
+/* ---------- Elo rank gallery (profile): the whole ladder in a draggable ring ----------
+   Opened from one of the three .elo-badge buttons. The panel sits on a blurred scrim, the centred
+   tier is large and bright, and the tiers above the player's own are tinted rather than hidden.
+   The ring itself is positioned by static/js/elo-gallery.js; this file only styles the parts. */
+body.rg-lock { overflow: hidden; }
+.rank-gallery {
+  position: fixed; inset: 0; z-index: 120;      /* over the top bar (100) and the invite popups (110) */
+  display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 20px;
+}
+.rank-gallery[hidden] { display: none; }
+.rg-scrim {
+  position: absolute; inset: 0;
+  background: rgba(var(--shadow-rgb), 0.58);
+  -webkit-backdrop-filter: blur(14px) saturate(0.85);
+  backdrop-filter: blur(14px) saturate(0.85);
+  opacity: 0; transition: opacity 0.24s ease;
+}
+.rank-gallery.open .rg-scrim { opacity: 1; }
+.rg-panel {
+  position: relative; z-index: 1;
+  width: 100%; max-width: 980px; max-height: calc(100vh - 40px); overflow-x: hidden; overflow-y: auto;
+  display: flex; flex-direction: column; align-items: center;
+  padding: 26px 28px 22px;
+  background:
+    radial-gradient(620px 300px at 50% 34%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
+    var(--surface);
+  border: 1px solid var(--border-strong); border-radius: 26px;
+  box-shadow: 0 30px 80px rgba(var(--shadow-rgb), 0.55);
+  transform: translateY(14px) scale(0.97); opacity: 0;
+  transition: transform 0.28s cubic-bezier(0.22, 0.8, 0.28, 1), opacity 0.2s ease;
+}
+.rank-gallery.open .rg-panel { transform: none; opacity: 1; }
+
+.rg-close {
+  position: absolute; top: 16px; right: 16px; z-index: 3;
+  width: 42px; height: 42px; border-radius: 50%; cursor: pointer;
+  display: grid; place-items: center;
+  background: transparent; border: 1px solid var(--border-strong); color: var(--text);
+  transition: border-color 0.15s, background 0.15s;
+}
+.rg-close:hover, .rg-close:focus-visible { border-color: var(--muted); background: var(--bg); }
+.rg-close svg { width: 18px; height: 18px; }
+
+.rg-head { text-align: center; margin-top: 2px; }
+.rg-kicker {
+  margin: 0 0 4px; font-size: 12px; font-weight: 700; letter-spacing: 0.2em;
+  text-transform: uppercase; color: var(--muted);
+}
+.rg-subject { margin: 0; font-family: var(--font-display); font-size: clamp(26px, 4vw, 38px); line-height: 1.1; }
+
+.rg-stage {
+  position: relative; width: 100%; height: clamp(210px, 30vh, 275px);
+  margin-top: 4px; perspective: 1200px; perspective-origin: 50% 48%;
+  touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+  outline: none;
+}
+.rg-stage.dragging { cursor: grabbing; }
+.rg-stage:focus-visible { box-shadow: 0 0 0 2px var(--accent); border-radius: 18px; }
+.rg-ring { position: absolute; inset: 0; transform-style: preserve-3d; }
+
+.rg-item {
+  position: absolute; left: 50%; top: 50%;
+  width: 136px; padding: 0; border: 0; background: none; color: var(--text);
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; font: inherit;
+  will-change: transform, opacity;
+  outline: none;
+}
+.rg-item:focus-visible .rg-icon { filter: drop-shadow(0 0 12px var(--el2)); }
+.rg-icon {
+  width: 116px; height: 116px; display: block;
+  filter: drop-shadow(0 10px 20px color-mix(in srgb, var(--el2) 45%, transparent));
+  transition: filter 0.2s ease;
+}
+.rg-item.rg-front .rg-icon { filter: drop-shadow(0 0 22px color-mix(in srgb, var(--el2) 65%, transparent)); }
+
+/* Locked tiers: tinted, not hidden. The shape and colour family stay readable so a player can
+   see what the climb looks like, but they clearly read as "not yet". */
+.rg-item.rg-locked .rg-icon { filter: grayscale(0.55) brightness(0.72) saturate(0.6); }
+.rg-padlock {
+  position: absolute; top: 4px; right: 18px;
+  width: 24px; height: 24px; border-radius: 50%;
+  display: none; place-items: center;
+  background: var(--bg); border: 1px solid var(--border-strong); color: var(--muted);
+}
+.rg-padlock svg { width: 13px; height: 13px; }
+.rg-item.rg-locked .rg-padlock { display: grid; }
+
+.rg-readout { text-align: center; min-height: 58px; margin-top: 2px; }
+.rg-tier {
+  display: block; font-family: var(--font-display); font-size: clamp(22px, 3vw, 30px); line-height: 1.15;
+  color: var(--el2, var(--text));
+}
+.rg-note { margin: 4px 0 0; color: var(--muted); font-size: 15px; line-height: 1.45; }
+.rg-note b { color: var(--text); font-weight: 700; }
+
+.rg-hint {
+  display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 0;
+  color: var(--muted); font-size: 13px; letter-spacing: 0.04em;
+}
+.rg-hint svg { width: 18px; height: 18px; }
+
+@media (max-width: 620px) {
+  .rank-gallery { padding: 10px; }
+  .rg-panel { padding: 22px 14px 18px; border-radius: 20px; }
+  .rg-close { top: 12px; right: 12px; width: 38px; height: 38px; }
+  .rg-stage { height: clamp(200px, 32vh, 250px); }
+  .rg-item { width: 108px; }
+  .rg-icon { width: 92px; height: 92px; }
+  .rg-padlock { top: 2px; right: 4px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rg-scrim, .rg-panel, .rg-icon { transition: none; }
+}
 
 /* ---------- profile pictures (round avatars + the picker drawer on /profile) ---------- */
 .av {

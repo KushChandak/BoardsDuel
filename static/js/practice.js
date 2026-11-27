@@ -516,10 +516,15 @@ document.addEventListener("visibilitychange", () => {
 // ================================================================ 3. RESULT
 let reviewRows = [];
 
+// "units_dimensions" -> "Units Dimensions" (display only)
+function prettyChapter(name) {
+  return String(name).replace(/_/g, " ").replace(/(^|\s)(\S)/g, (m, sp, c) => sp + c.toUpperCase());
+}
+
 function chapterLabel(stored) {                    // the server stores several chapters as "A; B; C"
   if (!stored) return "All chapters";
   const list = stored.split("; ");
-  return list.length > 2 ? list.length + " chapters" : list.join(" + ");
+  return list.length > 2 ? list.length + " chapters" : list.map(prettyChapter).join(" + ");
 }
 
 async function showResult(sid) {
@@ -583,7 +588,7 @@ function buildReview(filter) {
   fill($("reviewList"), reviewRows.map((q) => h("div", { class: "row", hidden: filter !== "all" && q.status !== filter },
     h("div", { class: "rowhead" },
       h("strong", { text: "Question " + q.position }),
-      h("span", { class: "chapter", text: q.chapter }),
+      h("span", { class: "chapter", text: prettyChapter(q.chapter) }),
       h("span", { class: "tag " + q.status, text: q.status === "correct" ? "Correct" : q.status === "wrong" ? "Wrong" : "Skipped" })
     ),
     h("p", { text: "Your answer: " + letter(q.your_choice) + " \u00b7 Correct answer: " + letter(q.correct) +

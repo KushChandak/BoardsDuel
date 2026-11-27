@@ -38,13 +38,18 @@
 
   var items = [], lastSig = "";
 
+  // "units_dimensions" -> "Units Dimensions" (display only; the raw value is what the server gets)
+  function prettyChapter(name) {
+    return String(name).replace(/_/g, " ").replace(/(^|\s)(\S)/g, function (m, sp, c) { return sp + c.toUpperCase(); });
+  }
+
   function esc(s) { return s.replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
   function parse(o, i) {
     var t = (o.textContent || "").trim();
     var m = t.match(/^(.*?)\s*[\(\[]\s*(\d+)\s*(?:questions?|qs?)?\s*[\)\]]\s*$/i) ||
             t.match(/^(.*?)\s*[-\u2013\u2014:]\s*(\d+)\s*(?:questions?|qs?)?\s*$/i);
-    return { i: i, value: o.value, name: m ? m[1] : t, count: m ? +m[2] : null, all: o.value === "" };
+    return { i: i, value: o.value, name: o.value === "" ? (m ? m[1] : t) : prettyChapter(m ? m[1] : t), count: m ? +m[2] : null, all: o.value === "" };
   }
   function pickedChapters() { return items.filter(function (x) { return !x.all && sel.options[x.i].selected; }); }
 

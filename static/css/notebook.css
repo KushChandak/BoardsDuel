@@ -47,26 +47,40 @@
 
 /* ---- the Notebook page ---- */
 .nb-wrap { max-width: 760px; margin: 24px auto 0; padding: 0 16px 48px; }
+.nb-wrap:has(#booksScreen:not([hidden])) { max-width: 1100px; }   /* notebook grid gets the full width */
+.nb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* page header: title + subtitle left, "+ New notebook" right */
+.nb-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px 24px; margin-bottom: 24px; }
+.nb-head-text { min-width: 0; }
+.nb-head h1 { margin: 0; text-align: left; }
+.nb-head .subtitle { margin: 6px 0 0; text-align: left; }
+.nb-headnew { flex: 0 0 auto; white-space: nowrap; }
+.nb-wrap:has(#booksScreen[hidden]) .nb-headnew { display: none; }                 /* only on the notebook list */
+.nb-wrap:has(.nb-newform:not([hidden])) .nb-headnew { visibility: hidden; }       /* the form is open */
+#booksScreen .nb-hint.left { margin: 0 0 16px; }
 .nb-loading { text-align: center; color: var(--muted, inherit); }
 .nb-error { margin: 8px 0; }
 .nb-counts { opacity: .8; }
 .nb-empty { text-align: center; padding: 24px 8px; opacity: .8; }
 
 /* the notebook cards (filled in by notebook_page.js) and the "+ New notebook" tile share one grid */
-.nb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.nb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px;
+  min-height: 320px; max-height: calc(100vh - 300px); overflow-y: auto; padding: 6px; margin: -6px; scrollbar-gutter: stable; }
 .nb-booklist { display: contents; }
 .nb-new { display: flex; flex-direction: column; min-width: 0; }
-.nb-new:has(.nb-newform:not([hidden])) { grid-column: 1 / -1; }
+#newBtn.nb-newbtn { display: none !important; }   /* the header button replaces the tile; notebook_page.js still uses this element */
+.nb-new:has(.nb-newform:not([hidden])) { margin-bottom: 16px; }
 .nb-booklist:empty { display: none; }
 .nb-bookcard { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-radius: 12px; text-decoration: none;
   background: var(--bg, transparent); color: var(--text, inherit); border: 1px solid var(--border-strong, rgba(128,128,128,.5)); }
-.nb-bookcard { position: relative; min-height: 88px; justify-content: center; padding-right: 44px; transition: border-color .15s, transform .15s; }
-.nb-bookcard::after { content: "\203A"; position: absolute; right: 18px; top: 50%; transform: translateY(-52%); font-size: 28px; line-height: 1; color: var(--muted, inherit); transition: color .15s, right .15s; }
+.nb-bookcard { position: relative; min-height: 150px; justify-content: center; gap: 8px; padding: 24px 60px 24px 26px; transition: border-color .15s, transform .15s; }
+.nb-bookcard::after { content: "\203A"; position: absolute; right: 22px; top: 50%; transform: translateY(-52%); font-size: 28px; line-height: 1; color: var(--muted, inherit); transition: color .15s, right .15s; }
 .nb-bookcard:hover { border-color: var(--accent, currentColor); transform: translateY(-2px); }
 .nb-bookcard:hover::after { color: var(--accent, currentColor); right: 14px; }
 @media (prefers-reduced-motion: reduce) { .nb-bookcard, .nb-bookcard::after { transition: none; } .nb-bookcard:hover { transform: none; } }
-.nb-bookcard-name { font: 700 20px var(--font-display, inherit); overflow-wrap: anywhere; }
-.nb-bookcard-n { color: var(--muted, inherit); font-size: 16px; }
+.nb-bookcard-name { font: 700 24px var(--font-display, inherit); overflow-wrap: anywhere; }
+.nb-bookcard-n { color: var(--muted, inherit); font-size: 17px; }
 
 .nb-booktop { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 8px; }
 .nb-booktitle { display: flex; flex-direction: column; min-width: 0; }
@@ -149,5 +163,5 @@
 .nb-dlg-btns .navbtn, .nb-dlg-btns .nb-dlg-save { min-height: 46px; padding: 0 22px; font-size: 17px; }
 .nb-dlg-save:disabled { opacity: .6; cursor: default; }
 
-@media (max-width: 560px) { .nb-grid { grid-template-columns: 1fr; } .nb-newbtn { min-height: 56px; } }
+@media (max-width: 560px) { .nb-grid { grid-template-columns: 1fr; max-height: none; overflow: visible; min-height: 0; } .nb-bookcard { min-height: 120px; } }
 @media print { .nb-panel, .nb-dialog { display: none !important; } }

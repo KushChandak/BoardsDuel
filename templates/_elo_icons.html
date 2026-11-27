@@ -6,12 +6,34 @@
   /* Elo hexagons: a soft diagonal white shine sweeps across, then rests. */
   .el-shine { animation: el-sweep 5.5s cubic-bezier(.45,.05,.35,1) infinite; }
   @keyframes el-sweep { 0% { transform: translateX(-34px); } 38%, 100% { transform: translateX(84px); } }
+
+  /* Epic (4) and Master (5) have bigger symbol viewBoxes so wings, halo and aura fit inside the same badge box (the hexagon is drawn a bit smaller). */
+  .el-flap-r, .el-flap-l { transform-box: fill-box; animation: el-flap-r 3.6s ease-in-out infinite; }
+  .el-flap-r { transform-origin: 0% 85%; }
+  .el-flap-l { transform-origin: 100% 85%; animation-name: el-flap-l; }
+  .el-slow { animation-duration: 4.4s; animation-delay: -.8s; }
+  @keyframes el-flap-r { 0%, 100% { transform: rotate(3deg); } 50% { transform: rotate(-9deg); } }
+  @keyframes el-flap-l { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(9deg); } }
+  .el-halo { animation: el-float 3.2s ease-in-out infinite; }
+  @keyframes el-float { 0%, 100% { transform: translateY(0); opacity: .85; } 50% { transform: translateY(-1.6px); opacity: 1; } }
+  .el-aura { opacity: .5; transform-box: fill-box; transform-origin: center; animation: el-pulse 3.2s ease-in-out infinite; }
+  .el-aura2 { animation-delay: -1s; }
+  .el-aura3 { animation-delay: -2s; }
+  @keyframes el-pulse { 0%, 100% { transform: scale(.9); opacity: .35; } 50% { transform: scale(1.08); opacity: .75; } }
+  .el-rays { opacity: .5; transform-box: fill-box; transform-origin: center; animation: el-spin 22s linear infinite; }
+  .el-rays-s { opacity: .35; animation-duration: 30s; animation-direction: reverse; }
+  @keyframes el-spin { to { transform: rotate(360deg); } }
+  .el-spark { transform-box: fill-box; transform-origin: center; opacity: 0; animation: el-twinkle 3.8s ease-in-out infinite; }
+  @keyframes el-twinkle { 0%, 60%, 100% { opacity: 0; transform: scale(.3) rotate(0); } 75% { opacity: 1; transform: scale(1) rotate(45deg); } 90% { opacity: 0; transform: scale(.4) rotate(90deg); } }
 </style>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="el-shine-grad" x1="0" y1="0" x2="1" y2="0">
       <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity=".42"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
     </linearGradient>
+    <path id="el-wing" d="M55 31C60 26 68 16 80 6L78 18 86 16 78 27 84 28 75 36 79 38 68 44 56 44z"/>
+    <filter id="el-blur" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3.2"/></filter>
+    <filter id="el-blur2" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="1.6"/></filter>
     <clipPath id="el-clip"><path d="M32 3 57 17.5v29L32 61 7 46.5v-29z"/></clipPath>
     <symbol id="el-1" viewBox="0 0 64 64">
       <path style="fill:var(--el2)" d="M32 3 57 17.5v29L32 61 7 46.5v-29z"/>
@@ -31,17 +53,54 @@
       <path style="fill:var(--eld)" d="M23 26 32 17 41 26v5L32 22 23 31zM23 34 32 25 41 34v5L32 30 23 39zM23 42 32 33 41 42v5L32 38 23 47z"/>
       <g clip-path="url(#el-clip)" pointer-events="none"><g class="el-shine"><rect x="0" y="-10" width="18" height="90" fill="url(#el-shine-grad)" transform="skewX(-22)"/></g></g>
     </symbol>
-    <symbol id="el-4" viewBox="0 0 64 64">
+    <symbol id="el-4" viewBox="-12 -14 88 88">
+      <g class="el-aura"><circle cx="32" cy="32" r="30" filter="url(#el-blur)" style="fill:var(--el1)"/></g>
+      <g class="el-aura el-aura2"><circle cx="32" cy="32" r="22" filter="url(#el-blur)" style="fill:#fff"/></g>
+      <g class="el-rays el-rays-s" style="fill:var(--el1)" pointer-events="none"><path d="M32 -8 34 32 30 32z" transform="rotate(0 32 32)"/><path d="M32 -8 34 32 30 32z" transform="rotate(45 32 32)"/><path d="M32 -8 34 32 30 32z" transform="rotate(90 32 32)"/><path d="M32 -8 34 32 30 32z" transform="rotate(135 32 32)"/><path d="M32 -8 34 32 30 32z" transform="rotate(180 32 32)"/><path d="M32 -8 34 32 30 32z" transform="rotate(225 32 32)"/><path d="M32 -8 34 32 30 32z" transform="rotate(270 32 32)"/><path d="M32 -8 34 32 30 32z" transform="rotate(315 32 32)"/></g>
+      <g transform="translate(32 32) scale(0.95) translate(-32 -32)" pointer-events="none">
+        <g class="el-flap-r"><use href="#el-wing" style="fill:var(--el2)"/><use href="#el-wing" style="fill:var(--el1)" transform="translate(55 40) scale(.68) translate(-55 -40)"/></g>
+        <g class="el-flap-l"><g transform="translate(64 0) scale(-1 1)"><use href="#el-wing" style="fill:var(--el2)"/><use href="#el-wing" style="fill:var(--el1)" transform="translate(55 40) scale(.68) translate(-55 -40)"/></g></g>
+      </g>
       <path style="fill:var(--el2)" d="M32 3 57 17.5v29L32 61 7 46.5v-29z"/>
       <path style="fill:var(--el1)" d="M32 8.2 52.5 20.1v23.8L32 55.8 11.5 43.9V20.1z"/>
       <path style="fill:var(--eld)" d="M32 18 35.6 28 46.3 28.4 37.9 34.9 40.8 45.1 32 39.2 23.2 45.1 26.1 34.9 17.7 28.4 28.4 28z"/>
       <g clip-path="url(#el-clip)" pointer-events="none"><g class="el-shine"><rect x="0" y="-10" width="18" height="90" fill="url(#el-shine-grad)" transform="skewX(-22)"/></g></g>
+      <g class="el-halo" pointer-events="none">
+        <ellipse cx="32" cy="-3" rx="15" ry="4.2" filter="url(#el-blur2)" style="fill:none;stroke:var(--el1);stroke-width:4"/>
+        <ellipse cx="32" cy="-3" rx="15" ry="4.2" style="fill:none;stroke:#fff6c8;stroke-width:2.2"/>
+        <ellipse cx="32" cy="-3" rx="15" ry="4.2" style="fill:none;stroke:#fff;stroke-width:.8"/>
+      </g>
+      <path class="el-spark" style="fill:#fff;animation-delay:0s" d="M-2 16 -1 19 2 20 -1 21 -2 24 -3 21 -6 20 -3 19z"/>
+      <path class="el-spark" style="fill:#fff;animation-delay:1.6s" d="M66 44 67 47 70 48 67 49 66 52 65 49 62 48 65 47z"/>
     </symbol>
-    <symbol id="el-5" viewBox="0 0 64 64">
+    <symbol id="el-5" viewBox="-16 -17 96 96">
+      <g class="el-aura"><circle cx="32" cy="32" r="34" filter="url(#el-blur)" style="fill:var(--el1)"/></g>
+      <g class="el-aura el-aura2"><circle cx="32" cy="32" r="26" filter="url(#el-blur)" style="fill:#ffe9a0"/></g>
+      <g class="el-aura el-aura3"><circle cx="32" cy="32" r="18" filter="url(#el-blur)" style="fill:#fff"/></g>
+      <g class="el-rays" style="fill:#ffe9a0" pointer-events="none"><path d="M32 -12 34.4 32 29.6 32z" transform="rotate(0 32 32)"/><path d="M32 -12 34.4 32 29.6 32z" transform="rotate(30 32 32)"/><path d="M32 -12 34.4 32 29.6 32z" transform="rotate(60 32 32)"/><path d="M32 -12 34.4 32 29.6 32z" transform="rotate(90 32 32)"/><path d="M32 -12 34.4 32 29.6 32z" transform="rotate(120 32 32)"/><path d="M32 -12 34.4 32 29.6 32z" transform="rotate(150 32 32)"/><path d="M32 -12 34.4 32 29.6 32z" transform="rotate(180 32 32)"/><path d="M32 -12 34.4 32 29.6 32z" transform="rotate(210 32 32)"/><path d="M32 -12 34.4 32 29.6 32z" transform="rotate(240 32 32)"/><path d="M32 -12 34.4 32 29.6 32z" transform="rotate(270 32 32)"/><path d="M32 -12 34.4 32 29.6 32z" transform="rotate(300 32 32)"/><path d="M32 -12 34.4 32 29.6 32z" transform="rotate(330 32 32)"/></g>
+      <g transform="translate(32 32) scale(1.0) translate(-32 -32)" pointer-events="none">
+        <g transform="translate(32 38) scale(.82) rotate(0) translate(-32 -38)">
+        <g class="el-flap-r el-slow"><use href="#el-wing" style="fill:var(--el2);opacity:.6" transform="translate(55 38) rotate(42) translate(-55 -38)"/></g>
+        <g class="el-flap-l el-slow"><g transform="translate(64 0) scale(-1 1)"><use href="#el-wing" style="fill:var(--el2);opacity:.6" transform="translate(55 38) rotate(42) translate(-55 -38)"/></g></g>
+        </g>
+        <g class="el-flap-r"><use href="#el-wing" style="fill:var(--el2)"/><use href="#el-wing" style="fill:var(--el1)" transform="translate(55 40) scale(.68) translate(-55 -40)"/></g>
+        <g class="el-flap-l"><g transform="translate(64 0) scale(-1 1)"><use href="#el-wing" style="fill:var(--el2)"/><use href="#el-wing" style="fill:var(--el1)" transform="translate(55 40) scale(.68) translate(-55 -40)"/></g></g>
+      </g>
       <path style="fill:var(--el2)" d="M32 3 57 17.5v29L32 61 7 46.5v-29z"/>
       <path style="fill:var(--el1)" d="M32 8.2 52.5 20.1v23.8L32 55.8 11.5 43.9V20.1z"/>
       <path style="fill:var(--eld)" d="M18 43V25l7.5 7L32 19l6.5 13 7.5-7v18z"/>
+      <circle cx="25.5" cy="32" r="1.8" style="fill:#ffe9a0"/><circle cx="32" cy="19" r="1.8" style="fill:#ffe9a0"/><circle cx="38.5" cy="32" r="1.8" style="fill:#ffe9a0"/>
       <g clip-path="url(#el-clip)" pointer-events="none"><g class="el-shine"><rect x="0" y="-10" width="18" height="90" fill="url(#el-shine-grad)" transform="skewX(-22)"/></g></g>
+      <g class="el-halo" pointer-events="none">
+        <ellipse cx="32" cy="-6" rx="19" ry="5" filter="url(#el-blur2)" style="fill:none;stroke:#ffd86b;stroke-width:5"/>
+        <ellipse cx="32" cy="-6" rx="19" ry="5" style="fill:none;stroke:#ffd86b;stroke-width:2.8"/>
+        <ellipse cx="32" cy="-6" rx="19" ry="5" style="fill:none;stroke:#fff;stroke-width:1"/>
+        <ellipse cx="32" cy="-6" rx="12" ry="2.9" style="fill:none;stroke:#fff6c8;stroke-width:1.2;opacity:.8"/>
+      </g>
+      <path class="el-spark" style="fill:#fff;animation-delay:0s" d="M-6 12 -5 15 -2 16 -5 17 -6 20 -7 17 -10 16 -7 15z"/>
+      <path class="el-spark" style="fill:#fff;animation-delay:1.1s" d="M70 10 71 13 74 14 71 15 70 18 69 15 66 14 69 13z"/>
+      <path class="el-spark" style="fill:#fff;animation-delay:2.2s" d="M66 56 67 59 70 60 67 61 66 64 65 61 62 60 65 59z"/>
+      <path class="el-spark" style="fill:#fff;animation-delay:3s" d="M-2 54 -1 57 2 58 -1 59 -2 62 -3 59 -6 58 -3 57z"/>
     </symbol>
   </defs>
 </svg>
