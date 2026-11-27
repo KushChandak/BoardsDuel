@@ -112,12 +112,26 @@ function minutesRange() {
   return [lo, hi];
 }
 
+// The chapter <select> is "multiple" (the side panel in chapter-picker.js drives it).
+// No chapter picked = all chapters. The first option ("") is the "All chapters" entry.
+function selectedChapters() {
+  return Array.from($("chapter").selectedOptions).map((o) => o.value).filter(Boolean);
+}
+
 function availableQuestions() {
   if (!chapterData) return 0;
-  const chosen = $("chapter").value;
-  if (!chosen) return chapterData.total;
-  const found = chapterData.chapters.find((c) => c.chapter === chosen);
-  return found ? found.count : 0;
+  const chosen = selectedChapters();
+  if (!chosen.length) return chapterData.total;
+  return chapterData.chapters.reduce((sum, c) => sum + (chosen.includes(c.chapter) ? c.count : 0), 0);
+}
+
+// "10 questions over 3 chapters" -> "3 or 4 from each chapter"
+function splitHint() {
+  const k = selectedChapters().length;
+  const n = parseInt(countInput.value, 10);
+  if (k < 2 || !Number.isInteger(n) || n < 1) return "";
+  const lo = Math.floor(n / k);
+  return " Split equally: " + (n % k ? lo + " or " + (lo + 1) : lo) + " from each of the " + k + " chapters.";
 }
 
 function maxQuestions() {
@@ -134,7 +148,7 @@ function updateLimits() {
   if (max > 0 && Number.isInteger(n) && n > max) countInput.value = String(max);
   $("countHint").textContent = available === 0
     ? "There are no questions for this choice yet."
-    : "Up to " + max + " (" + available + " available).";
+    : "Up to " + max + " (" + available + " available)." + splitHint();
 
   minutesInput.min = String(lo);
   minutesInput.max = String(hi);
@@ -168,12 +182,13 @@ async function loadChapters() {
   chapterData = r.data;
 
   const select = $("chapter");
-  const previous = select.value;
+  const previous = selectedChapters();
   fill(select, 
     h("option", { value: "", text: "All chapters (" + chapterData.total + " questions)" }),
     chapterData.chapters.map((c) => h("option", { value: c.chapter, text: c.chapter + " (" + c.count + ")" }))
   );
-  if (chapterData.chapters.some((c) => c.chapter === previous)) select.value = previous;
+  Array.from(select.options).forEach((o) => { o.selected = o.value !== "" && previous.includes(o.value); });
+  if (!select.selectedOptions.length) select.options[0].selected = true;     // nothing left = all chapters
   updateLimits();
 }
 
@@ -200,7 +215,7 @@ async function startRun(event) {
     const r = await post("/api/practice/start", {
       subject: checked("subject"),
       syllabus: checked("syllabus"),
-      chapter: $("chapter").value || null,
+      chapters: selectedChapters(),                // empty = all chapters; the server splits the questions equally
       num_questions: n,
       time_limit: mins * 60,
     });
@@ -501,6 +516,12 @@ document.addEventListener("visibilitychange", () => {
 // ================================================================ 3. RESULT
 let reviewRows = [];
 
+function chapterLabel(stored) {                    // the server stores several chapters as "A; B; C"
+  if (!stored) return "All chapters";
+  const list = stored.split("; ");
+  return list.length > 2 ? list.length + " chapters" : list.join(" + ");
+}
+
 async function showResult(sid) {
   let r = null;
   try { r = await api("/api/practice/" + sid + "/result"); } catch (err) { r = null; }
@@ -513,7 +534,7 @@ async function showResult(sid) {
   if (d.result === "active") { await loadCurrent(); return; }   // not over yet: go back to the exam
 
   const where = (SUBJECT_LABEL[d.subject] || d.subject) + " \u00b7 " + (SYLLABUS_LABEL[d.syllabus] || d.syllabus) +
-                " \u00b7 " + (d.chapter || "All chapters") + " \u00b7 " + d.num_questions +
+                " \u00b7 " + chapterLabel(d.chapter) + " \u00b7 " + d.num_questions +
                 " question" + (d.num_questions === 1 ? "" : "s");
   const how = d.finish_reason === "time_up" ? "Time's up." : "You finished the run.";
   $("resultInfo").textContent = how + " " + where;

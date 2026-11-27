@@ -3019,19 +3019,55 @@ def practice_state(conn, s):
                            "choice": r["choice"]} for r in rows]}
 
 
-def pick_practice_question_ids(conn, subject, syllabus, chapter, amount):
-    """Random question ids for one run. Same syllabus rule as the duels:
-    "JE" = any grade, "11" / "12" = only that grade. chapter None = every chapter."""
-    sql, args = "SELECT id FROM questions WHERE subject = ?", [subject]
+def split_evenly(amount, capacity):
+    """How many questions to take from each chapter. capacity = {chapter: questions it has}.
+    The amount is shared equally (10 over 3 chapters = 4 / 3 / 3, the odd ones go to random
+    chapters). A chapter with fewer questions than its share gives all it has and the others
+    cover the rest, so the total is still `amount` whenever enough questions exist."""
+    take = {c: 0 for c in capacity}
+    left = amount
+    open_ = [c for c in capacity if capacity[c] > 0]
+    while left > 0 and open_:
+        share, extra = divmod(left, len(open_))
+        random.shuffle(open_)
+        given = 0
+        for i, c in enumerate(open_):
+            n = min(share + (1 if i < extra else 0), capacity[c] - take[c])
+            take[c] += n
+            given += n
+        if given == 0:
+            break
+        left -= given
+        open_ = [c for c in open_ if take[c] < capacity[c]]
+    return take
+
+
+def pick_practice_question_ids(conn, subject, syllabus, chapters, amount):
+    """Question ids for one run. Same syllabus rule as the duels:
+    "JE" = any grade, "11" / "12" = only that grade.
+    chapters None or empty = every chapter, mixed at random.
+    chapters = a list: the amount is split equally between them, and the questions stay
+    grouped by chapter, in the order the chapters were chosen (random inside each chapter)."""
+    base, args = "FROM questions WHERE subject = ?", [subject]
     if syllabus != "JE":
-        sql += " AND grade = ?"
+        base += " AND grade = ?"
         args.append(int(syllabus))
-    if chapter:
-        sql += " AND chapter = ?"
-        args.append(chapter)
-    sql += " ORDER BY RANDOM() LIMIT ?"
-    args.append(amount)
-    return [r["id"] for r in conn.execute(sql, args).fetchall()]
+    if not chapters:
+        rows = conn.execute("SELECT id " + base + " ORDER BY RANDOM() LIMIT ?", args + [amount]).fetchall()
+        return [r["id"] for r in rows]
+
+    marks = ",".join("?" * len(chapters))
+    counts = {r["chapter"]: r["n"] for r in conn.execute(
+        "SELECT chapter, COUNT(*) AS n " + base + " AND chapter IN (" + marks + ") GROUP BY chapter",
+        args + list(chapters)).fetchall()}
+    take = split_evenly(amount, {c: counts.get(c, 0) for c in chapters})
+    ids = []
+    for c in chapters:                          # the order the player chose them in
+        if take[c] > 0:
+            rows = conn.execute("SELECT id " + base + " AND chapter = ? ORDER BY RANDOM() LIMIT ?",
+                                args + [c, take[c]]).fetchall()
+            ids.extend(r["id"] for r in rows)
+    return ids
 
 
 @app.route("/practice")
@@ -3144,18 +3180,25 @@ def practice_chapters():
 @app.route("/api/practice/start", methods=["POST"])
 @login_required
 def practice_start():
-    """Start a run. JSON: subject, syllabus, chapter (optional), num_questions, time_limit
+    """Start a run. JSON: subject, syllabus, chapters (optional list; the questions are split
+    equally between them) or the old single chapter, num_questions, time_limit
     (total seconds). The questions are picked now and never change."""
     data = request.get_json(silent=True) or {}
     subject = data.get("subject")
     syllabus = data.get("syllabus", DEFAULT_SYLLABUS)
-    chapter = data.get("chapter") or None
+    chapters = data.get("chapters")
+    if chapters is None and data.get("chapter"):          # old clients send one chapter
+        chapters = [data.get("chapter")]
+    chapters = chapters or []
     amount, seconds = data.get("num_questions"), data.get("time_limit")
     if (subject not in SUBJECTS or syllabus not in SYLLABI
             or not int_in_range(amount, 1, PRACTICE_MAX_QUESTIONS)
             or not int_in_range(seconds, PRACTICE_MIN_SECONDS, PRACTICE_MAX_SECONDS)
-            or (chapter is not None and (not isinstance(chapter, str) or len(chapter) > 100))):
+            or not isinstance(chapters, list) or len(chapters) > 60
+            or any(not isinstance(c, str) or not c or len(c) > 100 for c in chapters)):
         return jsonify(error="bad request"), 400
+    chapters = list(dict.fromkeys(chapters))              # no repeats, keep the order
+    chapter = "; ".join(chapters) if chapters else None   # what the run stores and shows
     me = session["username"]
 
     with db() as conn:
@@ -3167,7 +3210,7 @@ def practice_start():
             if old["status"] == "active":
                 return jsonify(result="active", session_id=old["id"])
 
-        ids = pick_practice_question_ids(conn, subject, syllabus, chapter, amount)
+        ids = pick_practice_question_ids(conn, subject, syllabus, chapters, amount)
         if len(ids) < amount:                   # fewer than wanted means this is all there is
             return jsonify(result="not_enough", available=len(ids))
 

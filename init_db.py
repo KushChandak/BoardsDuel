@@ -14,7 +14,7 @@ conn.execute("PRAGMA foreign_keys = ON")
 # must accept q_no = 4. SQLite cannot change an existing CHECK, so both tables
 # have to be dropped and recreated.
 if "--reset-games" in sys.argv:
-    conn.executescript("DROP TABLE IF EXISTS answers; DROP TABLE IF EXISTS lobbies;")
+    conn.executescript("DROP TABLE IF EXISTS bot_plans; DROP TABLE IF EXISTS answers; DROP TABLE IF EXISTS lobbies;")
     print("Old lobbies and answers deleted")
 
 def add_column_if_missing(table, column, definition):

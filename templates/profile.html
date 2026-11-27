@@ -9,6 +9,10 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/presence.css') }}">
+    <style>
+      .social-note { display: flex; align-items: center; gap: 8px; margin: 0; flex-basis: 100%; color: var(--muted); font-size: 16px; }
+      .social-note svg { flex: none; width: 18px; height: 18px; color: var(--accent); }
+    </style>
 </head>
 <body>
     {% include "_league_icons.html" %}
@@ -69,6 +73,12 @@
             {% if i_follow and follows_me %}<span class="relation friends">Friends</span>
             {% elif follows_me %}<span class="relation">Follows you</span>{% endif %}
           {% endif %}
+          <p class="social-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 17.5 3 6V3h3l11.5 11.5"/><path d="m13 19 6-6M16 16l4 4M19 21l2-2"/><path d="M9.5 6.5 21 18v3h-3L6.5 9.5"/><path d="m11 5-6 6M8 8 4 4M5 3 3 5"/></svg>
+            {% if is_self %}Challenge your friends to a duel and see who comes out on top.
+            {% elif i_follow %}Hit Challenge below to take {{ user.username }} on in a duel.
+            {% else %}Follow {{ user.username }} to unlock duel challenges.{% endif %}
+          </p>
         </div>
 
         {% if not is_self %}
