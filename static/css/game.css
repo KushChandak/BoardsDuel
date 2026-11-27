@@ -722,6 +722,30 @@ input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 0; 
 
 /* ---------- tables (leaderboard, history) ---------- */
 .tablewrap { overflow-x: auto; margin-top: 8px; }
+
+/* ---------- recent runs: "Clear all" and its wipe (deliberately ignores prefers-reduced-motion) ---------- */
+.runs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.runs-head h2 { margin-bottom: 0; }
+.clear-runs {
+  align-self: center;
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 42px; padding: 0 20px;
+  background: transparent; color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: 8px;
+  font: 600 17px var(--font-body); cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, opacity 0.3s ease;
+}
+.clear-runs:hover { border-color: var(--muted); }
+.clear-runs.armed { border-color: var(--accent); color: var(--accent); }
+.clear-runs:disabled { cursor: default; }
+.clear-runs.gone { opacity: 0; }
+.wipe-box.wiping tbody tr { animation: runWipe 0.4s ease-in forwards; animation-delay: calc(var(--i, 0) * 30ms); }
+.wipe-box.wiping thead, .wipe-box.wiping > p { opacity: 0; transition: opacity 0.4s ease; }
+@keyframes runWipe {
+  to { opacity: 0; transform: translateX(14px); }
+}
+.runs-empty { animation: runsFade 0.4s ease both; }
+@keyframes runsFade { from { opacity: 0; } to { opacity: 1; } }
 table { width: 100%; border-collapse: collapse; font-size: 18px; }
 th, td { padding: 12px 14px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
 th { font-size: 16px; font-weight: 500; color: var(--muted); }

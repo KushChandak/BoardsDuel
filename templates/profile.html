@@ -194,8 +194,11 @@
             <section class="activity" id="duel-activity" data-kind="duel" aria-label="Questions solved per day"><noscript><p>Turn on JavaScript to see the calendar.</p></noscript></section>
 
             <hr class="divider" />
-            <h2>{{ "Your recent duels" if is_self else "Recent duels" }}</h2>
-
+            <div class="runs-head">
+              <h2>{{ "Your recent duels" if is_self else "Recent duels" }}</h2>
+              {% if is_self and history %}<button type="button" class="clear-runs" data-box="duelsBox" data-empty="No duels yet." data-url="{{ url_for('duel_history_clear') }}" data-csrf="{{ csrf_token() }}">Clear all</button>{% endif %}
+            </div>
+            <div id="duelsBox" class="wipe-box">
             {% if history %}
             <div class="tablewrap">
               <table>
@@ -204,7 +207,7 @@
                 </thead>
                 <tbody>
                   {% for h in history %}
-                  <tr>
+                  <tr style="--i:{{ [loop.index0, 12]|min }}">
                     <td class="{{ h.result|lower }}">{{ h.result }}{% if h.forfeit %}*{% endif %}</td>
                     <td>{{ avatar_img(h.opponent, 'sm') }}<a href="{{ url_for('public_profile', username=h.opponent) }}">{{ h.opponent }}</a></td>
                     <td>{{ h.mine }} : {{ h.theirs }}</td>
@@ -220,6 +223,7 @@
             {% else %}
               <p>No duels yet.</p>
             {% endif %}
+            </div>
           </div>
 
           {# ================= SOLO PRACTICE ================= #}
@@ -237,7 +241,11 @@
 
             {% if is_self %}
               <hr class="divider" />
-              <h2>Your recent runs</h2>
+              <div class="runs-head">
+                <h2>Your recent runs</h2>
+                {% if pr.history %}<button type="button" class="clear-runs" data-box="runsBox" data-empty="No practice runs yet." data-url="{{ url_for('practice_history_clear') }}" data-csrf="{{ csrf_token() }}">Clear all</button>{% endif %}
+              </div>
+              <div id="runsBox" class="wipe-box">
               {% if pr.history %}
               <div class="tablewrap">
                 <table>
@@ -246,7 +254,7 @@
                   </thead>
                   <tbody>
                     {% for h in pr.history %}
-                    <tr>
+                    <tr style="--i:{{ [loop.index0, 12]|min }}">
                       <td>{{ h.subject|capitalize }}</td>
                       <td>{{ h.chapter or "All chapters" }}</td>
                       <td>{{ h.score }} / {{ h.max_score }}</td>
@@ -267,6 +275,66 @@
               {% else %}
                 <p>No practice runs yet.</p>
               {% endif %}
+              </div>
+              <script>
+// "Clear all" for the recent runs and recent duels lists: a click asks, a second click clears.
+// The rows then fade out one after another. It does not look at prefers-reduced-motion on purpose.
+(function () {
+  Array.prototype.forEach.call(document.querySelectorAll('.clear-runs'), function (btn) {
+    var box = document.getElementById(btn.getAttribute('data-box'));
+    if (!box) return;
+    var armed = false, busy = false, timer = null;
+
+    function disarm() {
+      armed = false;
+      clearTimeout(timer);
+      btn.classList.remove('armed');
+      btn.textContent = 'Clear all';
+    }
+
+    function wipe() {
+      var rows = box.querySelectorAll('tbody tr').length;
+      box.classList.add('wiping');
+      btn.classList.add('gone');
+      setTimeout(function () {
+        box.classList.remove('wiping');
+        box.innerHTML = '';
+        var p = document.createElement('p');
+        p.className = 'runs-empty';
+        p.textContent = btn.getAttribute('data-empty');
+        box.appendChild(p);
+        btn.remove();
+      }, 420 + Math.min(rows, 12) * 30);
+    }
+
+    btn.addEventListener('click', function () {
+      if (busy) return;
+      if (!armed) {
+        armed = true;
+        btn.classList.add('armed');
+        btn.textContent = 'Click again to confirm';
+        timer = setTimeout(disarm, 3500);
+        return;
+      }
+      clearTimeout(timer);
+      busy = true;
+      btn.disabled = true;
+      fetch(btn.getAttribute('data-url'), {
+        method: 'POST',
+        headers: { 'X-CSRF-Token': btn.getAttribute('data-csrf'), 'Accept': 'application/json' }
+      }).then(function (r) {
+        if (!r.ok) throw new Error('failed');
+        wipe();
+      }).catch(function () {
+        busy = false;
+        btn.disabled = false;
+        disarm();
+        btn.textContent = 'Could not clear, try again';
+      });
+    });
+  });
+})();
+              </script>
             {% elif not pr.runs %}
               <p>No practice runs yet.</p>
             {% endif %}

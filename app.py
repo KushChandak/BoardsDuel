@@ -397,6 +397,17 @@ PRACTICE_XP_SQL = ("CREATE TABLE IF NOT EXISTS practice_xp ("
                    "xp_full INTEGER NOT NULL DEFAULT 0 CHECK (xp_full >= 0), "
                    "finished_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
 
+# "Clear all" on the profile's recent-runs list: the runs are NOT deleted (their XP rows, the charts, the
+# activity calendar and the daily XP cap all depend on them), they are only hidden from the list.
+# One row per player: every finished run with an id up to session_id is hidden.
+PRACTICE_CLEARED_SQL = ("CREATE TABLE IF NOT EXISTS practice_history_cleared ("
+                        "username TEXT PRIMARY KEY, session_id INTEGER NOT NULL)")
+
+# Same for the "Clear all" on the recent duels list: one row per player, every duel with an id up to
+# duel_id is hidden from THEIR list only (the duel itself, its XP, Elo and the charts stay).
+DUEL_CLEARED_SQL = ("CREATE TABLE IF NOT EXISTS duel_history_cleared ("
+                    "username TEXT PRIMARY KEY, duel_id INTEGER NOT NULL)")
+
 # One row per goal stage paid. UNIQUE (username, kind, day, stage) is what stops a stage from being
 # paid twice, even if two requests finish a duel / run at the same moment.
 GOAL_REWARD_SQL = ("CREATE TABLE IF NOT EXISTS goal_rewards ("
@@ -530,6 +541,8 @@ def check_schema():
         conn.execute(PRACTICE_XP_SQL)  # and the one that records solo-practice XP
         conn.execute("CREATE INDEX IF NOT EXISTS idx_practice_xp_user "
                      "ON practice_xp(username, finished_at)")
+        conn.execute(PRACTICE_CLEARED_SQL)  # and the one behind "Clear all" in the recent runs list
+        conn.execute(DUEL_CLEARED_SQL)      # and the one behind "Clear all" in the recent duels list
         conn.execute(GOAL_REWARD_SQL)  # and the one that records daily goal-stage XP
         conn.execute(QUESTION_REPORTS_SQL)   # and the table behind the result page's red flag
         conn.execute("CREATE INDEX IF NOT EXISTS idx_qreports_status ON question_reports(status, id)")
@@ -2295,8 +2308,9 @@ def leaderboard():
 
 
 def duel_history(conn, username, limit=20):
-    rows = conn.execute("SELECT * FROM duels WHERE host = ? OR guest = ? ORDER BY id DESC LIMIT ?",
-                        (username, username, limit)).fetchall()
+    rows = conn.execute("SELECT * FROM duels WHERE (host = :u OR guest = :u) "
+                        "AND id > COALESCE((SELECT duel_id FROM duel_history_cleared WHERE username = :u), 0) "
+                        "ORDER BY id DESC LIMIT :n", {"u": username, "n": limit}).fetchall()
     history = []
     for r in rows:
         is_host = r["host"] == username
@@ -2328,6 +2342,8 @@ def build_practice(conn, username):
         """SELECT ps.*, COALESCE(px.xp, 0) AS xp, COALESCE(px.xp_full, 0) AS xp_full
            FROM practice_sessions ps LEFT JOIN practice_xp px ON px.session_id = ps.id
            WHERE ps.username = ? AND ps.status = 'finished'
+             AND ps.id > COALESCE((SELECT c.session_id FROM practice_history_cleared c
+                                    WHERE c.username = ps.username), 0)
            ORDER BY ps.id DESC LIMIT ?""", (username, PRACTICE_HISTORY)).fetchall()
     return {"runs": st["runs"], "correct": st["correct"], "wrong": st["wrong"],
             "skipped": st["skipped"], "best_score": st["best_score"],
@@ -3562,9 +3578,44 @@ def practice_history():
             """SELECT ps.*, COALESCE(px.xp, 0) AS xp, COALESCE(px.xp_full, 0) AS xp_full
                FROM practice_sessions ps LEFT JOIN practice_xp px ON px.session_id = ps.id
                WHERE ps.username = ? AND ps.status = 'finished'
+                 AND ps.id > COALESCE((SELECT c.session_id FROM practice_history_cleared c
+                                    WHERE c.username = ps.username), 0)
                ORDER BY ps.id DESC LIMIT ?""", (session["username"], PRACTICE_HISTORY)).fetchall()
     return jsonify(runs=[dict(practice_summary(r, xp=r["xp"], xp_full=r["xp_full"]),
                               date=r["created_at"][:10]) for r in rows])
+
+
+@app.route("/api/duels/history/clear", methods=["POST"])
+@login_required
+def duel_history_clear():
+    """The profile's "Clear all" button on recent duels: hides every duel of mine from my list.
+    The duels stay in the database, so the stats, charts, calendar, XP and Elo are not touched."""
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    me = session["username"]
+    with db() as conn:
+        last = conn.execute("SELECT MAX(id) FROM duels WHERE host = ? OR guest = ?", (me, me)).fetchone()[0]
+        if last is not None:
+            conn.execute("INSERT INTO duel_history_cleared (username, duel_id) VALUES (?, ?) "
+                         "ON CONFLICT(username) DO UPDATE SET duel_id = excluded.duel_id", (me, last))
+    return jsonify(cleared=True)
+
+
+@app.route("/api/practice/history/clear", methods=["POST"])
+@login_required
+def practice_history_clear():
+    """The profile's "Clear all" button: hides every finished run from my recent-runs list.
+    The runs stay in the database, so the stats, charts, calendar and XP are not touched."""
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    me = session["username"]
+    with db() as conn:
+        last = conn.execute("SELECT MAX(id) FROM practice_sessions WHERE username = ? AND status = 'finished'",
+                            (me,)).fetchone()[0]
+        if last is not None:
+            conn.execute("INSERT INTO practice_history_cleared (username, session_id) VALUES (?, ?) "
+                         "ON CONFLICT(username) DO UPDATE SET session_id = excluded.session_id", (me, last))
+    return jsonify(cleared=True)
 
 
 # ---------------------------------------------------------------- mistakes notebook
