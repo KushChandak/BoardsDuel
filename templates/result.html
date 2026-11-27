@@ -11,6 +11,12 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/notebook.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/result.css') }}">
     <script src="{{ url_for('static', filename='js/notebook.js') }}" defer></script>
+    <style>
+      /* Result page timing: every .rs-rise block fades in at its own --d (ms). Always on, whatever the motion setting. */
+      html body .rs-rise { opacity: 0; animation: rsx-in 0.6s cubic-bezier(0.16, 1, 0.3, 1) both !important; animation-delay: var(--d, 0ms) !important; }
+      @keyframes rsx-in { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+      html body .rs-anim { transition: none !important; }
+    </style>
 </head>
 <body class="rs-page">
     {% include "_elo_icons.html" %}
@@ -25,7 +31,7 @@
               <span>{% if e.next %}{{ e.rating }} / {{ e.next.low }} to {{ e.next.name }}{% else %}{{ e.rating }} &middot; top tier{% endif %}</span>
             </div>
             <div class="rs-barwrap">
-              <div class="rs-bar"><i class="rs-anim" style="width: {{ cur.before_pct }}%" data-to="{{ cur.after_pct }}" data-delay="1300"></i></div>
+              <div class="rs-bar"><i class="rs-anim" style="width: {{ cur.before_pct }}%" data-to="{{ cur.after_pct }}"></i></div>
               {% if cur.before_pct != cur.after_pct %}<span class="rs-bmark" style="left: {{ cur.before_pct }}%" title="Where you started"></span>{% endif %}
             </div>
           </div>
@@ -34,7 +40,7 @@
             {% for sg in e.segments %}
             <div class="rs-tier el-{{ sg.tier }}{{ ' cur' if sg.tier == e.tier }}{{ ' reached' if sg.tier <= e.tier }}">
               <svg class="el-icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ sg.tier }}"/></svg>
-              <span class="rs-tbar"><i class="rs-anim" style="width: {{ sg.before_pct }}%" data-to="{{ sg.after_pct }}" data-delay="1000"></i></span>
+              <span class="rs-tbar"><i class="rs-anim" style="width: {{ sg.before_pct }}%" data-to="{{ sg.after_pct }}"></i></span>
               <small>{{ sg.name }}</small>
               <small class="rs-tlow">{{ sg.low }}+</small>
             </div>
@@ -51,9 +57,9 @@
       {# ---------- hero: the verdict and the score ---------- #}
       <section class="rs-hero {{ outcome }}">
         <p class="rs-kicker rs-rise" style="--d:0ms">{{ 'Victory' if outcome == 'win' else 'Defeat' if outcome == 'loss' else 'Draw' }}</p>
-        <h1 class="rs-title rs-rise" style="--d:80ms">{{ headline }}</h1>
-        {% if note %}<p class="rs-note rs-rise" style="--d:140ms">{{ note }}</p>{% endif %}
-        <div class="rs-versus rs-rise" style="--d:200ms">
+        <h1 class="rs-title rs-rise" style="--d:300ms">{{ headline }}</h1>
+        {% if note %}<p class="rs-note rs-rise" style="--d:550ms">{{ note }}</p>{% endif %}
+        <div class="rs-versus rs-rise" style="--d:750ms">
           <div class="rs-player me">
             {{ avatar_img(me, 'lg') }}
             <span class="rs-pname">{{ me }}</span>
@@ -68,7 +74,7 @@
             {% if elo and not is_bot %}{{ tier_chip({'ranked': elo.opp.ranked, 'tier': elo.opp.tier, 'tier_name': elo.opp.tier_name}) }}{% endif %}
           </div>
         </div>
-        <div class="btn-row rs-actions rs-rise" style="--d:280ms">
+        <div class="btn-row rs-actions rs-rise" style="--d:1300ms">
           {% if is_bot %}
           <a class="btn" href="{{ url_for('practice_bot') }}">Play the bot again</a>
           <a class="btn ghost" href="{{ url_for('practice') }}">Practice</a>
@@ -87,10 +93,10 @@
       {# ---------- progress row: XP and Elo ---------- #}
       <div class="rs-dash">
 
-        <section class="rs-card rs-reward rs-rise" style="--d:360ms">
+        <section class="rs-card rs-reward rs-rise" style="--d:1700ms">
           <div class="rs-cardhead"><h2>Rewards</h2></div>
           {% if xp_gain is defined and xp_gain is not none %}
-          <div class="rs-xpbig"><span class="rs-plus">+</span><span id="xpNum" data-count="{{ xp_gain }}" data-delay="900">0</span><span class="rs-xpunit">XP</span></div>
+          <div class="rs-xpbig"><span class="rs-plus">+</span><span id="xpNum" data-count="{{ xp_gain }}">0</span><span class="rs-xpunit">XP</span></div>
           <ul class="rs-chips">
             {% if base_xp %}<li><b>+{{ base_xp }}</b> {{ 'Win bonus' if outcome == 'win' else 'Draw bonus' }}</li>{% endif %}
             {% if stats.correct %}<li><b>+{{ xp_correct * stats.correct }}</b> {{ stats.correct }} correct {{ 'answer' if stats.correct == 1 else 'answers' }}</li>{% endif %}
@@ -100,12 +106,12 @@
           <p class="rs-small">No XP was recorded for this match.</p>
           {% endif %}
           <div class="rs-totals">
-            <div><small>Total XP</small><strong data-count="{{ stats.total_xp }}" data-from="{{ stats.total_xp - (xp_gain or 0) }}" data-delay="900">{{ stats.total_xp }}</strong></div>
+            <div><small>Total XP</small><strong data-count="{{ stats.total_xp }}" data-from="{{ stats.total_xp - (xp_gain or 0) }}">{{ stats.total_xp }}</strong></div>
             <div><small>Leaderboard</small><strong>{% if stats.rank %}#{{ stats.rank }}{% else %}&ndash;{% endif %}</strong></div>
           </div>
         </section>
 
-        <section class="rs-card rs-elo rs-rise" style="--d:440ms">
+        <section class="rs-card rs-elo rs-rise" style="--d:3000ms">
           <div class="rs-cardhead">
             <h2>{{ subject|capitalize }} rating</h2>
             {% if elo and elo.ranked %}<span class="rs-pill el-{{ elo.tier }}">{{ elo.tier_name }}</span>{% endif %}
@@ -121,10 +127,10 @@
             {% if elo.ranked %}<svg class="el-icon big" viewBox="0 0 64 64" role="img" aria-label="{{ elo.tier_name }}"><use href="#el-{{ elo.tier }}"/></svg>{% endif %}
             <div class="rs-elorow">
               <div class="rs-ratingnum">
-                {% if elo.ranked %}<span data-count="{{ elo.rating }}" data-from="{{ elo.before }}" data-delay="1000">{{ elo.before }}</span>
+                {% if elo.ranked %}<span data-count="{{ elo.rating }}" data-from="{{ elo.before }}">{{ elo.before }}</span>
                 {% else %}<span class="unr">Unranked</span>{% endif %}
               </div>
-              <strong class="rs-delta {{ 'up' if elo.delta > 0 else 'down' if elo.delta < 0 else '' }}" data-count="{{ elo.delta }}" data-sign="1" data-delay="1000">0</strong>
+              <strong class="rs-delta {{ 'up' if elo.delta > 0 else 'down' if elo.delta < 0 else '' }}" data-count="{{ elo.delta }}" data-sign="1">0</strong>
             </div>
           </div>
 
@@ -178,7 +184,7 @@
         </section>
       </div>
 
-      <section class="rs-stats rs-rise" style="--d:600ms">
+      <section class="rs-stats rs-rise" style="--d:3600ms">
         <div class="rs-stat"><small>Correct</small><strong>{{ stats.correct }}<em>/{{ stats.answered }}</em></strong></div>
         <div class="rs-stat"><small>Accuracy</small><strong>{{ stats.accuracy }}<em>%</em></strong></div>
         <div class="rs-stat"><small>Points won</small><strong>{{ my_pts }}<em>/{{ stats.questions }}</em></strong></div>
@@ -187,10 +193,10 @@
 
       {# ---------- question review ---------- #}
       <section class="rs-main">
-        <div class="rs-cardhead rs-rise" style="--d:640ms"><h2>Question review</h2></div>
+        <div class="rs-cardhead rs-rise" style="--d:3800ms"><h2>Question review</h2></div>
         <div class="rs-review">
           {% for r in rows %}
-          <article class="rs-q rs-rise {{ 'skipped' if r.skipped else 'mine' if r.who == 'You' else 'theirs' if r.who == 'Opponent' else 'none' }}" style="--d:{{ 680 + loop.index0 * 70 }}ms">
+          <article class="rs-q rs-rise {{ 'skipped' if r.skipped else 'mine' if r.who == 'You' else 'theirs' if r.who == 'Opponent' else 'none' }}" style="--d:{{ 4000 + ([loop.index0, 6]|min) * 80 }}ms">
             <div class="nb-rowhead rs-qhead">
               <div class="rs-qinfo">
                 <span class="rs-qno">{% if r.skipped %}Skipped{% else %}Q{{ r.no }}{% endif %}</span>
@@ -278,8 +284,8 @@
     <script src="{{ url_for('static', filename='js/confetti.js') }}"></script>
     <script>
       // bigger burst for the final win, then a second one a moment later
-      confetti({ count: 260, duration: 4000 });
-      setTimeout(function () { confetti({ count: 180, duration: 3500 }); }, 900);
+      setTimeout(function () { confetti({ count: 260, duration: 4000 }); }, 500);
+      setTimeout(function () { confetti({ count: 180, duration: 3500 }); }, 1000);
     </script>
     {% endif %}
 </body>

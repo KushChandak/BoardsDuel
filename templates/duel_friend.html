@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ theme }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Challenge friends</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/duel-setup.css') }}?v=4">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/practice-setup.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chapter-picker.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/duel-friend.css') }}?v=6">
+    <script src="{{ url_for('static', filename='js/duel-friend.js') }}?v=4" defer></script>
+    <script src="{{ url_for('static', filename='js/chapter-picker.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/unselect.js') }}" defer></script>
+</head>
+<body>
+    {% include "_nav.html" %}
+
+    <h1>Challenge friends</h1>
+    <div class="ps-backbar">
+      <a class="ps-back" href="{{ url_for('home') }}">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>
+        Back
+      </a>
+    </div>
+
+
+    <main class="duel-page df-page">
+      <div class="duel-stage">
+
+        <section class="setup df" id="df" data-max="{{ max_questions }}" aria-labelledby="dfTitle">
+          <h2 id="dfTitle" class="ds-sr">Set up your challenge</h2>
+
+          {# 1. who: anyone can be challenged (no follow needed); the people you follow show up as quick picks #}
+          <div class="step">
+            <span class="step-n"><b>1</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+            <div>
+              <h3 class="step-t">Who do you want to challenge?</h3>
+              <div id="dfSearchBox">
+                <label class="ds-sr" for="dfSearch">Search a player</label>
+                <div class="df-field">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                  <input type="text" id="dfSearch" placeholder="Search any player by username" maxlength="20" autocomplete="off" spellcheck="false">
+                </div>
+                <ul class="df-results" id="dfResults" hidden></ul>
+                <p class="df-hint" id="dfSearchNote" aria-live="polite"></p>
+              </div>
+              <div class="df-picked" id="dfPicked" hidden>
+                <span class="df-picked-av" id="dfPickedAv" aria-hidden="true"></span>
+                <b id="dfPickedName"></b>
+                <button type="button" class="navbtn" id="dfChange">Change</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="step">
+            <span class="step-n"><b>2</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+            <div>
+              <h3 class="step-t">Pick a subject</h3>
+              <div class="ds-seg" role="radiogroup" aria-label="Subject">
+                <span class="ds-seg-thumb" aria-hidden="true"></span>
+                <input type="radio" name="subject" value="physics" id="fs-physics" checked /><label for="fs-physics">Physics</label>
+                <input type="radio" name="subject" value="chemistry" id="fs-chemistry" /><label for="fs-chemistry">Chemistry</label>
+                <input type="radio" name="subject" value="math" id="fs-math" /><label for="fs-math">Math</label>
+              </div>
+            </div>
+          </div>
+
+          <div class="step">
+            <span class="step-n"><b>3</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+            <div>
+              <h3 class="step-t">Syllabus</h3>
+              <div class="ds-seg" role="radiogroup" aria-label="Syllabus">
+                <span class="ds-seg-thumb" aria-hidden="true"></span>
+                <input type="radio" name="syllabus" value="11" id="fy-11" /><label for="fy-11">11th</label>
+                <input type="radio" name="syllabus" value="12" id="fy-12" /><label for="fy-12">12th</label>
+                <input type="radio" name="syllabus" value="JE" id="fy-JE" checked /><label for="fy-JE">Full JEE</label>
+              </div>
+            </div>
+          </div>
+
+          {# 4. chapters + length: the same chapter picker and hidden multi-select as solo practice #}
+          <div class="step set">
+            <span class="step-n"><b>4</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+            <div>
+              <h3 class="step-t">Chapters and length</h3>
+              <label class="ds-sr" for="chapter">Chapter</label>
+              <div id="chapterPicker"></div>
+              <div class="ps-select" hidden aria-hidden="true">
+                <select id="chapter" class="control" multiple></select>
+              </div>
+              <div class="df-countrow">
+                <label class="df-lab" for="dfCount">Questions</label>
+                <div class="df-stepper">
+                  <button class="df-sbtn" type="button" data-by="-1" aria-label="Fewer questions"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
+                  <input id="dfCount" type="number" inputmode="numeric" min="1" max="{{ max_questions }}" step="1" value="5" />
+                  <button class="df-sbtn" type="button" data-by="1" aria-label="More questions"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
+                </div>
+                <p class="df-hint" id="dfCountHint" aria-live="polite"></p>
+              </div>
+            </div>
+          </div>
+
+          <p class="error" id="dfError" role="alert" hidden></p>
+
+          <div class="ds-actions one">
+            <button id="dfSend" class="ds-go primary" type="button" disabled>
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.2 2.5 4.6 13.4a.8.8 0 0 0 .6 1.3H11l-1 6.6a.4.4 0 0 0 .7.3l8.7-10.9a.8.8 0 0 0-.6-1.3H13l.8-6.6a.4.4 0 0 0-.6-.3Z"/></svg>
+              <span id="dfSendText">Challenge</span>
+            </button>
+          </div>
+          <p class="df-hint df-after">They get an invite popup for 90 seconds. You wait in the lobby until they answer.</p>
+        </section>
+
+        <aside class="duel-side">
+          {# same daily duel goal meter and rewards as the home page: click it to open the Online Duels calendar #}
+          {% with g=goal.duel, href=url_for('profile', tab='duels', _anchor='duel-activity') %}{% include "_goal_stages.html" %}{% endwith %}
+
+        </aside>
+
+      </div>
+    </main>
+    <script>
+      // Back button: at the top left, level with the menu button. Menu open: just right of the menu column.
+      // Menu folded: just right of the folded menu, so it never hides behind it. (Under 860px the menu is a drawer,
+      // so the Back button simply stays at the left of the page.)
+      (function () {
+        var back = document.querySelector(".ps-back"), panel = document.getElementById("menuPanel"), btn = document.getElementById("navToggle");
+        if (!back || !panel || !btn) return;
+        var wide = matchMedia("(min-width: 860px)");
+        function place() {
+          if (!wide.matches) { back.classList.remove("ps-back-js"); return; }
+          var p = panel.getBoundingClientRect(), b = btn.getBoundingClientRect();
+          back.style.setProperty("--back-left", Math.round(p.right + 14) + "px");
+          back.style.setProperty("--back-top", Math.round(b.top + (b.height - back.offsetHeight) / 2) + "px");
+          back.classList.add("ps-back-js");
+        }
+        function soon() { requestAnimationFrame(function () { requestAnimationFrame(place); }); }
+        btn.addEventListener("click", soon);
+        addEventListener("resize", place);
+        addEventListener("load", soon);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(soon);
+        if (wide.addEventListener) wide.addEventListener("change", soon);
+        soon();
+      })();
+    </script>
+</body>
+</html>

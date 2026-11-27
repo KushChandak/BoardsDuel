@@ -78,16 +78,15 @@
     var shown = chapters.filter(function (x) { return !term || x.name.toLowerCase().indexOf(term) > -1; });
     sub.textContent = "Tick one or more. Questions are split equally between them.";
 
-    var total = picked.reduce(function (s, x) { return s + (x.count || 0); }, 0);
     info.innerHTML = picked.length
-      ? '<strong>' + picked.length + (picked.length === 1 ? ' chapter' : ' chapters') + ' selected</strong>' + (total ? total + ' questions available' : '')
+      ? '<strong>' + picked.length + (picked.length === 1 ? ' chapter' : ' chapters') + ' selected</strong>'
       : '<strong>All chapters</strong>Questions come from everywhere';
 
     function row(x, on) {
       var name = x.all ? esc(x.name.replace(/\s*\(.*$/, "") || "All chapters") + "<small>Mix questions from every chapter</small>" : esc(x.name);
       return '<button type="button" class="cp-row' + (x.all ? " cp-all" : "") + '" role="checkbox" aria-checked="' + on +
              '" data-i="' + x.i + '"><span class="cp-box">' + CHECK + '</span><span class="cp-name">' + name + '</span>' +
-             (x.count != null ? '<span class="cp-count">' + x.count + ' Qs</span>' : '') + '</button>';
+             '</button>';
     }
 
     var out = "";

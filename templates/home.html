@@ -9,7 +9,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/daily.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/duel-setup.css') }}?v=2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/duel-setup.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/practice_modes.css') }}">
   </head>
   <body>
     {% include "_nav.html" %}
@@ -17,77 +18,29 @@
     <div id="homeContent"><h1>Ready to fight?</h1>
     <p class="subtitle" id="homeXp">{{ xp }} XP{% if rank %} &middot; rank #{{ rank }}{% endif %}</p>
 
-    <main class="duel-page">
-      <div class="duel-stage">
+    <main class="container modes-wrap">
+      {% with messages = get_flashed_messages() %}
+        {% for m in messages %}<p class="error" role="alert">{{ m }}</p>{% endfor %}
+      {% endwith %}
 
-        <section class="setup" aria-labelledby="setupTitle">
-          <h2 id="setupTitle" class="ds-sr">Start a duel</h2>
-
-          {% with messages = get_flashed_messages() %}
-            {% for m in messages %}<div class="error" role="alert">{{ m }}</div>{% endfor %}
-          {% endwith %}
-
-          <form id="findDuel" method="post" action="{{ url_for('find') }}">
-
-            <div class="step">
-              <span class="step-n"><b>1</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
-              <div>
-                <h3 class="step-t">Pick a subject</h3>
-                <div class="ds-seg" role="radiogroup" aria-label="Subject">
-                  <span class="ds-seg-thumb" aria-hidden="true"></span>
-                  <input type="radio" name="subject" value="physics" id="physics" required />
-                  <label for="physics">Physics</label>
-                  <input type="radio" name="subject" value="chemistry" id="chemistry" />
-                  <label for="chemistry">Chemistry</label>
-                  <input type="radio" name="subject" value="math" id="math" />
-                  <label for="math">Math</label>
-                </div>
-              </div>
-            </div>
-
-            <div class="step">
-              <span class="step-n"><b>2</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
-              <div>
-                <h3 class="step-t">Syllabus</h3>
-                <div class="ds-seg" role="radiogroup" aria-label="Syllabus">
-                  <span class="ds-seg-thumb" aria-hidden="true"></span>
-                  <input type="radio" name="syllabus" value="11" id="syl11" required />
-                  <label for="syl11">11th</label>
-                  <input type="radio" name="syllabus" value="12" id="syl12" />
-                  <label for="syl12">12th</label>
-                  <input type="radio" name="syllabus" value="JE" id="sylJE" />
-                  <label for="sylJE">Full JEE</label>
-                </div>
-              </div>
-            </div>
-
-            <div class="ds-actions">
-              <button class="ds-go primary" type="submit">
-                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.2 2.5 4.6 13.4a.8.8 0 0 0 .6 1.3H11l-1 6.6a.4.4 0 0 0 .7.3l8.7-10.9a.8.8 0 0 0-.6-1.3H13l.8-6.6a.4.4 0 0 0-.6-.3Z"/></svg>
-                Find a random opponent
-              </button>
-              <button id="friendBtn" class="ds-go ghost" type="submit" formaction="{{ url_for('create') }}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.4-3.4 2.9-5.4 6-5.4s5.6 2 6 5.4"/><circle cx="17.2" cy="9" r="2.5"/><path d="M17.5 14.4c2.2.2 3.6 1.8 4 4.4"/></svg>
-                Play a friend
-              </button>
-            </div>
-          </form>
-
-          <div class="ds-or"><span>or join a friend with their code</span></div>
-
-          <form class="ds-join" method="post" action="{{ url_for('join') }}">
-            <label class="ds-sr" for="code">Friend's code</label>
-            <input type="text" id="code" name="code" inputmode="numeric" maxlength="4"
-                   pattern="[0-9]{1,4}" placeholder="0000" required autocomplete="off" />
-            <button class="ds-join-btn" type="submit">Join</button>
-          </form>
+      <div class="modes">
+        <section class="card mode solo" aria-labelledby="randTitle">
+          <span class="mode-icon" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M36 4 12 36h18l-4 24 26-34H33z"/></svg>
+          </span>
+          <h2 id="randTitle">Online random duels</h2>
+          <p>Pick a subject and syllabus and get matched with a player of your level. Or make a private lobby and share the code.</p>
+          <div class="btn-row"><a class="btn" href="{{ url_for('duel_random') }}">Start dueling</a></div>
         </section>
 
-        <aside class="duel-side">
-          {# daily goal: click it to open the Online Duels calendar on your profile #}
-          {% with g=goal.duel, href=url_for('profile', tab='duels', _anchor='duel-activity') %}{% include "_goal_stages.html" %}{% endwith %}
-        </aside>
-
+        <section class="card mode bot" aria-labelledby="friendTitle">
+          <span class="mode-icon" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><circle cx="23" cy="22" r="10"/><path d="M4 56c1-12 8-18 19-18s18 6 19 18"/><circle cx="46" cy="26" r="7"/><path d="M47 40c8 1 13 6 14 16"/></svg>
+          </span>
+          <h2 id="friendTitle">Challenge friends</h2>
+          <p>Search for a player, choose the subject, chapters and number of questions, and send them an invite.</p>
+          <div class="btn-row"><a class="btn blue" href="{{ url_for('duel_friend') }}">Challenge a player</a></div>
+        </section>
       </div>
     </main>
     </div>
@@ -96,18 +49,5 @@
     <script src="{{ url_for('static', filename='js/confetti.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/daily.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/unselect.js') }}" defer></script>
-    <script>
-      // stop double clicks from creating two lobbies
-      var form = document.getElementById("findDuel");
-      form.addEventListener("submit", function () {
-        form.querySelectorAll("button").forEach(function (b) {
-          setTimeout(function () { b.disabled = true; }, 0);
-        });
-      });
-      // coming back with the Back button: let the buttons work again
-      window.addEventListener("pageshow", function () {
-        form.querySelectorAll("button").forEach(function (b) { b.disabled = false; });
-      });
-    </script>
   </body>
 </html>

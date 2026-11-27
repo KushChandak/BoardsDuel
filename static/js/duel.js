@@ -26,6 +26,7 @@ let qStartMs = 0;        // browser time (ms) when the current question was show
 let confettiQ = 0;      // last question I threw confetti for
 let popQ = 0;           // last question the score pop / "+1" was shown for
 let sending = false;
+let lockEnd = 0;        // browser time (ms) when the 10 s option lock ends (duels only; the server sends lock_left)
 let reportArmedUntil = 0;  // "Tap again to confirm" is active until this time (ms)
 let warnUntil = 0;        // show the "you left the tab" warning until this time (ms)
 let leftDuringQuestion = false;
@@ -217,7 +218,9 @@ function render(s) {
   const mine = s.my_choice || (submitted && submitted.q === s.question_no ? submitted.choice : null);
   const lockedOut = s.phase === "question" && !!s.my_locked_out;
   const lockoutActive = s.phase === "question" && !!s.lockout_active;
-  const canPick = s.phase === "question" && mine === null && !lockedOut;
+  const optLocked = s.phase === "question" && Date.now() < lockEnd;      // first seconds of the question: options locked
+  const canPick = s.phase === "question" && mine === null && !lockedOut && !optLocked;
+  showOptionLock(optLocked && mine === null && !lockedOut);
 
   buttons.forEach((b) => {
     const c = b.dataset.choice;
@@ -312,8 +315,20 @@ function updateCountLabel() {
   if ($("qLabel").textContent !== text) $("qLabel").textContent = text;
 }
 
+const LOCK_NOTE = $("lockNote");
+function showOptionLock(on) {
+  buttons.forEach((b) => b.classList.toggle("dl-locked", on));
+  if (!LOCK_NOTE) return;
+  LOCK_NOTE.hidden = !on;
+  if (on) $("lockLeft").textContent = Math.max(1, Math.ceil((lockEnd - Date.now()) / 1000));
+}
+
 function renderTimer() {                           // runs 5 times a second
   if (!state) return;
+  if (lockEnd) {                                   // option lock: count down, then unlock everything
+    if (Date.now() >= lockEnd) { lockEnd = 0; render(state); }
+    else if (state.phase === "question") $("lockLeft").textContent = Math.max(1, Math.ceil((lockEnd - Date.now()) / 1000));
+  }
   renderBotBubble();
   renderAwayNote();
   if (reportArmedUntil && Date.now() > reportArmedUntil && !reportBtn.disabled) {
@@ -377,7 +392,7 @@ function flyScoreBonus(scoreEl, text, tone) {
 }
 
 function selectOption(choice) {
-  if (!state || state.phase !== "question" || sending) return;
+  if (!state || state.phase !== "question" || sending || Date.now() < lockEnd) return;
   if (state.my_choice || (submitted && submitted.q === state.question_no)) return;
   selected = choice;
   render(state);                                   // update the highlight and the Submit button
@@ -405,6 +420,7 @@ async function submitAnswer() {
       wrong_lockout:"Wrong answer. Opponent is solving...",
       wrong_draw:   "Both answers were incorrect. No point for this question.",
       closed:       "Too late, this question is already over.",
+      locked:       "The options are still locked.",
       already:      "You already answered this question.",
     }[data.result] || "";
     if (data.result === "won" || data.result === "late") playSound("correct");
@@ -595,6 +611,8 @@ socket.on("connect", () => {
 });
 socket.on("state", (s) => {
   $("conn").hidden = true;
+  // the server says how many seconds of the option lock are left (0 once it is over, and always 0 outside a duel question)
+  lockEnd = (s.phase === "question" && s.lock_left > 0) ? Date.now() + s.lock_left * 1000 : 0;
   render(s);
 });
 socket.on("disconnect", () => { $("conn").hidden = false; });

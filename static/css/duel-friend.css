@@ -1,0 +1,84 @@
+/* duel-friend.css -> static/css/duel-friend.css   "Challenge friends" page. Theme variables only.
+   Layout, steps and the segmented controls come from duel-setup.css (same markup as the random duel page and solo practice). */
+.df-hint { margin: 8px 0 0; color: var(--muted); font-size: 15px; }
+.df-after { margin-top: 14px; text-align: center; }
+.df .error { margin-top: 18px; margin-bottom: 0; }
+.df .error[hidden] { display: none; }
+
+/* search box */
+.df-field { position: relative; }
+.df-field > svg { position: absolute; left: 16px; top: 50%; width: 20px; height: 20px; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.df-field input {
+  width: 100%; box-sizing: border-box; min-height: 56px; padding: 0 16px 0 46px;
+  background: var(--surface); color: var(--text); border: 1.5px solid var(--border); border-radius: 16px;
+  font: 500 18px var(--font-body); letter-spacing: normal; text-transform: none; transition: border-color .2s ease;
+}
+.df-field input::placeholder { color: var(--muted); letter-spacing: normal; }
+.df-field input:hover { border-color: var(--accent); }
+.df-field input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+
+.df-results { list-style: none; margin: 8px 0 0; padding: 0; background: var(--bg); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.df-results[hidden] { display: none; }
+.df-results li + li { border-top: 1px solid var(--border); }
+.df-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; background: none; border: 0;
+  color: var(--text); font: 600 17px var(--font-body); text-align: left; cursor: pointer;
+}
+.df-row:hover, .df-row:focus-visible { background: color-mix(in srgb, var(--accent) 12%, var(--bg)); outline: none; }
+.df-row .df-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.df-row small { color: var(--muted); font-weight: 500; font-size: 14px; }
+.df-tag { flex: none; padding: 2px 9px; border-radius: 999px; font: 700 12px var(--font-body); font-style: normal; letter-spacing: .04em;
+  color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.df-av {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--accent); font: 700 16px var(--font-display); text-transform: uppercase;
+}
+.df-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.df-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); flex: none; }
+.df-dot.on { background: var(--good, #3ecf8e); }
+.df-picked {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--surface);
+  border: 1.5px solid var(--accent); border-radius: 16px;
+}
+.df-picked[hidden] { display: none; }
+.df-picked b { flex: 1; min-width: 0; font: 700 19px var(--font-body); overflow: hidden; text-overflow: ellipsis; }
+.df-picked-av { display: contents; }
+
+/* question count: - [ n ] + */
+.df-countrow { margin-top: 18px; }
+.df-lab { display: block; margin-bottom: 8px; font: 600 12px var(--font-body); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.df-stepper { display: flex; align-items: stretch; gap: 8px; max-width: 280px; }
+.df-stepper input {
+  flex: 1 1 auto; min-width: 0; min-height: 52px; text-align: center; background: var(--surface); color: var(--text);
+  border: 1.5px solid var(--border); border-radius: 14px; font: 700 22px var(--font-display); font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield; appearance: textfield;
+}
+.df-stepper input::-webkit-outer-spin-button, .df-stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.df-stepper input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+.df-sbtn {
+  flex: none; width: 52px; min-height: 52px; display: grid; place-items: center; cursor: pointer;
+  background: var(--surface); color: var(--text); border: 1.5px solid var(--border); border-radius: 14px;
+  transition: border-color .2s ease, color .2s ease;
+}
+.df-sbtn:hover { border-color: var(--accent); color: var(--accent); }
+.df-sbtn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.df-sbtn svg { width: 18px; height: 18px; }
+
+/* one-line summary above the Send button */
+.df-sum { margin: 22px 0 0; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  color: var(--muted); font-size: 16px; line-height: 1.4; text-align: center; }
+.df-sum b { color: var(--text); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  .df-field input, .df-sbtn { transition: none; }
+}
+
+/* Challenge button: centred */
+.df .ds-actions.one { display: flex; justify-content: center; }
+.df .ds-actions.one .ds-go { width: min(100%, 360px); }
+
+/* goal meter: 75% of the box height, centred vertically beside it (desktop) */
+@media (min-width: 1200px) {
+  .df-page .duel-stage > .duel-side { align-items: center; }
+  .df-page .duel-stage > .duel-side > .gs { height: 75%; }
+}

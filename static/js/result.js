@@ -1,30 +1,51 @@
-// Result screen: numbers count up and bars fill in. Everything is driven by data attributes:
-//   data-count="to"  data-from="start"  data-sign="1" (show +)  data-delay="ms"
-//   .rs-anim data-to="percent"  data-delay="ms"   (width goes from its inline value to data-to)
+// Result screen: blocks fade in one after another (see --d on .rs-rise in result.html), and each number counts up /
+// each bar fills only once ITS block has appeared. Motion is always on (reduced-motion is ignored on purpose).
+//   data-count="to"  data-from="start"  data-sign="1" (show +)  data-delay="extra ms after its block appears"
+//   .rs-anim data-to="percent"  (width goes from its inline value to data-to)
 (function () {
-  var reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  var ease = function (t) { return 1 - Math.pow(1 - t, 3); };
+  var ease = function (t) { return 1 - Math.pow(1 - t, 4); };      // fast start, long slow finish
   function fmt(n, sign) { n = Math.round(n); return (sign && n > 0 ? "+" : "") + n; }
+  function clamp(lo, v, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  // when does this element's block finish fading in? (its --d plus the fade time)
+  function startAt(el, extra) {
+    var host = el.closest(".rs-rise"), d = 0;
+    if (host) d = parseFloat(getComputedStyle(host).getPropertyValue("--d")) || 0;
+    return d + 450 + (+extra || 0);
+  }
+  // one shared duration for everything in the Elo card, so the number and the bars arrive together;
+  // a bigger rating change takes longer
+  var deltaEl = document.querySelector(".rs-elo [data-count][data-sign]");
+  var eloDur = deltaEl ? clamp(1000, 800 + Math.abs(+deltaEl.dataset.count) * 50, 2200) : 1500;
+
+  function run(dur, step, done) {
+    var t0 = null;
+    requestAnimationFrame(function tick(now) {
+      if (t0 === null) t0 = now;
+      var p = Math.min(1, (now - t0) / dur);
+      step(ease(p));
+      if (p < 1) requestAnimationFrame(tick); else if (done) done();
+    });
+  }
 
   document.querySelectorAll("[data-count]").forEach(function (el) {
-    var to = +el.dataset.count, from = el.dataset.from === undefined ? 0 : +el.dataset.from,
-        sign = !!el.dataset.sign, delay = +(el.dataset.delay || 350);
-    if (reduce || from === to) { el.textContent = fmt(to, sign); return; }
+    var to = +el.dataset.count, from = el.dataset.from === undefined ? 0 : +el.dataset.from, sign = !!el.dataset.sign;
+    if (from === to) { el.textContent = fmt(to, sign); return; }
+    var dur = el.closest(".rs-elo") ? eloDur : clamp(700, 600 + Math.abs(to - from) * 20, 1900);
     el.textContent = fmt(from, sign);
     setTimeout(function () {
-      var t0 = null, dur = 1100;
-      requestAnimationFrame(function tick(now) {
-        if (t0 === null) t0 = now;
-        var p = Math.min(1, (now - t0) / dur);
-        el.textContent = fmt(from + (to - from) * ease(p), sign);
-        if (p < 1) requestAnimationFrame(tick); else el.textContent = fmt(to, sign);
-      });
-    }, delay);
+      run(dur, function (e) { el.textContent = fmt(from + (to - from) * e, sign); }, function () { el.textContent = fmt(to, sign); });
+    }, startAt(el, el.dataset.delay));
   });
 
+  // progress bars: they really travel from where you started to where you ended, slower for a longer way
   document.querySelectorAll(".rs-anim").forEach(function (el) {
-    var go = function () { el.style.width = el.dataset.to + "%"; };
-    if (reduce) go(); else setTimeout(go, +(el.dataset.delay || 600));
+    var from = parseFloat(el.style.width) || 0, to = +el.dataset.to;
+    if (from === to) return;
+    var dur = el.closest(".rs-elo") ? eloDur : clamp(700, 600 + Math.abs(to - from) * 30, 1900);
+    setTimeout(function () {
+      run(dur, function (e) { el.style.width = (from + (to - from) * e) + "%"; }, function () { el.style.width = to + "%"; });
+    }, startAt(el, el.dataset.delay));
   });
 
   // week timer (server sends the seconds left)

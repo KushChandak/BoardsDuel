@@ -53,6 +53,10 @@
           <div class="code">{{ code }}</div>
         {% endif %}
         <p>{{ subject|capitalize }}{% if syllabus %} &middot; {% if syllabus == 'JE' %}Full JEE{% else %}{{ syllabus }}th{% endif %}{% endif %} duel</p>
+        {# only a friend challenge shows its settings (chapters is None for a random-count duel) #}
+        {% if invited and chapters is not none %}
+        <p id="inviteSettings">{{ num_questions }} question{{ '' if num_questions == 1 else 's' }} &middot; {% if chapters %}{{ chapters|join(', ') }}{% else %}All chapters{% endif %}</p>
+        {% endif %}
         {% if invited %}<p id="inviteTimer" class="invite-timer">Expires in <span id="inviteLeft"></span></p>{% endif %}
         <div id="lobbyDots" class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></div>
         <form id="lobbyCancel" method="post" action="{{ url_for('leave', code=code) }}">

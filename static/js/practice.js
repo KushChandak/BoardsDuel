@@ -148,7 +148,7 @@ function updateLimits() {
   if (max > 0 && Number.isInteger(n) && n > max) countInput.value = String(max);
   $("countHint").textContent = available === 0
     ? "There are no questions for this choice yet."
-    : "Up to " + max + " (" + available + " available)." + splitHint();
+    : splitHint().trim();
 
   minutesInput.min = String(lo);
   minutesInput.max = String(hi);
@@ -184,8 +184,8 @@ async function loadChapters() {
   const select = $("chapter");
   const previous = selectedChapters();
   fill(select, 
-    h("option", { value: "", text: "All chapters (" + chapterData.total + " questions)" }),
-    chapterData.chapters.map((c) => h("option", { value: c.chapter, text: c.chapter + " (" + c.count + ")" }))
+    h("option", { value: "", text: "All chapters" }),
+    chapterData.chapters.map((c) => h("option", { value: c.chapter, text: c.chapter }))
   );
   Array.from(select.options).forEach((o) => { o.selected = o.value !== "" && previous.includes(o.value); });
   if (!select.selectedOptions.length) select.options[0].selected = true;     // nothing left = all chapters
@@ -224,7 +224,7 @@ async function startRun(event) {
       return;
     }
     if (r.ok && r.data.result === "not_enough") {
-      setupError("Only " + r.data.available + " questions match that choice. Lower the number and try again.");
+      setupError("Not enough questions match that choice. Lower the number and try again.");
       loadChapters();
     } else {
       setupError("Couldn't start the run. Check your choices and try again.");
