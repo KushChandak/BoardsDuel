@@ -7,7 +7,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=5">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/presence.css') }}">
     <style>
       .social-note { display: flex; align-items: center; gap: 8px; margin: 0; flex-basis: 100%; color: var(--muted); font-size: 16px; }
@@ -145,11 +145,13 @@
         {% if rank is none %}<p>No rank yet: XP comes from finishing duels.</p>{% endif %}
 
         {# ---- skill ratings (Elo), one per subject. The tier name is the headline, the number is small.
-             Before ELO_RANKED_AFTER rated duels a subject shows "Unranked" and how many are still needed. ---- #}
+             Before ELO_RANKED_AFTER rated duels a subject shows "Unranked" and how many are still needed.
+             Each badge is a button: it opens the rank gallery (static/js/elo-gallery.js), never a page. ---- #}
         {% if ratings %}
-        <div class="elo-badges" role="list" aria-label="Skill ratings">
+        <div class="elo-badges" role="group" aria-label="Skill ratings. Open one to see the whole Elo ladder.">
           {% for r in ratings %}
-          <div class="elo-badge{% if r.ranked %} el-{{ r.tier }}{% else %} locked{% endif %}" role="listitem">
+          <button type="button" class="elo-badge el-{{ r.tier if r.ranked else 1 }}{% if not r.ranked %} locked{% endif %}"
+                  data-rank-subject="{{ r.subject }}" aria-haspopup="dialog" aria-controls="rankGallery">
             <span class="elo-badge-subject">{{ r.subject|capitalize }}</span>
             <svg class="el-icon elo-badge-icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ r.tier if r.ranked else 1 }}"/></svg>
             {% if r.ranked %}
@@ -159,9 +161,42 @@
               <strong class="elo-badge-tier">Unranked</strong>
               <span class="elo-badge-rating">{{ r.to_go }} more rated {{ 'duel' if r.to_go == 1 else 'duels' }}</span>
             {% endif %}
-          </div>
+          </button>
           {% endfor %}
         </div>
+
+        {# ---- the rank gallery: every Elo tier in one draggable ring, opened from a badge above.
+             The backdrop blurs the profile, the subject name is the only thing that changes per badge,
+             and the tiers above the player's own are tinted but still readable. ---- #}
+        <div class="rank-gallery" id="rankGallery" hidden>
+          <div class="rg-scrim" data-rg-close></div>
+          <div class="rg-panel" role="dialog" aria-modal="true" aria-labelledby="rgSubject" aria-describedby="rgNote">
+            <button type="button" class="rg-close" data-rg-close aria-label="Close the Elo ladder">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+
+            <header class="rg-head">
+              <p class="rg-kicker">Elo ladder</p>
+              <h2 class="rg-subject" id="rgSubject"></h2>
+            </header>
+
+            <div class="rg-stage" id="rgStage" tabindex="0" role="group"
+                 aria-roledescription="carousel" aria-label="Elo tiers. Drag, or use the left and right arrow keys, to spin.">
+              <div class="rg-ring" id="rgRing"></div>
+            </div>
+
+            <div class="rg-readout" id="rgReadout" aria-live="polite">
+              <strong class="rg-tier" id="rgTier"></strong>
+              <p class="rg-note" id="rgNote"></p>
+            </div>
+
+            <p class="rg-hint" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg>
+              Drag to spin
+            </p>
+          </div>
+        </div>
+        <script type="application/json" id="rgData">{{ {"ladder": elo_ladder|default([]), "subjects": ratings}|tojson }}</script>
         {% endif %}
 
         {# invite link: only on your OWN profile, never on other players' #}
@@ -1041,5 +1076,6 @@
     </aside>
     <script src="{{ url_for('static', filename='js/avatar.js') }}?v=1"></script>
     {% endif %}
+    <script src="{{ url_for('static', filename='js/elo-gallery.js') }}?v=1"></script>
 </body>
 </html>

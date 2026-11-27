@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=3">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/notebook.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/notebook.css') }}?v=5">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/notebook-view.css') }}?v=1">
     <script src="{{ url_for('static', filename='js/notebook.js') }}?v=2" defer></script>
     <script src="{{ url_for('static', filename='js/notebook_page.js') }}?v=3" defer></script>
@@ -16,31 +16,38 @@
 <body>
     {% include "_nav.html" %}
 
-    <h1>Notebook</h1>
-    <p class="subtitle">Questions you saved while playing, sorted into your own notebooks.</p>
-
     <main class="nb-wrap">
+      <header class="nb-head">
+        <div class="nb-head-text">
+          <h1>Notebook</h1>
+          <p class="subtitle">Questions you saved while playing, sorted into your own notebooks.</p>
+        </div>
+        <button id="headNew" class="btn nb-headnew" type="button">+ New notebook</button>
+      </header>
+
       <p id="nbLoading" class="nb-loading">Loading...</p>
       <div id="nbError" class="error nb-error" role="alert" hidden></div>
 
       <!-- ============ 1. YOUR NOTEBOOKS ============ -->
       <div id="booksScreen" hidden>
-        <section class="card">
-          <h2>Your notebooks</h2>
+        <section class="nb-shelf" aria-labelledby="shelfTitle">
+          <h2 id="shelfTitle" class="nb-sr">Your notebooks</h2>
           <p id="bookHint" class="nb-hint left" hidden>Open a notebook to see its questions and notes.</p>
+
+          <!-- the name form opens here (above the list) when "+ New notebook" in the header is pressed.
+               #newBtn stays in the DOM because notebook_page.js drives it, but it is never shown. -->
+          <div class="nb-new">
+            <button id="newBtn" class="nb-newbtn" type="button" tabindex="-1" aria-hidden="true">+ New notebook</button>
+            <div id="newForm" class="nb-newform" hidden>
+              <input id="newName" class="nb-newinput" type="text" placeholder="Name it, e.g. Rotation mistakes" aria-label="New notebook name" autocomplete="off">
+              <button id="newCreate" class="navbtn nb-create" type="button">Create</button>
+              <button id="newCancel" class="navbtn nb-create" type="button">Cancel</button>
+            </div>
+            <p id="newErr" class="nb-err" role="alert"></p>
+          </div>
 
           <div class="nb-grid">
             <div id="bookList" class="nb-booklist"></div>
-
-            <div class="nb-new">
-              <button id="newBtn" class="nb-newbtn" type="button">+ New notebook</button>
-              <div id="newForm" class="nb-newform" hidden>
-                <input id="newName" class="nb-newinput" type="text" placeholder="Name it, e.g. Rotation mistakes" aria-label="New notebook name" autocomplete="off">
-                <button id="newCreate" class="navbtn nb-create" type="button">Create</button>
-                <button id="newCancel" class="navbtn nb-create" type="button">Cancel</button>
-              </div>
-              <p id="newErr" class="nb-err" role="alert"></p>
-            </div>
           </div>
         </section>
       </div>
@@ -87,5 +94,16 @@
         </section>
       </div>
     </main>
+    <script>
+      // header "+ New notebook" just presses the tile's button (notebook_page.js owns the form)
+      document.getElementById("headNew").addEventListener("click", function () {
+        var tile = document.getElementById("newBtn");
+        if (tile) tile.click();
+        requestAnimationFrame(function () {
+          var f = document.getElementById("newName");
+          if (f && f.offsetParent) f.scrollIntoView({ block: "center", behavior: "smooth" });
+        });
+      });
+    </script>
 </body>
 </html>

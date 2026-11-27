@@ -85,7 +85,7 @@ loop live in `app.py`; schema in `database/schema.sql`; browser code in
 - Notebook: `/notebook`; the rest is the `/api/notebook*` routes.
 - Daily: `/api/daily`, `/api/daily/answer`.
 - Feed and Community: `/community`, `/api/feed`, `/api/feed/<id>/cheer`, comments, `/api/feed/seen`, `/api/suggested-friends`.
-- Profile & follow: `/profile`, `/profile/<username>`, `/follow`/`/unfollow/<username>`; the heatmap shows one month at a time (`HEAT_WEEKS` of data).
+- Profile & follow: `/profile`, `/profile/<username>`, `/follow`/`/unfollow/<username>`; the heatmap shows one month at a time (`HEAT_WEEKS` of data). Clicking a skill badge opens the rank gallery (`static/js/elo-gallery.js`, data from `build_profile`): all five Elo tiers as a draggable ring, the player's tier in front, the tiers above it tinted but still readable.
 - Shell: `_nav.html` (page menu, theme toggle, Discord link) is included by most pages; `duel.html`/`lobby.html` are standalone.
 - Admin: `/admin`, `/admin/player/<username>` (ban/unban/delete/review), `/admin/leagues/unlock`.
 

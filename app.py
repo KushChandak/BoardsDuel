@@ -1390,6 +1390,13 @@ def rating_summary(conn, username):
     return out
 
 
+def elo_ladder():
+    """The five Elo tiers, lowest first, with the rating that opens each one. The profile rank
+    gallery (see static/js/elo-gallery.js) draws all five so a player can see the tiers above them."""
+    return [{"tier": number, "name": name, "low": lowest}
+            for lowest, number, name in sorted(ELO_TIERS, key=lambda t: t[1])]
+
+
 def best_elo_by_user(conn, usernames):
     """{username: rating_card} with each player's BEST ranked Elo card (same rule as nav_tier_info:
     highest tier over the subjects where they have ELO_RANKED_AFTER rated duels, ties go to the
@@ -2482,6 +2489,7 @@ def build_profile(conn, username, viewer=None):
             "practice": build_practice(conn, username), "activity": build_activity(conn, username),
             "heat": build_heat(conn, username),
             "followers": followers, "following": following, "ratings": rating_summary(conn, username),
+            "elo_ladder": elo_ladder(),
             "i_follow": False, "follows_me": False,
             # leagues_open: with only Bronze open every player is in it, so a page may hide the badge
             "league_tier": user["league"], "leagues_open": league["open_count"],

@@ -16,6 +16,9 @@
   var SYLLABI = { "11": "11th", "12": "12th", JE: "Full JEE" };
   var target = null, timer = null, searchSeq = 0, chapSeq = 0, chapterData = null;
 
+  function prettyChapter(name) {   // "units_dimensions" -> "Units Dimensions" (display only)
+    return String(name).replace(/_/g, " ").replace(/(^|\s)(\S)/g, function (m, sp, c) { return sp + c.toUpperCase(); });
+  }
   function radio(name) { var r = document.querySelector('input[name="' + name + '"]:checked'); return r ? r.value : null; }
   function showError(msg) { err.textContent = msg || ""; err.hidden = !msg; }
 
@@ -60,7 +63,7 @@
     var parts = [target ? "You vs " + target : "Pick a player",
                  SUBJECTS[radio("subject")], SYLLABI[radio("syllabus")],
                  n >= 1 ? n + (n === 1 ? " question" : " questions") : "",
-                 !chosen.length ? "all chapters, mixed" : chosen.length <= 2 ? chosen.join(", ") : chosen.length + " chapters"];
+                 !chosen.length ? "all chapters, mixed" : chosen.length <= 2 ? chosen.map(prettyChapter).join(", ") : chosen.length + " chapters"];
     parts.filter(Boolean).forEach(function (t, i) {
       if (i) el.append(" \u00b7 ");
       var b = document.createElement("b"); b.textContent = t; el.appendChild(b);   // textContent only
