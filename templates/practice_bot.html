@@ -65,20 +65,9 @@
               </div>
             </div>
 
-            <div class="step">
-              <span class="step-n"><b>3</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
-              <div>
-                <h3 class="step-t">Number of questions</h3>
-                <div class="ds-seg nums" role="radiogroup" aria-label="Number of questions">
-                  <span class="ds-seg-thumb" aria-hidden="true"></span>
-                  <input type="radio" name="amount" value="1" id="ba-1" required />
-                  <label for="ba-1">1</label>
-                  <input type="radio" name="amount" value="2" id="ba-2" />
-                  <label for="ba-2">2</label>
-                  <input type="radio" name="amount" value="3" id="ba-3" checked />
-                  <label for="ba-3">3</label>
-                </div>
-              </div>
+            <div class="ps-note">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.1"/></svg>
+              <p>Every match has a random {{ min_questions }} to {{ max_questions }} questions. The options unlock {{ lock_seconds }} seconds after each question appears, and a wrong answer gives the other side {{ lockout_seconds }} seconds to solve it.</p>
             </div>
 
             <div class="ps-note">

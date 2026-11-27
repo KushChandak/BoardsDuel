@@ -3318,7 +3318,10 @@ def practice_bot():
         code = open_bot_duel(conn, session["username"])
     if code:
         return redirect(url_for("duel", code=code))
-    return render_template("practice_bot.html", username=session["username"])
+    return render_template("practice_bot.html", username=session["username"],
+                           min_questions=MIN_QUESTIONS, max_questions=MAX_QUESTIONS,
+                           lock_seconds=QUESTION_LOCK_SECONDS,
+                           lockout_seconds=WRONG_ANSWER_LOCKOUT_SECONDS)
 
 
 @app.route("/notebook")
