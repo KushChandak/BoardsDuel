@@ -62,7 +62,7 @@ CREATE TABLE IF NOT EXISTS lobbies (
   subject       TEXT NOT NULL DEFAULT 'math'
                 CHECK (subject IN ('math', 'physics', 'chemistry')),
   num_questions INTEGER NOT NULL DEFAULT 1    -- how many REAL questions the duel must have
-                CHECK (num_questions BETWEEN 1 AND 5),   -- app.py draws 3 to 5 at random (MIN/MAX_QUESTIONS)
+                CHECK (num_questions BETWEEN 1 AND 10),  -- random duels draw 3 to 5 (MIN/MAX_QUESTIONS); a friend challenge may pick up to 10 (LOBBY_MAX_QUESTIONS)
   syllabus      TEXT NOT NULL DEFAULT 'JE'    -- '11', '12' or 'JE' (full JEE syllabus)
                 CHECK (syllabus IN ('11', '12', 'JE')),
   is_public     INTEGER NOT NULL DEFAULT 0,
@@ -71,18 +71,26 @@ CREATE TABLE IF NOT EXISTS lobbies (
   -- the code, as before. Plain text on purpose, with no foreign key: deleting the invited
   -- player must never delete (or open up) a lobby.
   invited       TEXT,
+  -- chapters a player chose for a friend challenge: JSON list, '[]' = all chapters. NULL = the settings
+  -- were not chosen by a player (random duel / rematch), so the question count is not shown.
+  chapters      TEXT,
   status        TEXT NOT NULL DEFAULT 'waiting'
                 CHECK (status IN ('waiting', 'playing', 'finished')),
 
   -- the questions picked for this duel (same for both players).
   -- Slots = num_questions + MAX_SKIPS. The last slot is a spare that is only
-  -- shown if a question gets skipped. 6 columns = the most a duel can need (5 + 1 spare).
+  -- shown if a question gets skipped. 11 columns = the most a duel can need (10 + 1 spare).
   q1_id         INTEGER REFERENCES questions(id),
   q2_id         INTEGER REFERENCES questions(id),
   q3_id         INTEGER REFERENCES questions(id),
   q4_id         INTEGER REFERENCES questions(id),
   q5_id         INTEGER REFERENCES questions(id),
   q6_id         INTEGER REFERENCES questions(id),
+  q7_id         INTEGER REFERENCES questions(id),
+  q8_id         INTEGER REFERENCES questions(id),
+  q9_id         INTEGER REFERENCES questions(id),
+  q10_id         INTEGER REFERENCES questions(id),
+  q11_id         INTEGER REFERENCES questions(id),
 
   -- who won the point for each question (NULL = no point; q_ended distinguishes an open question from a resolved draw)
   w1_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
@@ -91,6 +99,11 @@ CREATE TABLE IF NOT EXISTS lobbies (
   w4_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
   w5_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
   w6_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
+  w7_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
+  w8_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
+  w9_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
+  w10_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
+  w11_id         TEXT REFERENCES users(username) ON DELETE SET NULL,
 
   -- skipped questions: 1 = this slot was skipped by both players
   sk1           INTEGER NOT NULL DEFAULT 0,
@@ -99,6 +112,11 @@ CREATE TABLE IF NOT EXISTS lobbies (
   sk4           INTEGER NOT NULL DEFAULT 0,
   sk5           INTEGER NOT NULL DEFAULT 0,
   sk6           INTEGER NOT NULL DEFAULT 0,
+  sk7           INTEGER NOT NULL DEFAULT 0,
+  sk8           INTEGER NOT NULL DEFAULT 0,
+  sk9           INTEGER NOT NULL DEFAULT 0,
+  sk10           INTEGER NOT NULL DEFAULT 0,
+  sk11           INTEGER NOT NULL DEFAULT 0,
 
   -- skip votes: the slot number each player has voted to skip (NULL = no vote).
   -- A vote only counts if it equals cur_q, so old votes expire by themselves.
@@ -128,11 +146,11 @@ CREATE TABLE IF NOT EXISTS lobbies (
 );
 
 -- Every answer a player submits. UNIQUE = one attempt per player per question slot.
--- q_no is the SLOT number (1 to 6), not the number the player sees on screen.
+-- q_no is the SLOT number (1 to 11), not the number the player sees on screen.
 CREATE TABLE IF NOT EXISTS answers (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   lobby_id    INTEGER NOT NULL REFERENCES lobbies(id) ON DELETE CASCADE,
-  q_no        INTEGER NOT NULL CHECK (q_no BETWEEN 1 AND 6),
+  q_no        INTEGER NOT NULL CHECK (q_no BETWEEN 1 AND 11),
   username    TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
   choice      TEXT NOT NULL CHECK (choice IN ('a', 'b', 'c', 'd')),
   is_correct  INTEGER NOT NULL,
@@ -522,8 +540,9 @@ CREATE TABLE IF NOT EXISTS duel_invites (
   code          TEXT NOT NULL,                -- that lobby's code, to send the invited player to it
   -- the duel's settings, copied from the lobby so the popup never needs the lobby
   subject       TEXT NOT NULL CHECK (subject IN ('math', 'physics', 'chemistry')),
-  num_questions INTEGER NOT NULL CHECK (num_questions BETWEEN 1 AND 5),
+  num_questions INTEGER NOT NULL CHECK (num_questions BETWEEN 1 AND 10),
   syllabus      TEXT NOT NULL CHECK (syllabus IN ('11', '12', 'JE')),
+  chapters      TEXT,                         -- copied from the lobby (see lobbies.chapters)
   status        TEXT NOT NULL DEFAULT 'pending'
                 CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled', 'expired')),
   created_at    REAL NOT NULL,                -- the server's time.time()
@@ -559,7 +578,7 @@ VALUES ('PracticeBot', '!', '12', 1);
 -- The rows go away with the lobby (the daily cleanup).
 CREATE TABLE IF NOT EXISTS bot_plans (
   lobby_id  INTEGER NOT NULL REFERENCES lobbies(id) ON DELETE CASCADE,
-  q_no      INTEGER NOT NULL CHECK (q_no BETWEEN 1 AND 6),   -- question SLOT, like answers.q_no
+  q_no      INTEGER NOT NULL CHECK (q_no BETWEEN 1 AND 11),  -- question SLOT, like answers.q_no
   choice    TEXT NOT NULL CHECK (choice IN ('a', 'b', 'c', 'd')),
   answer_at REAL NOT NULL,                    -- server time.time() when the bot "answers"
   done      INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),

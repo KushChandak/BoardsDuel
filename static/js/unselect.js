@@ -1,10 +1,12 @@
 /* unselect.js  ->  static/js/unselect.js
    Lets you click a selected subject / syllabus / question-count option again to clear it.
    Radios stay radios, so two options can never be selected at once: this only clears the one you clicked.
-   Used by home.html, practice_solo.html and practice_bot.html (load it with `defer`).
+   Loaded by _nav.html, so it works on every page with the menu (all duels and practice modes).
    A form with an empty group will not submit: it shows what is missing instead. */
 (function () {
-  var GROUPS = ".ds-subjects, .ds-seg";
+  if (window.__unselectLoaded) return;   // safe to load from the nav AND from a page
+  window.__unselectLoaded = true;
+  var GROUPS = ".ds-subjects, .ds-seg, [role=radiogroup]";
   var press = null;   // the option being pressed and whether it was already selected
 
   function radioFor(el) {
@@ -43,8 +45,11 @@
     press = null;
     // not inside the click itself: the browser has not finished it yet and would put the tick back
     setTimeout(function () {
-      if (wasChecked) input.checked = false;
-      sync(input.form);
+      if (wasChecked) {
+        input.checked = false;
+        sync(input.form);
+        input.dispatchEvent(new Event("change", { bubbles: true }));   // pages without a form (friend duel) re-check their state
+      } else sync(input.form);
     }, 0);
   }, true);
   // Space on an option that is already selected: browsers send no click for it, so clear it on key release
@@ -53,7 +58,7 @@
     var input = press.input, wasChecked = press.was;
     press = null;
     // after the browser has finished with the key (clearing it sooner makes the browser tick it again)
-    setTimeout(function () { if (wasChecked && input.checked) { input.checked = false; sync(input.form); } }, 0);
+    setTimeout(function () { if (wasChecked && input.checked) { input.checked = false; sync(input.form); input.dispatchEvent(new Event("change", { bubbles: true })); } }, 0);
   }, true);
   document.addEventListener("change", function (e) { if (e.target && e.target.form) sync(e.target.form); });
 

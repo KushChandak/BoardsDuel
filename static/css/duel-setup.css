@@ -18,6 +18,10 @@
   .duel-stage { flex-direction: row; justify-content: center; align-items: stretch; max-width: none; gap: 24px; }
   .setup { flex: 0 1 640px; min-width: 0; }
   .duel-side { flex: none; position: relative; left: clamp(8px, 2vw, 40px); }   /* nudges only the goal to the right; the box stays put */
+  /* duel pages: the goal is as tall as the box (the friend page overrides this in duel-friend.css) */
+  .duel-stage > .duel-side { align-items: flex-start; }
+  .duel-stage > .duel-side > .gs { flex: none; height: 100%; }
+  .duel-stage > .duel-side .gs-track { min-height: 0; }
 }
 
 /* ---------- the box ---------- */
@@ -111,6 +115,29 @@
 }
 .ds-join-btn:hover { transform: translateY(-2px); filter: brightness(1.06); }
 .ds-join-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+/* ---------- your league place (random duels page) ---------- */
+.ds-league {
+  display: flex; align-items: center; gap: 16px; margin-top: 26px; padding: 16px 18px;
+  background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--lg2, var(--accent)); border-radius: 18px;
+  color: var(--text); text-decoration: none; transition: border-color 0.2s ease, transform 0.2s ease;
+}
+.ds-league:hover { color: var(--text); border-color: var(--border-strong); border-left-color: var(--lg2, var(--accent)); transform: translateY(-2px); }
+.ds-league:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.ds-league .dl-icon { flex: none; width: 44px; height: 50px; }
+.dl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.dl-main small { font: 600 12px var(--font-body); letter-spacing: 0.07em; text-transform: uppercase; color: var(--muted); }
+.dl-main b { font: 700 21px/1.15 var(--font-display); }
+.dl-main em { font-style: normal; font-size: 14px; color: var(--muted); }
+.dl-stats { display: flex; gap: 22px; }
+.dl-stats span { display: flex; flex-direction: column-reverse; text-align: center; }
+.dl-stats strong { font: 700 22px/1.1 var(--font-display); }
+.dl-stats small { font-size: 13px; color: var(--muted); }
+@media (max-width: 560px) {
+  .ds-league { flex-wrap: wrap; padding: 14px; }
+  .dl-stats { width: 100%; justify-content: space-around; padding-top: 10px; border-top: 1px solid var(--border); }
+}
+@media (prefers-reduced-motion: reduce) { .ds-league { transition: none !important; } .ds-league:hover { transform: none; } }
 
 /* ================= daily goal: stage track =================
    Narrow screens: horizontal, under the box.  1200px and wider: vertical, on the right. */

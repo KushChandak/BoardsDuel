@@ -114,9 +114,9 @@
 
     // The film must END when the server countdown hits TAIL seconds. Time available from now:
     var available = secondsToStart - TAIL;
-    if (available < 1.5) {                                // too late to show anything useful
+    if (available < 0.8) {                                // really too late (was 1.5, which skipped the film on slower phones)
       if (window.console) console.warn("V/S intro skipped: only " + secondsToStart.toFixed(1) +
-        "s of countdown. Set COUNTDOWN_SECONDS = 12 in app.py and restart the server.");
+        "s of countdown. Late page load.");
       return;
     }
 
@@ -129,7 +129,7 @@
     if (available >= INTRO) {
       tl.delay(available - INTRO);                        // early: wait, so everyone ends together
     } else {
-      tl.timeScale(INTRO / available);                    // late (e.g. the host's page loaded after the
+      tl.timeScale(Math.min(INTRO / available, 5));       // late (e.g. the host's page loaded after the
     }                                                     // guest's): play ALL beats, just faster
     tl.play();
   }
@@ -141,4 +141,4 @@
   }
 
   window.VSIntro = { start: start, end: finish, tick: tick };
-})();
+})();

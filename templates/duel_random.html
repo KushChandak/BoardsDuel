@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en" data-theme="{{ theme }}">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Online random duels</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/duel-setup.css') }}?v=5">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/practice-setup.css') }}">
+  </head>
+  <body>
+    {% include "_league_icons.html" %}
+    {% include "_nav.html" %}
+
+    <h1>Online random duels</h1>
+    <div class="ps-backbar">
+      <a class="ps-back" href="{{ url_for('home') }}">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3 5 8l5 5"/></svg>
+        Back
+      </a>
+    </div>
+
+
+    <main class="duel-page">
+      <div class="duel-stage">
+
+        <section class="setup" aria-labelledby="setupTitle">
+          <h2 id="setupTitle" class="ds-sr">Start a duel</h2>
+
+          {% with messages = get_flashed_messages() %}
+            {% for m in messages %}<div class="error" role="alert">{{ m }}</div>{% endfor %}
+          {% endwith %}
+
+          <form id="findDuel" method="post" action="{{ url_for('find') }}">
+
+            <div class="step">
+              <span class="step-n"><b>1</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+              <div>
+                <h3 class="step-t">Pick a subject</h3>
+                <div class="ds-seg" role="radiogroup" aria-label="Subject">
+                  <span class="ds-seg-thumb" aria-hidden="true"></span>
+                  <input type="radio" name="subject" value="physics" id="physics" required />
+                  <label for="physics">Physics</label>
+                  <input type="radio" name="subject" value="chemistry" id="chemistry" />
+                  <label for="chemistry">Chemistry</label>
+                  <input type="radio" name="subject" value="math" id="math" />
+                  <label for="math">Math</label>
+                </div>
+              </div>
+            </div>
+
+            <div class="step">
+              <span class="step-n"><b>2</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+              <div>
+                <h3 class="step-t">Syllabus</h3>
+                <div class="ds-seg" role="radiogroup" aria-label="Syllabus">
+                  <span class="ds-seg-thumb" aria-hidden="true"></span>
+                  <input type="radio" name="syllabus" value="11" id="syl11" required />
+                  <label for="syl11">11th</label>
+                  <input type="radio" name="syllabus" value="12" id="syl12" />
+                  <label for="syl12">12th</label>
+                  <input type="radio" name="syllabus" value="JE" id="sylJE" />
+                  <label for="sylJE">Full JEE</label>
+                </div>
+              </div>
+            </div>
+
+            <div class="ds-actions">
+              <button class="ds-go primary" type="submit">
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.2 2.5 4.6 13.4a.8.8 0 0 0 .6 1.3H11l-1 6.6a.4.4 0 0 0 .7.3l8.7-10.9a.8.8 0 0 0-.6-1.3H13l.8-6.6a.4.4 0 0 0-.6-.3Z"/></svg>
+                Find a random opponent
+              </button>
+              <button id="friendBtn" class="ds-go ghost" type="submit" formaction="{{ url_for('create') }}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.4-3.4 2.9-5.4 6-5.4s5.6 2 6 5.4"/><circle cx="17.2" cy="9" r="2.5"/><path d="M17.5 14.4c2.2.2 3.6 1.8 4 4.4"/></svg>
+                Play a friend
+              </button>
+            </div>
+          </form>
+
+          {# your place in this week's league: click it to open the league board #}
+          <a class="ds-league lg-{{ league.tier }}" href="{{ url_for('league_page') }}"
+             aria-label="Your league: {{ league.name }}{% if league.rank %}, place {{ league.rank }}{% endif %}, {{ league.xp }} XP this week. Open the league.">
+            <svg class="lg-icon dl-icon" viewBox="0 0 64 72" aria-hidden="true"><use href="#lg-{{ league.tier }}"/></svg>
+            <span class="dl-main">
+              <small>Your league</small>
+              <b>{{ league.name }}</b>
+              <em>{% if league.hint %}{{ league.hint }}{% else %}This week's board{% endif %}</em>
+            </span>
+            <span class="dl-stats">
+              <span><strong>{% if league.rank %}#{{ league.rank }}{% else %}-{% endif %}</strong><small>Place</small></span>
+              <span><strong>{{ league.xp }}</strong><small>XP this week</small></span>
+            </span>
+          </a>
+        </section>
+
+        <aside class="duel-side">
+          {# daily duel goal: click it to open the Online Duels calendar #}
+          {% with g=goal.duel, href=url_for('profile', tab='duels', _anchor='duel-activity') %}{% include "_goal_stages.html" %}{% endwith %}
+        </aside>
+
+      </div>
+    </main>
+
+    <script src="{{ url_for('static', filename='js/unselect.js') }}" defer></script>
+    <script>
+      // stop double clicks from creating two lobbies
+      var form = document.getElementById("findDuel");
+      form.addEventListener("submit", function () {
+        form.querySelectorAll("button").forEach(function (b) {
+          setTimeout(function () { b.disabled = true; }, 0);
+        });
+      });
+      // coming back with the Back button: let the buttons work again
+      window.addEventListener("pageshow", function () {
+        form.querySelectorAll("button").forEach(function (b) { b.disabled = false; });
+      });
+    </script>
+
+    <script>
+      // Back button: at the top left, level with the menu button. Menu open: just right of the menu column.
+      // Menu folded: just right of the folded menu, so it never hides behind it. (Under 860px the menu is a drawer,
+      // so the Back button simply stays at the left of the page.)
+      (function () {
+        var back = document.querySelector(".ps-back"), panel = document.getElementById("menuPanel"), btn = document.getElementById("navToggle");
+        if (!back || !panel || !btn) return;
+        var wide = matchMedia("(min-width: 860px)");
+        function place() {
+          if (!wide.matches) { back.classList.remove("ps-back-js"); return; }
+          var p = panel.getBoundingClientRect(), b = btn.getBoundingClientRect();
+          back.style.setProperty("--back-left", Math.round(p.right + 14) + "px");
+          back.style.setProperty("--back-top", Math.round(b.top + (b.height - back.offsetHeight) / 2) + "px");
+          back.classList.add("ps-back-js");
+        }
+        function soon() { requestAnimationFrame(function () { requestAnimationFrame(place); }); }
+        btn.addEventListener("click", soon);
+        addEventListener("resize", place);
+        addEventListener("load", soon);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(soon);
+        if (wide.addEventListener) wide.addEventListener("change", soon);
+        soon();
+      })();
+    </script>
+</body>
+</html>

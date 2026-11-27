@@ -45,10 +45,21 @@
 
   /* ---------------------------------------------------------------- cards */
   function detailText(inv) {
-    // no question count: it is drawn at random when the duel starts, so it is not shown
+    // The question count is only sent when the other player CHOSE it (a friend challenge). A random-count
+    // duel (rematch, profile button) draws it when the duel starts, so it is not shown.
     var subject = SUBJECTS[inv.subject] || inv.subject;
     var syllabus = SYLLABI[inv.syllabus] || inv.syllabus;
-    return subject + ", " + syllabus + " syllabus";
+    var text = subject + ", " + syllabus + " syllabus";
+    if (inv.num_questions) text += ", " + inv.num_questions + (inv.num_questions === 1 ? " question" : " questions");
+    return text;
+  }
+
+  function chaptersText(inv) {
+    if (!Array.isArray(inv.chapters)) return "";
+    if (!inv.chapters.length) return "All chapters";
+    var shown = inv.chapters.slice(0, 3).join(", ");
+    return (inv.chapters.length === 1 ? "Chapter: " : "Chapters: ") + shown +
+           (inv.chapters.length > 3 ? " +" + (inv.chapters.length - 3) + " more" : "");
   }
 
   function makeCard(inv) {
@@ -85,6 +96,8 @@
 
     c.el.appendChild(head);
     c.el.appendChild(el("p", "invite-detail", detailText(inv)));
+    var chapters = chaptersText(inv);                  // textContent only: chapter names come from the server
+    if (chapters) c.el.appendChild(el("p", "invite-detail", chapters));
     c.el.appendChild(c.msg);
     c.el.appendChild(actions);
     c.el.appendChild(c.time);
