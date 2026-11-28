@@ -242,8 +242,8 @@ function render(s) {
   reactBtn.disabled = false;
   skipBtn.textContent = s.my_skip ? "Cancel skip" : "Skip question";
   skipNote.textContent = !skipAvailable || mine !== null ? ""
-    : s.my_skip ? "Waiting for your rival to skip..."
-    : s.opp_skip ? "Your rival wants to skip." : "";
+    : s.my_skip ? "Waiting for opponent to skip."
+    : s.opp_skip ? "Opponent wants to skip." : "";
 
   if (s.phase === "reveal" && s.q_winner === "me" && confettiQ !== s.question_no) {
     confettiQ = s.question_no;                     // once per question
@@ -258,24 +258,23 @@ function render(s) {
   let msg = feedbackMsg;
   if (s.phase === "reveal" && s.away_loss) {
     // the server decided: the player whose tab was hidden too long loses the question
-    const lim = s.away_seconds;
-    msg = s.away_loss === "me" ? "You left the tab too long. You lost this question."
-        : s.away_loss === "opponent" ? "Your opponent left the tab."
+    msg = s.away_loss === "me" ? "You left the tab. Question lost."
+        : s.away_loss === "opponent" ? "Opponent left the tab."
             + (s.q_winner === "me" ? " You got the point." : "")
         : "You both left the tab. No point.";
   } else if (s.phase === "reveal" && s.skipped) {
-    msg = "Question skipped, nobody gets the point. An extra question is added at the end.";
+    msg = "Question skipped. An extra question is added.";
   } else if (s.phase === "reveal") {
-    msg = s.q_winner === "me" ? "You got the point!"
-        : s.q_winner === "opponent" ? "Your opponent got the point."
-        : "Nobody got this one.";
+    msg = s.q_winner === "me" ? "You got the point."
+        : s.q_winner === "opponent" ? "Opponent got the point."
+        : "No point.";
   } else if (lockoutActive && s.my_locked_out) {
-    msg = "Wrong answer. Opponent is solving...";
+    msg = "Wrong. Opponent is solving.";
   } else if (lockoutActive) {
-    msg = "Your opponent answered incorrectly. You have " +
-          Math.ceil(s.lockout_seconds_left || 0) + " seconds to solve it!";
+    msg = "Opponent got it wrong. " +
+          Math.ceil(s.lockout_seconds_left || 0) + " seconds to solve it.";
   } else if (!msg && mine) {
-    msg = "Answer submitted. Waiting for your opponent...";
+    msg = "Answer sent. Waiting for opponent.";
   }
   $("feedback").textContent = msg;
   renderAwayNote();
@@ -287,15 +286,14 @@ function render(s) {
   }
 }
 
-// The rule is shown during a question; a stronger warning appears when you come back
-// after leaving the tab. The server does the real counting.
+// Only a short warning after you come back to the tab (and a note when the opponent leaves).
+// The rule and its time limit are never shown. The server does the real counting.
 function renderAwayNote() {
   let msg = "";
   if (state && state.phase === "question") {
-    const lim = state.away_seconds;
-    if (Date.now() < warnUntil) msg = "Warning: don't leave this tab! Over " + lim + "s away loses the question.";
-    else if (state.opp_away) msg = "Your opponent left the tab.";
-    else msg = "Stay on this tab. Leaving for over " + lim + "s loses the question.";
+    // No rule text and no time limit is ever shown, so nobody can plan around it.
+    if (Date.now() < warnUntil) msg = "Don't leave the tab.";
+    else if (state.opp_away) msg = "Opponent left the tab.";
   }
   if (awayNote.textContent !== msg) awayNote.textContent = msg;
 }
@@ -415,19 +413,19 @@ async function submitAnswer() {
     });
     const data = await response.json();
     feedbackMsg = {
-      won:          "Correct! You got the point!",
-      late:         "Correct, but your opponent was faster.",
-      wrong_lockout:"Wrong answer. Opponent is solving...",
-      wrong_draw:   "Both answers were incorrect. No point for this question.",
-      closed:       "Too late, this question is already over.",
-      locked:       "The options are still locked.",
-      already:      "You already answered this question.",
+      won:          "Correct! You got the point.",
+      late:         "Correct, but opponent was faster.",
+      wrong_lockout:"Wrong. Opponent is solving.",
+      wrong_draw:   "Both wrong. No point.",
+      closed:       "Too late. Question over.",
+      locked:       "Options are locked.",
+      already:      "You already answered.",
     }[data.result] || "";
     if (data.result === "won" || data.result === "late") playSound("correct");
     else if (data.result === "wrong") playSound("wrong");
   } catch (err) {
     submitted = null;                              // didn't go through: let them try again
-    feedbackMsg = "Couldn't send your answer. Try again.";
+    feedbackMsg = "Couldn't send. Try again.";
   } finally {
     sending = false;
   }

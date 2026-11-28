@@ -11,7 +11,11 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/vs-intro.css') }}?v=6">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/round-card.css') }}?v=2">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/count-reel.css') }}?v=1">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-fix.css') }}?v=1">
     <style>
+      /* messages sit between the clock header and the question image; empty ones take no room */
+      .duel-notes .feedback { min-height: 0; margin: 10px 0 0; }
+      .duel-notes .feedback:empty { display: none; }
       /* make the question harder to copy or save (only stops casual attempts) */
       body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
       #question_img { pointer-events: none; -webkit-user-drag: none; }
@@ -110,7 +114,7 @@
       <p class="feedback elo-vs">{{ elo_vs.subject|capitalize }} rating: you {% if elo_vs.me.ranked %}<svg class="el-icon sm el-{{ elo_vs.me.tier }}" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ elo_vs.me.tier }}"/></svg>{% endif %}{{ elo_vs.me.tier_name if elo_vs.me.ranked else 'Unranked' }} &middot; {{ elo_vs.opponent }} {% if elo_vs.opp.ranked %}<svg class="el-icon sm el-{{ elo_vs.opp.tier }}" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ elo_vs.opp.tier }}"/></svg>{% endif %}{{ elo_vs.opp.tier_name if elo_vs.opp.ranked else 'Unranked' }}</p>
       {% endif %}
 
-      <p id="botNote" class="feedback" hidden>Practice match against the bot. Your Elo rating is not affected, and it pays reduced XP</p>
+      <p id="botNote" class="feedback" hidden>Practice match. No Elo change and reduced XP.</p>
 
       <section id="countdownBox" class="bigcard">
         <p>Get ready</p>
@@ -118,6 +122,11 @@
       </section>
 
       <section id="questionBox" hidden>
+        <div class="duel-notes">
+          <p id="skipNote" class="feedback" aria-live="polite"></p>
+          <p id="awayNote" class="feedback" aria-live="polite"></p>
+          <p id="feedback" class="feedback" aria-live="polite"></p>
+        </div>
         <div class="board"><img id="question_img" alt="The question" draggable="false"></div>
         <p id="lockNote" class="dl-banner" role="status" hidden><svg class="dl-lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Options unlock in <b id="lockLeft">10</b>s</span></p>
         <div class="options" style="margin-top:16px" role="group" aria-label="Answer options">
@@ -157,9 +166,6 @@
             <button class="react" data-react="no" type="button">No</button>
           </div>
         </div>
-        <p id="skipNote" class="feedback" style="margin-top:8px" aria-live="polite"></p>
-        <p id="awayNote" class="feedback" style="margin-top:8px;font-size:.9em" aria-live="polite"></p>
-        <p id="feedback" class="feedback" aria-live="polite"></p>
       </section>
 
       <p id="conn" class="conn" hidden>Connection problem. Trying again...</p>
