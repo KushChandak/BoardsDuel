@@ -31,6 +31,8 @@ FORFEIT_SECONDS = 20       # a player who stops responding this long loses
 # There is NO general time limit per question. A first wrong answer locks that player out
 # and gives the opponent WRONG_ANSWER_LOCKOUT_SECONDS to solve; otherwise the question draws.
 WRONG_ANSWER_GIVES_POINT_TO_OPPONENT = False  # legacy setting; wrong answers no longer award points
+# Practice-bot duels do NOT use the lockout: there a wrong answer gives the point to the other side
+# straight away (the bot's wrong answer gives it to the player; the player's wrong answer gives it to the bot).
 WRONG_ANSWER_LOCKOUT_SECONDS = 30  # opponent's time to solve after a wrong answer
 HOST_FRESH_SECONDS = 15    # only match with hosts that are still on the lobby page
 SUBJECTS = ("math", "physics", "chemistry")
@@ -93,7 +95,8 @@ FOLLOWS_PER_PAGE = 20      # rows per page on the followers / following lists
 # Quick reactions (presets only, no free text). Keys must match data-react in duel.html.
 REACTION_KEYS = {
     "thumbs", "fire", "cool", "wow", "sweat", "clap",
-    "gg", "gl", "nice", "know", "tough", "oops",
+    "gg", "skip", "skipit", "nice", "know", "idea", "tough", "fast", "how", "bad",
+    "yes", "no",
 }
 REACTION_COOLDOWN = 2        # seconds between reactions from one player
 REACTION_MAX_PER_DUEL = 30   # per player, so nobody can spam a whole duel
@@ -247,7 +250,10 @@ bcrypt = Bcrypt(app)
 # One Socket.IO connection per open page replaces the old polling loops. The game state is
 # still owned by the database: the server pushes a fresh snapshot when something changes.
 # "threading" keeps the normal Flask/Werkzeug setup (no eventlet/gevent needed).
-socketio = SocketIO(app, async_mode="threading", manage_session=True)
+# ping_interval / ping_timeout: how fast a dead connection (closed app, lost signal) is noticed. The defaults
+# (25 s + 20 s) left the opponent waiting about a minute before a forfeit; 8 s + 8 s notices within 16 s.
+socketio = SocketIO(app, async_mode="threading", manage_session=True,
+                    ping_interval=8, ping_timeout=8)
 
 
 @app.before_request
@@ -1304,9 +1310,10 @@ def repeat_factor(earlier):
 def pay_bot_duel(conn, d, winner, reason):
     """A bot match pays REDUCED XP: the normal formula (win / draw + XP_PER_CORRECT per correct
     answer) times BOT_XP_FACTOR, and never more than BOT_XP_DAILY_CAP in 24 hours. It counts for the
-    all-time XP only, not the weekly league XP. The match is not saved in the duels history, so
-    win rate, the activity graph and the leaderboard duel stats are untouched; bot_xp keeps what was
-    paid (for the daily cap and the result page). The bot itself never gets XP."""
+    all-time XP and for this week's league XP, like a normal duel. The match is not saved in the
+    duels history, so win rate, the activity graph and the leaderboard duel stats are untouched;
+    bot_xp keeps what was paid (for the daily cap and the result page). The bot itself never gets
+    XP."""
     human = d["host_id"] if d["guest_id"] == BOT_USERNAME else d["guest_id"]
     if human == BOT_USERNAME:
         return
@@ -1640,6 +1647,12 @@ def bot_plan(conn, d, n):
     return conn.execute("SELECT * FROM bot_plans WHERE lobby_id = ? AND q_no = ?", (d["id"], n)).fetchone()
 
 
+def is_bot_duel(d):
+    """True for a practice-bot duel. Those use the old rule (a wrong answer hands the point to the
+    other side at once) instead of the wrong-answer lockout that human duels use."""
+    return BOT_USERNAME in (d["host_id"], d["guest_id"])
+
+
 def bot_answer_if_due(conn, d, now):
     """Called from advance() while a question is open in a bot duel. Makes the plan if there is
     none yet and, once its time has come, submits the answer the way duel_answer does for a
@@ -1665,13 +1678,13 @@ def bot_answer_if_due(conn, d, now):
     except sqlite3.IntegrityError:
         return False
     conn.execute("UPDATE lobbies SET guest_skip_q = NULL WHERE code = ?", (d["code"],))   # answering cancels its skip vote
-    # A correct answer scores. A wrong answer starts the same lockout window as a
-    # human wrong answer; advance() decides whether the human solves it or it draws.
-    if is_correct:
-        conn.execute(
-            f"UPDATE lobbies SET w{n}_id = ? "
-            f"WHERE code = ? AND w{n}_id IS NULL AND q_ended IS NULL",
-            (BOT_USERNAME, d["code"]))
+    # Bot duels have no lockout: a correct answer scores for the bot, and a wrong answer
+    # gives the point straight to the player.
+    point_to = BOT_USERNAME if is_correct else d["host_id"]
+    conn.execute(
+        f"UPDATE lobbies SET w{n}_id = ? "
+        f"WHERE code = ? AND w{n}_id IS NULL AND q_ended IS NULL",
+        (point_to, d["code"]))
     return True
 
 
@@ -1725,7 +1738,7 @@ def advance(conn, code):
                 "WHERE lobby_id = ? AND q_no = ? AND is_correct = 0 "
                 "ORDER BY answered_at, id LIMIT 1",
                 (d["id"], n)).fetchone()
-            if first_wrong is not None:
+            if first_wrong is not None and not is_bot_duel(d):     # bot duels have no lockout
                 wrong_count = conn.execute(
                     "SELECT COUNT(*) FROM answers "
                     "WHERE lobby_id = ? AND q_no = ? AND is_correct = 0",
@@ -1865,7 +1878,7 @@ def build_state(conn, d, me):
             "WHERE lobby_id = ? AND q_no = ? AND is_correct = 0 "
             "ORDER BY answered_at, id LIMIT 1",
             (d["id"], n)).fetchone()
-        if first_wrong is not None:
+        if first_wrong is not None and not is_bot_duel(d):
             lockout_deadline = first_wrong["answered_at"] + WRONG_ANSWER_LOCKOUT_SECONDS
             s["lockout_active"] = True
             s["my_locked_out"] = first_wrong["username"] == me
@@ -1968,6 +1981,12 @@ def duel_answer(code):
                          f"WHERE code = ? AND w{q_no}_id IS NULL AND q_ended IS NULL")
             cur = conn.execute(take_point, (me, code))
             result = "won" if cur.rowcount == 1 else "late"
+        elif is_bot_duel(d):
+            # practice bot: no lockout. A wrong answer gives the point to the bot at once.
+            conn.execute(f"UPDATE lobbies SET w{q_no}_id = ? "
+                         f"WHERE code = ? AND w{q_no}_id IS NULL AND q_ended IS NULL",
+                         (BOT_USERNAME, code))
+            result = "wrong"
         else:
             wrong_count = conn.execute(
                 "SELECT COUNT(*) FROM answers WHERE lobby_id = ? AND q_no = ? AND is_correct = 0",
@@ -3348,10 +3367,7 @@ def practice_bot():
         code = open_bot_duel(conn, session["username"])
     if code:
         return redirect(url_for("duel", code=code))
-    return render_template("practice_bot.html", username=session["username"],
-                           min_questions=MIN_QUESTIONS, max_questions=MAX_QUESTIONS,
-                           lock_seconds=QUESTION_LOCK_SECONDS,
-                           lockout_seconds=WRONG_ANSWER_LOCKOUT_SECONDS)
+    return render_template("practice_bot.html", username=session["username"])
 
 
 @app.route("/notebook")
@@ -4727,9 +4743,11 @@ def _fp(value):
 
 def _state_fingerprint(state):
     """Ignore the values that tick on their own: the browser already runs those clocks from the
-    last seconds_to_start / seconds_to_next / elapsed it was given."""
+    last seconds_to_start / seconds_to_next / elapsed / lock_left / lockout_seconds_left it was given.
+    (Without lock_left and lockout_seconds_left the full state was re-sent every 0.5 s while they ran.)"""
     out = {k: v for k, v in state.items()
-           if k not in ("seconds_to_start", "seconds_to_next", "elapsed")}
+           if k not in ("seconds_to_start", "seconds_to_next", "elapsed",
+                        "lock_left", "lockout_seconds_left")}
     for key in ("my_reaction", "opp_reaction"):
         r = out.get(key)
         out[key] = r.get("id") if r else None
@@ -4888,6 +4906,7 @@ def on_connect(*args):
 def on_disconnect(*args):
     sid = request.sid
     user = duel_hit = lobby_hit = None
+    duel_still_here = False        # does this player still have another socket open in the same duel?
     with _rt_lock:
         for name, sids in list(_user_sids.items()):
             if sid in sids:
@@ -4907,6 +4926,7 @@ def on_disconnect(*args):
                     hidden.discard(sid)
                     if not hidden:
                         _duel_hidden.pop(duel_hit, None)
+                duel_still_here = any(u == duel_hit[1] for u in members.values())
                 if not members:
                     _duel_rooms.pop(code, None)
                 break
@@ -4917,7 +4937,11 @@ def on_disconnect(*args):
                 if not members:
                     _lobby_rooms.pop(code, None)
                 break
-    if duel_hit:
+    # Recompute the away flag only while the player still has another tab in this duel. If this was
+    # their last socket, leave the flag as it was: a hidden tab whose connection drops keeps its
+    # away time (clearing it here let a dropped connection erase the penalty). It is cleared when
+    # they rejoin with a visible tab (join_duel), or the duel forfeits them.
+    if duel_hit and duel_still_here:
         _apply_away(*duel_hit)
     if lobby_hit:
         socketio.start_background_task(_cancel_abandoned_invite_lobby, *lobby_hit)

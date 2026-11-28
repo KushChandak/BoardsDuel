@@ -94,6 +94,38 @@
 .streak-flame.dim .flame-outer { fill: var(--muted); }
 .streak-flame.dim .flame-inner { fill: var(--surface); }
 .streak-badge:has(.streak-flame.dim) .streak-count { color: var(--muted); }
+
+/* ---------- phones (every width up to 600px, so big iPhones are covered too) ----------
+   One row that can never overflow: smaller icon buttons, no name / "Unranked" pill, brand on one line.
+   This lives here (not in a stylesheet) so every page with the top bar gets it, whatever else is cached. */
+html { -webkit-text-size-adjust: 100%; }
+@media (max-width: 600px) {
+  .topbar {
+    flex-wrap: nowrap; gap: 6px;
+    padding: 8px max(10px, env(safe-area-inset-right)) 8px 64px;      /* 64px on the left: room for the menu button */
+  }
+  .topbar > * { flex: none; min-width: 0; }
+  .topbar .brand {
+    flex: 0 1 auto; margin-right: auto; overflow: hidden;
+    white-space: nowrap; font-size: 18px; gap: 7px;                    /* "JEE Duel" never wraps; it clips before it pushes the icons off */
+  }
+  .topbar .brand::before { flex: none; width: 10px; height: 10px; }
+  .nav-me-txt { display: none; }                                      /* picture only */
+  .topbar .av { width: 36px; height: 36px; }
+  .nav-tier.unranked { display: none; }                               /* the "Unranked" pill is the widest thing: hide it on phones */
+  .nav-tier:not(.unranked) { padding: 3px; }
+  .nav-tier:not(.unranked) .nav-tier-txt, .nav-tier-txt small { display: none; }
+  .nav-tier .el-icon { width: 30px; height: 30px; }
+  .streak-badge { font-size: 15px; gap: 3px; }
+  .streak-badge svg { width: 18px; height: 18px; }
+  .topbar .theme-toggle, .topbar .discord-btn { width: 36px; height: 36px; min-height: 0; padding: 0; justify-content: center; }
+  .topbar .discord-btn span { display: none; }
+}
+@media (max-width: 400px) {
+  .topbar { gap: 5px; padding-left: 62px; }
+  .topbar .brand { font-size: 16px; }
+  .topbar .brand::before { display: none; }                           /* the little square: saves room on narrow phones */
+}
 </style>
 {% include "_elo_icons.html" %}
 {% set ep = request.endpoint or '' %}

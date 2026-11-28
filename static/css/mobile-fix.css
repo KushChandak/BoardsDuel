@@ -1,0 +1,62 @@
+/* mobile-fix.css  ->  static/css/mobile-fix.css
+   Phone-only fixes for JEE Duel. Load it LAST (after every other stylesheet) so it wins.
+   Nothing here affects screens wider than 860px. Theme variables only. */
+
+/* ---------- global safety net ---------- */
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 76px; }   /* anchors/scrolls don't hide under the sticky top bar */
+*, *::before, *::after { box-sizing: border-box; }
+@media (max-width: 859.98px) {
+  body { overflow-x: hidden; }
+  img, svg { max-width: 100%; }
+}
+
+/* ---------- 1. top bar: now handled inside _nav.html (so it works on every page, even with a cached stylesheet) ---------- */
+
+/* ---------- 2. Back button: sits in the normal flow, never on top of the steps ---------- */
+@media (max-width: 859.98px) {
+  .ps-backbar { height: auto; padding: 12px 12px 0; }
+  .ps-back { position: static; min-height: 44px; padding: 0 16px 0 12px; font-size: 16px; }
+  body.ps-page .ps-backbar ~ h1 { margin-top: 16px; }
+}
+
+/* ---------- 3. subject / syllabus pickers: equal columns, real gaps, no colliding text ---------- */
+@media (max-width: 560px) {
+  .ds-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 5px; }
+  .ds-seg label {
+    min-width: 0; min-height: 50px; padding: 0 4px; text-align: center;
+    font-size: clamp(14px, 4.3vw, 18px); white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .ds-seg.nums label { font-size: clamp(18px, 5.5vw, 22px); }
+  .ds-subjects label { min-width: 0; font-size: clamp(14px, 4.3vw, 17px); }
+}
+
+/* ---------- 4. "Duel goal" milestones: labels wrap and stay inside their third ---------- */
+@media (max-width: 560px) {
+  .gs-track { height: 150px; margin-inline: 22px; }
+  .gs-lab { width: 80px; white-space: normal; }
+  .gs-lab b { font-size: 14px; line-height: 1.2; }
+  .gs-lab em { font-size: 12px; line-height: 1.3; }
+  .gs-bub { width: 48px; height: 48px; }
+  .gs-mark { width: 48px; height: 48px; }
+  .gs-bub svg { width: 24px; height: 24px; }
+  .gs-count { font-size: 38px; }
+}
+
+/* ---------- 5. challenge-friends search box ---------- */
+@media (max-width: 560px) {
+  .df-field input {
+    font-size: 16px;                 /* 16px stops iOS/Chrome from zooming the page when you tap the box */
+    padding-right: 12px;
+    text-overflow: ellipsis;
+  }
+  .df-field input::placeholder { text-overflow: ellipsis; }
+  .step-t { overflow-wrap: anywhere; }
+}
+
+/* ---------- 6. code box + Join button: never wider than the screen ---------- */
+@media (max-width: 560px) {
+  .ds-join { gap: 8px; }
+  .ds-join input[type="text"] { width: min(12em, 56%); }
+  .ds-join-btn { padding: 0 22px; }
+}
