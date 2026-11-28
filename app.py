@@ -912,6 +912,13 @@ def duel_friend():
                            max_questions=MAX_QUESTIONS, goal=goal)
 
 
+@app.route("/duel/special")
+@login_required
+def special_duels():
+    """Special duels page (in the menu). Only the page for now: the modes come later."""
+    return render_template("special_duels.html", username=session["username"])
+
+
 @app.route("/api/players/search")
 @login_required
 def players_search():
