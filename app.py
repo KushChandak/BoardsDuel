@@ -60,7 +60,6 @@ STEADY_CV = 0.25
 # Syllabus of a lobby: "11" = class 11 only, "12" = class 12 only, "JE" = full JEE syllabus.
 # These exact strings are what the home-page form must send in a field named "syllabus".
 SYLLABI = ("11", "12", "JE")
-CHALLENGE_MAX_QUESTIONS = 5   # most questions a friend challenge can ask for (the lobby itself can still hold LOBBY_MAX_QUESTIONS)
 DEFAULT_SYLLABUS = "JE"    # used only when the form sends no syllabus field at all
 
 # XP, paid out once when a duel finishes
@@ -175,8 +174,8 @@ GOAL_DUEL = 15                  # questions solved in duels per day to fill the 
 GOAL_PRACTICE = 30              # questions solved in solo practice per day to fill the practice meter
 # XP paid ONCE per day when a goal stage is reached: stage 1 (target/3), stage 2 (2*target/3) and
 # stage 3 (the goal itself). Each list goes small -> big. It counts for the all-time and the weekly
-# league XP. The most a player can get per day is the sum: duel 70, solo 35.
-GOAL_STAGE_XP = {"duel": (10, 20, 40), "practice": (5, 10, 20)}
+# league XP. The most a player can get per day is the sum: duel 100, solo 65.
+GOAL_STAGE_XP = {"duel": (20, 30, 50), "practice": (15, 20, 30)}
 HEAT_WEEKS = 53                 # columns of the activity calendar (about one year)
 
 # Daily challenge: one question a day, the same for every player. The day changes at
@@ -417,6 +416,8 @@ GOAL_REWARD_SQL = ("CREATE TABLE IF NOT EXISTS goal_rewards ("
                    "xp INTEGER NOT NULL CHECK (xp >= 0), "
                    "paid_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
                    "UNIQUE (username, kind, day, stage))")
+# `seen` = 1 once the reward window ("Goal reached") was shown for that stage, so it pops up only the FIRST time.
+GOAL_REWARD_SEEN_SQL = "ALTER TABLE goal_rewards ADD COLUMN seen INTEGER NOT NULL DEFAULT 0"
 
 # The red flag on the result page: a player says a question (usually its answer key) is wrong.
 # Created here by itself like bot_xp / practice_xp, and also in database/schema.sql for init_db.py.
@@ -544,6 +545,9 @@ def check_schema():
         conn.execute(PRACTICE_CLEARED_SQL)  # and the one behind "Clear all" in the recent runs list
         conn.execute(DUEL_CLEARED_SQL)      # and the one behind "Clear all" in the recent duels list
         conn.execute(GOAL_REWARD_SQL)  # and the one that records daily goal-stage XP
+        if "seen" not in [r["name"] for r in conn.execute("PRAGMA table_info(goal_rewards)")]:
+            conn.execute(GOAL_REWARD_SEEN_SQL)                       # added by itself, no init_db.py needed
+            conn.execute("UPDATE goal_rewards SET seen = 1")         # rewards from before this feature do not pop up
         conn.execute(QUESTION_REPORTS_SQL)   # and the table behind the result page's red flag
         conn.execute("CREATE INDEX IF NOT EXISTS idx_qreports_status ON question_reports(status, id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_qreports_question ON question_reports(question_id)")
@@ -859,7 +863,7 @@ def duel_friend():
     with db() as conn:
         goal = goal_info(conn, session["username"])
     return render_template("duel_friend.html", username=session["username"],
-                           max_questions=CHALLENGE_MAX_QUESTIONS, goal=goal)
+                           max_questions=MAX_QUESTIONS, goal=goal)
 
 
 @app.route("/api/players/search")
@@ -948,15 +952,15 @@ def create_lobby(conn, host, subject, syllabus, public, invited=None, amount=Non
     cancel_invites_from(conn, host)       # a player has ONE waiting lobby, so a new one replaces the old invite
 
     # pick the spare question(s) now too, so both players get the same ones
-    chosen = amount is not None          # a friend challenge picked its own count: never shrink it
-    if not chosen:
+    explicit = amount is not None        # only code that passes an exact count: never shrink it.
+    if not explicit:                     # Every duel (friend challenges too) draws MIN..MAX at random.
         amount = random_question_count()
     if chapters:                         # challenge with chapters: same picker as solo practice
         picked = pick_practice_question_ids(conn, subject, syllabus, chapters, amount + MAX_SKIPS)
     else:
         picked = pick_question_ids(conn, subject, amount + MAX_SKIPS, syllabus)
     if len(picked) < amount + MAX_SKIPS:
-        if chosen:
+        if explicit:
             raise NotEnoughQuestions()
         # a small question bank: play as many as there are (spare included), but never fewer
         # than MIN_QUESTIONS
@@ -965,8 +969,8 @@ def create_lobby(conn, host, subject, syllabus, public, invited=None, amount=Non
             raise NotEnoughQuestions()
     ids = picked + [None] * (MAX_SLOTS - len(picked))
     # lobbies.chapters: JSON list of the chosen chapters ("[]" = all chapters) when a player chose the
-    # settings (friend challenge); NULL for a random-count duel, whose question count stays a surprise
-    chapters_json = json.dumps(list(chapters or [])) if chosen else None
+    # settings (friend challenge); NULL for a duel with no chapter choice. The question count is random either way
+    chapters_json = json.dumps(list(chapters or [])) if chapters is not None else None
     marks = ", ".join("?" * (9 + MAX_SLOTS))
 
     for _ in range(30):
@@ -2164,6 +2168,8 @@ def result(code):
                                if nxt_now else None)
     with db() as conn:
         ratings = rating_summary(conn, me)       # one card per subject, for the "your ratings" list
+    for rt in ratings:                         # ladder bar segments for each subject (result.html)
+        rt["segments"] = elo_segments(rt["rating"], rt["rating"])
     if opponent == BOT_USERNAME:               # a bot match is not in duels: its XP is in bot_xp
         with db() as conn:
             paid = conn.execute("SELECT xp, xp_full FROM bot_xp WHERE lobby_id = ? AND username = ?",
@@ -2894,7 +2900,7 @@ def invite_gone(conn, invite_id, now):
     return jsonify(result="gone", reason=settle_invite(conn, inv, now))
 
 
-def send_duel_invite(conn, me, username, subject, syllabus, now, amount=None, chapters=None):
+def send_duel_invite(conn, me, username, subject, syllabus, now, chapters=None):
     """Make a private lobby for `username` and send them an invite with these settings.
     Returns (code, None) on success, or (None, message) when it can't be sent right now.
     The caller has already checked that `username` is a real player (visible_user) and, for
@@ -2912,11 +2918,11 @@ def send_duel_invite(conn, me, username, subject, syllabus, now, amount=None, ch
         return None, f"{username} is in a duel right now. Try again in a minute."
     try:
         lobby_code = create_lobby(conn, me, subject, syllabus, public=0, invited=username,
-                                  amount=amount, chapters=chapters)
+                                  chapters=chapters)
     except NotEnoughQuestions:
         return None, f"Not enough {subject} questions for the {syllabus} syllabus yet."
     made = conn.execute("SELECT id, num_questions, chapters FROM lobbies WHERE code = ?", (lobby_code,)).fetchone()
-    lobby_id, amount = made["id"], made["num_questions"]   # duel_invites.num_questions is NOT NULL: keep the drawn count
+    lobby_id, amount = made["id"], made["num_questions"]   # the drawn count; duel_invites.num_questions is NOT NULL: keep the drawn count
     try:
         conn.execute(
             """INSERT INTO duel_invites (from_user, to_user, lobby_id, code, subject, num_questions,
@@ -2973,19 +2979,20 @@ def challenge(username):
 @app.route("/api/challenge/send", methods=["POST"])
 @login_required
 def challenge_send():
-    """Challenge friends page. JSON: to, subject, syllabus, num_questions, chapters (list, optional).
+    """Challenge friends page. JSON: to, subject, syllabus, chapters (list, optional). The number of
+    questions is not chosen: it is drawn at random (MIN_QUESTIONS to MAX_QUESTIONS) like every duel, and a
+    "num_questions" field from an older page is ignored.
     Uses the same invite system as /challenge/<username> (private lobby + popup for the other
     player), but any player can be challenged (no follow needed). Returns {url: lobby page}."""
     data = request.get_json(silent=True) or {}
     to, subject = data.get("to"), data.get("subject")
     syllabus = data.get("syllabus", DEFAULT_SYLLABUS)
-    amount, chapters = data.get("num_questions"), data.get("chapters") or []
+    chapters = data.get("chapters") or []
     me = session["username"]
     if (not isinstance(to, str) or subject not in SUBJECTS or syllabus not in SYLLABI
-            or not int_in_range(amount, 1, CHALLENGE_MAX_QUESTIONS)
             or not isinstance(chapters, list) or len(chapters) > 60
             or any(not isinstance(c, str) or not c or len(c) > 100 for c in chapters)):
-        return jsonify(error="Pick a player, a subject, a syllabus and 1 to %d questions." % CHALLENGE_MAX_QUESTIONS), 400
+        return jsonify(error="Pick a player, a subject and a syllabus."), 400
     if to == me:
         return jsonify(error="You can't challenge yourself."), 400
     chapters = list(dict.fromkeys(chapters))
@@ -3003,7 +3010,7 @@ def challenge_send():
             if not chapters:
                 return jsonify(error="Those chapters don't exist for this subject and syllabus."), 400
         code, error = send_duel_invite(conn, me, to, subject, syllabus, time.time(),
-                                       amount=amount, chapters=chapters)
+                                       chapters=chapters)
     if error:
         return jsonify(error=error), 409
     return jsonify(url=url_for("lobby", code=code))
@@ -3070,11 +3077,10 @@ def pending_invites_payload(conn, me, now):
     out = []
     for r in rows:
         inv = {"id": r["id"], "from": r["from_user"], "subject": r["subject"],
-               "syllabus": r["syllabus"],         # a random-count duel (rematch, profile button) shows no count
+               "syllabus": r["syllabus"],         # the question count is never sent: it is a surprise in every duel
                "seconds_left": max(0, math.ceil(r["expires_at"] - now))}
         chapters = parse_chapters(r["chapters"])
-        if chapters is not None:                  # the sender chose the settings: show them
-            inv["num_questions"] = r["num_questions"]
+        if chapters is not None:                  # the sender picked chapters: show them (never the count)
             inv["chapters"] = chapters
         out.append(inv)
     return {"invites": out}
@@ -3377,6 +3383,68 @@ def goals_api():
     """Today's goal meters; the home and practice pages call this to refresh theirs."""
     with db() as conn:
         return no_store(jsonify(goal_info(conn, session["username"])))
+
+
+@app.route("/api/goal-celebration")
+@login_required
+def goal_celebration_api():
+    """The goal stages of today (kind=duel|practice) that were paid but whose reward window was not
+    shown yet. Asking marks them as shown, so each stage pops up exactly once. The window shows the XP
+    that was just paid and the stats it moved: all-time XP and rank, league place and weekly XP, Elo."""
+    kind = request.args.get("kind", "duel")
+    if kind not in ("duel", "practice"):
+        kind = "duel"
+    me = session["username"]
+    today = today_ist()
+    with db() as conn:
+        rows = conn.execute("SELECT id, stage, xp FROM goal_rewards WHERE username = ? AND kind = ? AND day = ? "
+                            "AND seen = 0 ORDER BY stage", (me, kind, today)).fetchall()
+        if not rows:
+            return no_store(jsonify({"show": False}))
+        marks = ",".join("?" * len(rows))
+        cur = conn.execute(f"UPDATE goal_rewards SET seen = 1 WHERE seen = 0 AND id IN ({marks})",
+                           [r["id"] for r in rows])
+        if cur.rowcount != len(rows):          # another tab / request showed (some of) them first
+            return no_store(jsonify({"show": False}))
+        gained = sum(r["xp"] for r in rows)
+        stage = max(r["stage"] for r in rows)
+        league_tick(conn)
+        u = conn.execute("SELECT xp, league, league_xp FROM users WHERE username = ?", (me,)).fetchone()
+        xp_now, tier, lxp_now = u["xp"], u["league"], u["league_xp"]
+        xp_before, lxp_before = max(0, xp_now - gained), max(0, lxp_now - gained)
+        rank_now, rank_before = rank_of(conn, xp_now), rank_of(conn, xp_before)
+        lrank_now = conn.execute("SELECT COUNT(*) FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 "
+                                 "AND league_xp > ?", (tier, lxp_now)).fetchone()[0] + 1
+        lrank_before = conn.execute("SELECT COUNT(*) FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 "
+                                    "AND league_xp > ? AND username != ?", (tier, lxp_before, me)).fetchone()[0] + 1
+        lname = conn.execute("SELECT name FROM leagues WHERE tier = ?", (tier,)).fetchone()
+        elo = None
+        cards = [c for c in rating_summary(conn, me) if c["ranked"]]
+        if cards:
+            best = max(cards, key=lambda c: (c["tier"], c["rating"]))
+            elo = {"tier": best["tier"], "name": best["tier_name"], "subject": best["subject"].capitalize(),
+                   "rating": round(best["rating"]), "delta": 0}
+            last = conn.execute("SELECT host, host_elo_before, host_elo_after, guest_elo_before, guest_elo_after "
+                                "FROM duels WHERE (host = ? OR guest = ?) AND subject = ? "
+                                "AND host_elo_before IS NOT NULL ORDER BY id DESC LIMIT 1",
+                                (me, me, best["subject"])).fetchone()
+            if last and kind == "duel":
+                a, b = ((last["host_elo_before"], last["host_elo_after"]) if last["host"] == me
+                        else (last["guest_elo_before"], last["guest_elo_after"]))
+                elo["delta"] = round(b - a)
+        goal = goal_json(solved_per_day(conn, me, kind, today).get(today, 0),
+                         GOAL_DUEL if kind == "duel" else GOAL_PRACTICE, kind)
+    return no_store(jsonify({
+        "show": True, "kind": kind, "stage": stage, "stages": len(rows), "gained": gained,
+        "labels": (["Started", "On a roll", "Goal reached"] if kind == "duel"
+                   else ["Warmed up", "Locked in", "Goal reached"]),
+        "solved": goal["solved"], "target": goal["target"],
+        "xp": {"before": xp_before, "after": xp_now},
+        "rank": {"before": rank_before, "after": rank_now},
+        "league": {"name": lname["name"] if lname else "League", "tier": tier,
+                   "rank_before": lrank_before, "rank_after": lrank_now,
+                   "xp_before": lxp_before, "xp_after": lxp_now},
+        "elo": elo}))
 
 # Paste this into app.py, for example right after the practice() route.
 # The numbers on the page come from the settings at the top of app.py,
@@ -4676,7 +4744,7 @@ def _lobby_fingerprint(payload):
 
 def _invites_fingerprint(payload):
     return _fp([(i.get("id"), i.get("from"), i.get("subject"),
-                 i.get("num_questions"), i.get("syllabus"))
+                 i.get("syllabus"), i.get("chapters") is not None)
                 for i in (payload or {}).get("invites", [])])
 
 

@@ -95,7 +95,7 @@
 .rs-facts div { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
 .rs-facts dt { color: var(--muted); } .rs-facts dd { margin: 0; font-weight: 600; text-align: right; }
 .rs-ratings { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.rs-ratings li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 10px; background: rgba(var(--bg-rgb), .45); border: 1px solid var(--border); font-size: 14px; }
+.rs-ratings li { display: block; padding: 10px 12px 6px; border-radius: 10px; background: rgba(var(--bg-rgb), .45); border: 1px solid var(--border); font-size: 14px; }
 .rs-ratings li.cur { border-color: var(--accent); }
 .rs-ratings .muted { color: var(--muted); }
 
@@ -118,7 +118,15 @@
 .rs-tier.cur .el-icon { width: 42px; height: 42px; margin-bottom: 4px; filter: drop-shadow(0 0 8px var(--el2)); }
 .rs-tier .rs-tbar { width: 100%; }
 .rs-tier .rs-tlow { margin-top: 1px; font-size: 11px; opacity: .8; }
-.rs-ratings .rs-rname { display: inline-flex; align-items: center; }
+.rs-ratings .rs-rname { display: flex; align-items: center; font-weight: 600; }
+
+/* "Your ratings": one ladder bar per subject (five equal tier segments) with a marker at the current rank. */
+.rs-lbar { position: relative; display: flex; gap: 4px; margin: 0 14px; padding: 10px 0; }
+.rs-lseg { flex: 1 1 0; height: 8px; border-radius: 999px; background: var(--border-strong, rgba(128,128,128,.35)); overflow: hidden; }
+.rs-lseg i { display: block; height: 100%; border-radius: inherit; background: var(--el2); box-shadow: 0 0 10px color-mix(in srgb, var(--el2) 55%, transparent); }
+.rs-lmark { position: absolute; top: 50%; width: 30px; height: 30px; transform: translate(-50%, -50%); pointer-events: none; filter: drop-shadow(0 2px 5px rgba(0,0,0,.55)); }
+.rs-lmark .el-icon { width: 100%; height: 100%; display: block; }
+.rs-ratings .rs-place { margin-top: 8px; }
 .rs-ratings li.el-1 b, .rs-ratings li.el-2 b, .rs-ratings li.el-3 b, .rs-ratings li.el-4 b, .rs-ratings li.el-5 b { color: var(--el2); }
 
 /* ---------- stat tiles ---------- */

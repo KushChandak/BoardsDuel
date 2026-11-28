@@ -26,10 +26,6 @@
 {% macro tier_progress(e) %}
           {% set cur = (e.segments | selectattr('tier', 'equalto', e.tier) | first) %}
           <div class="rs-eprog el-{{ e.tier }}">
-            <div class="rs-eprog-label">
-              <span>{{ e.tier_name }}</span>
-              <span>{% if e.next %}{{ e.rating }} / {{ e.next.low }} to {{ e.next.name }}{% else %}{{ e.rating }} &middot; top tier{% endif %}</span>
-            </div>
             <div class="rs-barwrap">
               <div class="rs-bar"><i class="rs-anim" style="width: {{ cur.before_pct }}%" data-to="{{ cur.after_pct }}"></i></div>
               {% if cur.before_pct != cur.after_pct %}<span class="rs-bmark" style="left: {{ cur.before_pct }}%" title="Where you started"></span>{% endif %}
@@ -172,10 +168,20 @@
               <h3 class="rs-sub">Your ratings</h3>
               <ul class="rs-ratings">
                 {% for rt in ratings %}
-                <li class="el-{{ rt.tier }}{{ ' cur' if rt.subject == subject }}">
+                <li class="rs-rrow el-{{ rt.tier }}{{ ' cur' if rt.subject == subject }}">
                   <span class="rs-rname">{% if rt.ranked %}<svg class="el-icon sm" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ rt.tier }}"/></svg>{% endif %}{{ rt.subject|capitalize }}</span>
-                  {% if rt.ranked %}<span><b>{{ rt.tier_name }}</b> &middot; {{ rt.rating }}</span>
-                  {% else %}<span class="muted">Unranked &middot; {{ rt.games }}/5</span>{% endif %}
+                  {% if rt.ranked %}
+                  {# the whole ladder as five equal segments; each fills with its own tier colour, and the marker (the current tier's hexagon) sits at the player's rating #}
+                  {% set here = rt.segments[rt.tier - 1] %}
+                  <div class="rs-lbar" role="img" aria-label="{{ rt.subject|capitalize }}: {{ rt.tier_name }}, {{ rt.rating }} rating">
+                    {% for sg in rt.segments %}<span class="rs-lseg el-{{ sg.tier }}"><i style="width: {{ sg.after_pct }}%"></i></span>{% endfor %}
+                    <span class="rs-lmark" style="left: {{ ((rt.tier - 1) * 100 + here.after_pct) / 5 }}%"><svg class="el-icon" viewBox="0 0 64 64" aria-hidden="true"><use href="#el-{{ rt.tier }}"/></svg></span>
+                  </div>
+                  {% else %}
+                  <div class="rs-place" aria-label="Rated duels played: {{ rt.games }} of 5">
+                    {% for i in range(5) %}<span class="{{ 'on' if i < rt.games }}"></span>{% endfor %}
+                  </div>
+                  {% endif %}
                 </li>
                 {% endfor %}
               </ul>

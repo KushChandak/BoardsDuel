@@ -44,33 +44,8 @@
 .df-picked b { flex: 1; min-width: 0; font: 700 19px var(--font-body); overflow: hidden; text-overflow: ellipsis; }
 .df-picked-av { display: contents; }
 
-/* question count: - [ n ] + */
-.df-countrow { margin-top: 18px; }
-.df-lab { display: block; margin-bottom: 8px; font: 600 12px var(--font-body); letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
-.df-stepper { display: flex; align-items: stretch; gap: 8px; max-width: 280px; }
-.df-stepper input {
-  flex: 1 1 auto; min-width: 0; min-height: 52px; text-align: center; background: var(--surface); color: var(--text);
-  border: 1.5px solid var(--border); border-radius: 14px; font: 700 22px var(--font-display); font-variant-numeric: tabular-nums;
-  -moz-appearance: textfield; appearance: textfield;
-}
-.df-stepper input::-webkit-outer-spin-button, .df-stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-.df-stepper input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
-.df-sbtn {
-  flex: none; width: 52px; min-height: 52px; display: grid; place-items: center; cursor: pointer;
-  background: var(--surface); color: var(--text); border: 1.5px solid var(--border); border-radius: 14px;
-  transition: border-color .2s ease, color .2s ease;
-}
-.df-sbtn:hover { border-color: var(--accent); color: var(--accent); }
-.df-sbtn:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
-.df-sbtn svg { width: 18px; height: 18px; }
-
-/* one-line summary above the Send button */
-.df-sum { margin: 22px 0 0; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
-  color: var(--muted); font-size: 16px; line-height: 1.4; text-align: center; }
-.df-sum b { color: var(--text); font-weight: 600; }
-
 @media (prefers-reduced-motion: reduce) {
-  .df-field input, .df-sbtn { transition: none; }
+  .df-field input { transition: none; }
 }
 
 /* Challenge button: centred */

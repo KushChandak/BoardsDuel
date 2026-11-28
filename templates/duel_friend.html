@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/duel-setup.css') }}?v=4">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/practice-setup.css') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chapter-picker.css') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/duel-friend.css') }}?v=6">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/duel-friend.css') }}?v=7">
     <script src="{{ url_for('static', filename='js/duel-friend.js') }}?v=4" defer></script>
     <script src="{{ url_for('static', filename='js/chapter-picker.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/unselect.js') }}" defer></script>
@@ -86,21 +86,13 @@
           <div class="step set">
             <span class="step-n"><b>4</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
             <div>
-              <h3 class="step-t">Chapters and length</h3>
+              <h3 class="step-t">Chapters</h3>
               <label class="ds-sr" for="chapter">Chapter</label>
               <div id="chapterPicker"></div>
               <div class="ps-select" hidden aria-hidden="true">
                 <select id="chapter" class="control" multiple></select>
               </div>
-              <div class="df-countrow">
-                <label class="df-lab" for="dfCount">Questions</label>
-                <div class="df-stepper">
-                  <button class="df-sbtn" type="button" data-by="-1" aria-label="Fewer questions"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9"/></svg></button>
-                  <input id="dfCount" type="number" inputmode="numeric" min="1" max="{{ max_questions }}" step="1" value="5" />
-                  <button class="df-sbtn" type="button" data-by="1" aria-label="More questions"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 8h9M8 3.5v9"/></svg></button>
-                </div>
-                <p class="df-hint" id="dfCountHint" aria-live="polite"></p>
-              </div>
+              <p class="df-hint" id="dfPoolNote" aria-live="polite"></p>
             </div>
           </div>
 
@@ -112,8 +104,7 @@
               <span id="dfSendText">Challenge</span>
             </button>
           </div>
-          <p class="df-hint df-after">They get an invite popup for 90 seconds. You wait in the lobby until they answer.</p>
-        </section>
+          </section>
 
         <aside class="duel-side">
           {# same daily duel goal meter and rewards as the home page: click it to open the Online Duels calendar #}
