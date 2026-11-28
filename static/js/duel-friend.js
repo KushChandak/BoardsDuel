@@ -1,20 +1,18 @@
 // duel-friend.js -> static/js/duel-friend.js
 // "Challenge friends": search ANY player (people you follow show up as quick picks), pick subject / syllabus /
-// chapters / question count, send the invite. The chapter picker is the same one solo practice uses
+// chapters, send the invite. The number of questions is never chosen: the server draws 3 to 5 at random, like every duel. The chapter picker is the same one solo practice uses
 // (chapter-picker.js drives the hidden <select id="chapter" multiple>, exactly like practice.js).
 // Server: GET /api/players/search?q=, GET /api/practice/chapters, POST /api/challenge/send (JSON).
 (function () {
   "use strict";
   var root = document.getElementById("df");
   if (!root) return;
-  var MAXQ = +root.dataset.max || 10;
+  var MIN_POOL = 4;   // a duel needs at least 3 questions plus 1 spare (MIN_QUESTIONS + MAX_SKIPS on the server)
   var $ = function (id) { return document.getElementById(id); };
   var search = $("dfSearch"), results = $("dfResults"), note = $("dfSearchNote"), picked = $("dfPicked"),
-      box = $("dfSearchBox"), select = $("chapter"), countInput = $("dfCount"), countHint = $("dfCountHint"),
+      box = $("dfSearchBox"), select = $("chapter"),
       err = $("dfError"), send = $("dfSend"), sendText = $("dfSendText");
-  var SUBJECTS = { physics: "Physics", chemistry: "Chemistry", math: "Math" };
-  var SYLLABI = { "11": "11th", "12": "12th", JE: "Full JEE" };
-  var target = null, timer = null, searchSeq = 0, chapSeq = 0, chapterData = null;
+    var target = null, timer = null, searchSeq = 0, chapSeq = 0, chapterData = null;
 
   function prettyChapter(name) {   // "units_dimensions" -> "Units Dimensions" (display only)
     return String(name).replace(/_/g, " ").replace(/(^|\s)(\S)/g, function (m, sp, c) { return sp + c.toUpperCase(); });
@@ -32,42 +30,17 @@
     if (!chosen.length) return chapterData.total;
     return chapterData.chapters.reduce(function (sum, c) { return sum + (chosen.indexOf(c.chapter) >= 0 ? c.count : 0); }, 0);
   }
-  // one extra question is kept back as the spare (used if both players skip a question)
-  function maxQuestions() { return Math.max(0, Math.min(MAXQ, availableQuestions() - 1)); }
-  function splitHint() {
-    var k = selectedChapters().length, n = parseInt(countInput.value, 10);
-    if (k < 2 || !(n >= 1)) return "";
-    var lo = Math.floor(n / k);
-    return " Split equally: " + (n % k ? lo + " or " + (lo + 1) : lo) + " from each of the " + k + " chapters.";
-  }
+  function enoughQuestions() { return availableQuestions() >= MIN_POOL; }
   function updateLimits() {
-    var max = maxQuestions(), n = parseInt(countInput.value, 10);
-    countInput.max = String(Math.max(max, 1));
-    if (max > 0 && n > max) countInput.value = String(max);
-    if (chapterData && max > 0 && !(parseInt(countInput.value, 10) >= 1)) countInput.value = "1";
-    if (!chapterData) countHint.textContent = "";
-    else if (max === 0) countHint.textContent = "There are not enough questions for this choice yet.";
-    else countHint.textContent = splitHint().trim();
     refresh();
   }
   function refresh() {
-    var n = parseInt(countInput.value, 10);
-    send.disabled = !(target && radio("subject") && radio("syllabus") && chapterData && maxQuestions() >= 1 && n >= 1);
-    summary();
+    send.disabled = !(target && radio("subject") && radio("syllabus") && chapterData && enoughQuestions());
+    sendNote();
   }
-  function summary() {
-    var el = $("dfSum"), n = parseInt(countInput.value, 10), chosen = selectedChapters();
-    if (!el) return;                       // the summary line is only cosmetic: never let it break the page
-    el.replaceChildren();
-    if (!chapterData) return;
-    var parts = [target ? "You vs " + target : "Pick a player",
-                 SUBJECTS[radio("subject")], SYLLABI[radio("syllabus")],
-                 n >= 1 ? n + (n === 1 ? " question" : " questions") : "",
-                 !chosen.length ? "all chapters, mixed" : chosen.length <= 2 ? chosen.map(prettyChapter).join(", ") : chosen.length + " chapters"];
-    parts.filter(Boolean).forEach(function (t, i) {
-      if (i) el.append(" \u00b7 ");
-      var b = document.createElement("b"); b.textContent = t; el.appendChild(b);   // textContent only
-    });
+  function sendNote() {   // only says something when the choice has too few questions
+    var el = $("dfPoolNote");
+    if (el) el.textContent = (chapterData && !enoughQuestions()) ? "There are not enough questions for this choice yet." : "";
   }
 
   function loadChapters() {
@@ -95,21 +68,6 @@
       });
   }
   select.addEventListener("change", updateLimits);
-  countInput.addEventListener("input", updateLimits);
-  countInput.addEventListener("change", function () {
-    var n = parseInt(countInput.value, 10), max = Math.max(maxQuestions(), 1);
-    countInput.value = String(isNaN(n) ? Math.min(5, max) : Math.min(max, Math.max(1, n)));
-    updateLimits();
-  });
-  root.querySelectorAll(".df-sbtn").forEach(function (b) {
-    b.addEventListener("click", function () {
-      var n = parseInt(countInput.value, 10), max = Math.max(maxQuestions(), 1);
-      if (isNaN(n)) n = by(b) > 0 ? 0 : 2;
-      countInput.value = String(Math.min(max, Math.max(1, n + by(b))));
-      updateLimits();
-    });
-  });
-  function by(b) { return +b.getAttribute("data-by"); }
   document.querySelectorAll('input[name="subject"], input[name="syllabus"]').forEach(function (r) {
     r.addEventListener("change", function () { showError(""); loadChapters(); });
   });
@@ -173,13 +131,12 @@
   // ---- send ----
   send.addEventListener("click", function () {
     showError("");
-    var chapters = selectedChapters(), count = parseInt(countInput.value, 10);
+    var chapters = selectedChapters();
     if (!target || !radio("subject") || !radio("syllabus")) return;
-    if (!(count >= 1 && count <= MAXQ)) { showError("Pick 1 to " + MAXQ + " questions."); return; }
     send.disabled = true; sendText.textContent = "Sending...";
     fetch("/api/challenge/send", {
       method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: target, subject: radio("subject"), syllabus: radio("syllabus"), num_questions: count, chapters: chapters })
+      body: JSON.stringify({ to: target, subject: radio("subject"), syllabus: radio("syllabus"), chapters: chapters })
     })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (res) {

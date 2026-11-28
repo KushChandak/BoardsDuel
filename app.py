@@ -60,7 +60,6 @@ STEADY_CV = 0.25
 # Syllabus of a lobby: "11" = class 11 only, "12" = class 12 only, "JE" = full JEE syllabus.
 # These exact strings are what the home-page form must send in a field named "syllabus".
 SYLLABI = ("11", "12", "JE")
-CHALLENGE_MAX_QUESTIONS = 5   # most questions a friend challenge can ask for (the lobby itself can still hold LOBBY_MAX_QUESTIONS)
 DEFAULT_SYLLABUS = "JE"    # used only when the form sends no syllabus field at all
 
 # XP, paid out once when a duel finishes
@@ -864,7 +863,7 @@ def duel_friend():
     with db() as conn:
         goal = goal_info(conn, session["username"])
     return render_template("duel_friend.html", username=session["username"],
-                           max_questions=CHALLENGE_MAX_QUESTIONS, goal=goal)
+                           max_questions=MAX_QUESTIONS, goal=goal)
 
 
 @app.route("/api/players/search")
@@ -953,15 +952,15 @@ def create_lobby(conn, host, subject, syllabus, public, invited=None, amount=Non
     cancel_invites_from(conn, host)       # a player has ONE waiting lobby, so a new one replaces the old invite
 
     # pick the spare question(s) now too, so both players get the same ones
-    chosen = amount is not None          # a friend challenge picked its own count: never shrink it
-    if not chosen:
+    explicit = amount is not None        # only code that passes an exact count: never shrink it.
+    if not explicit:                     # Every duel (friend challenges too) draws MIN..MAX at random.
         amount = random_question_count()
     if chapters:                         # challenge with chapters: same picker as solo practice
         picked = pick_practice_question_ids(conn, subject, syllabus, chapters, amount + MAX_SKIPS)
     else:
         picked = pick_question_ids(conn, subject, amount + MAX_SKIPS, syllabus)
     if len(picked) < amount + MAX_SKIPS:
-        if chosen:
+        if explicit:
             raise NotEnoughQuestions()
         # a small question bank: play as many as there are (spare included), but never fewer
         # than MIN_QUESTIONS
@@ -970,8 +969,8 @@ def create_lobby(conn, host, subject, syllabus, public, invited=None, amount=Non
             raise NotEnoughQuestions()
     ids = picked + [None] * (MAX_SLOTS - len(picked))
     # lobbies.chapters: JSON list of the chosen chapters ("[]" = all chapters) when a player chose the
-    # settings (friend challenge); NULL for a random-count duel, whose question count stays a surprise
-    chapters_json = json.dumps(list(chapters or [])) if chosen else None
+    # settings (friend challenge); NULL for a duel with no chapter choice. The question count is random either way
+    chapters_json = json.dumps(list(chapters or [])) if chapters is not None else None
     marks = ", ".join("?" * (9 + MAX_SLOTS))
 
     for _ in range(30):
@@ -2901,7 +2900,7 @@ def invite_gone(conn, invite_id, now):
     return jsonify(result="gone", reason=settle_invite(conn, inv, now))
 
 
-def send_duel_invite(conn, me, username, subject, syllabus, now, amount=None, chapters=None):
+def send_duel_invite(conn, me, username, subject, syllabus, now, chapters=None):
     """Make a private lobby for `username` and send them an invite with these settings.
     Returns (code, None) on success, or (None, message) when it can't be sent right now.
     The caller has already checked that `username` is a real player (visible_user) and, for
@@ -2919,11 +2918,11 @@ def send_duel_invite(conn, me, username, subject, syllabus, now, amount=None, ch
         return None, f"{username} is in a duel right now. Try again in a minute."
     try:
         lobby_code = create_lobby(conn, me, subject, syllabus, public=0, invited=username,
-                                  amount=amount, chapters=chapters)
+                                  chapters=chapters)
     except NotEnoughQuestions:
         return None, f"Not enough {subject} questions for the {syllabus} syllabus yet."
     made = conn.execute("SELECT id, num_questions, chapters FROM lobbies WHERE code = ?", (lobby_code,)).fetchone()
-    lobby_id, amount = made["id"], made["num_questions"]   # duel_invites.num_questions is NOT NULL: keep the drawn count
+    lobby_id, amount = made["id"], made["num_questions"]   # the drawn count; duel_invites.num_questions is NOT NULL: keep the drawn count
     try:
         conn.execute(
             """INSERT INTO duel_invites (from_user, to_user, lobby_id, code, subject, num_questions,
@@ -2980,19 +2979,20 @@ def challenge(username):
 @app.route("/api/challenge/send", methods=["POST"])
 @login_required
 def challenge_send():
-    """Challenge friends page. JSON: to, subject, syllabus, num_questions, chapters (list, optional).
+    """Challenge friends page. JSON: to, subject, syllabus, chapters (list, optional). The number of
+    questions is not chosen: it is drawn at random (MIN_QUESTIONS to MAX_QUESTIONS) like every duel, and a
+    "num_questions" field from an older page is ignored.
     Uses the same invite system as /challenge/<username> (private lobby + popup for the other
     player), but any player can be challenged (no follow needed). Returns {url: lobby page}."""
     data = request.get_json(silent=True) or {}
     to, subject = data.get("to"), data.get("subject")
     syllabus = data.get("syllabus", DEFAULT_SYLLABUS)
-    amount, chapters = data.get("num_questions"), data.get("chapters") or []
+    chapters = data.get("chapters") or []
     me = session["username"]
     if (not isinstance(to, str) or subject not in SUBJECTS or syllabus not in SYLLABI
-            or not int_in_range(amount, 1, CHALLENGE_MAX_QUESTIONS)
             or not isinstance(chapters, list) or len(chapters) > 60
             or any(not isinstance(c, str) or not c or len(c) > 100 for c in chapters)):
-        return jsonify(error="Pick a player, a subject, a syllabus and 1 to %d questions." % CHALLENGE_MAX_QUESTIONS), 400
+        return jsonify(error="Pick a player, a subject and a syllabus."), 400
     if to == me:
         return jsonify(error="You can't challenge yourself."), 400
     chapters = list(dict.fromkeys(chapters))
@@ -3010,7 +3010,7 @@ def challenge_send():
             if not chapters:
                 return jsonify(error="Those chapters don't exist for this subject and syllabus."), 400
         code, error = send_duel_invite(conn, me, to, subject, syllabus, time.time(),
-                                       amount=amount, chapters=chapters)
+                                       chapters=chapters)
     if error:
         return jsonify(error=error), 409
     return jsonify(url=url_for("lobby", code=code))
@@ -3077,11 +3077,10 @@ def pending_invites_payload(conn, me, now):
     out = []
     for r in rows:
         inv = {"id": r["id"], "from": r["from_user"], "subject": r["subject"],
-               "syllabus": r["syllabus"],         # a random-count duel (rematch, profile button) shows no count
+               "syllabus": r["syllabus"],         # the question count is never sent: it is a surprise in every duel
                "seconds_left": max(0, math.ceil(r["expires_at"] - now))}
         chapters = parse_chapters(r["chapters"])
-        if chapters is not None:                  # the sender chose the settings: show them
-            inv["num_questions"] = r["num_questions"]
+        if chapters is not None:                  # the sender picked chapters: show them (never the count)
             inv["chapters"] = chapters
         out.append(inv)
     return {"invites": out}
@@ -4745,7 +4744,7 @@ def _lobby_fingerprint(payload):
 
 def _invites_fingerprint(payload):
     return _fp([(i.get("id"), i.get("from"), i.get("subject"),
-                 i.get("num_questions"), i.get("syllabus"))
+                 i.get("syllabus"), i.get("chapters") is not None)
                 for i in (payload or {}).get("invites", [])])
 
 

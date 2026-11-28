@@ -45,12 +45,10 @@
 
   /* ---------------------------------------------------------------- cards */
   function detailText(inv) {
-    // The question count is only sent when the other player CHOSE it (a friend challenge). A random-count
-    // duel (rematch, profile button) draws it when the duel starts, so it is not shown.
+    // The question count is never shown: every duel draws 3 to 5 at random when it starts.
     var subject = SUBJECTS[inv.subject] || inv.subject;
     var syllabus = SYLLABI[inv.syllabus] || inv.syllabus;
     var text = subject + ", " + syllabus + " syllabus";
-    if (inv.num_questions) text += ", " + inv.num_questions + (inv.num_questions === 1 ? " question" : " questions");
     return text;
   }
 
