@@ -314,18 +314,24 @@ function updateCountLabel() {
 }
 
 const LOCK_NOTE = $("lockNote");
+const LOCK_TOTAL = 10;                             // seconds of the option lock (QUESTION_LOCK_SECONDS in app.py); only used for the thin bar
+function paintLock() {                             // number + the thin bar that drains under it
+  const left = Math.max(0, (lockEnd - Date.now()) / 1000);
+  $("lockLeft").textContent = Math.max(1, Math.ceil(left));
+  LOCK_NOTE.style.setProperty("--p", Math.min(1, left / LOCK_TOTAL).toFixed(3));
+}
 function showOptionLock(on) {
   buttons.forEach((b) => b.classList.toggle("dl-locked", on));
   if (!LOCK_NOTE) return;
   LOCK_NOTE.hidden = !on;
-  if (on) $("lockLeft").textContent = Math.max(1, Math.ceil((lockEnd - Date.now()) / 1000));
+  if (on) paintLock();
 }
 
 function renderTimer() {                           // runs 5 times a second
   if (!state) return;
   if (lockEnd) {                                   // option lock: count down, then unlock everything
     if (Date.now() >= lockEnd) { lockEnd = 0; render(state); }
-    else if (state.phase === "question") $("lockLeft").textContent = Math.max(1, Math.ceil((lockEnd - Date.now()) / 1000));
+    else if (state.phase === "question" && LOCK_NOTE) paintLock();
   }
   renderBotBubble();
   renderAwayNote();

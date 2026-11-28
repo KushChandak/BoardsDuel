@@ -13,9 +13,12 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/count-reel.css') }}?v=1">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-fix.css') }}?v=1">
     <style>
-      /* messages sit between the clock header and the question image; empty ones take no room */
-      .duel-notes .feedback { min-height: 0; margin: 10px 0 0; }
+      /* messages sit between the clock header and the question image; empty ones take no room.
+         Tight on purpose: one short line each, with only the page's normal 8px gap between them. */
+      .stage > .feedback, .duel-notes .feedback { min-height: 0; margin: 0; line-height: 1.3; }
+      .duel-notes { margin: -2px 0 8px; }
       .duel-notes .feedback:empty { display: none; }
+      .duel-notes:not(:has(.feedback:not(:empty))) { display: none; }      /* nothing to say: no space at all */
       /* make the question harder to copy or save (only stops casual attempts) */
       body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
       #question_img { pointer-events: none; -webkit-user-drag: none; }
@@ -30,13 +33,15 @@
         #questionBox .btn-row .navbtn { flex: 1 1 auto; padding: 0 12px; font-size: 16px; }
       }
 
-      /* 10 s option lock at the start of every duel question */
-      .dl-banner { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 16px 0 0; padding: 10px 14px; border-radius: 12px;
-        background: color-mix(in srgb, var(--accent, #f5c542) 14%, transparent); border: 1px solid color-mix(in srgb, var(--accent, #f5c542) 45%, var(--border, #444));
-        color: var(--text, #fff); font-weight: 700; font-size: 16px; }
+      /* 10 s option lock at the start of every duel question: a quiet bar with a thin line that drains as time runs out */
+      .dl-banner { position: relative; display: flex; align-items: center; gap: 10px; margin: 12px 0 0; padding: 13px 16px 15px; overflow: hidden;
+        background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+        color: var(--muted); font-size: 15px; font-weight: 500; }
       .dl-banner[hidden] { display: none; }
-      .dl-banner .dl-lockico { width: 20px; height: 20px; color: var(--accent, #f5c542); }
-      .dl-banner b { font-variant-numeric: tabular-nums; }
+      .dl-banner .dl-lockico { flex: none; width: 17px; height: 17px; color: var(--muted); }
+      .dl-banner .dl-count { margin-left: auto; color: var(--text); font: 700 17px var(--font-display); font-variant-numeric: tabular-nums; }
+      .dl-banner::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--accent);
+        transform-origin: left center; transform: scaleX(var(--p, 1)); transition: transform 0.25s linear; }
       .opt .dl-lockico { display: none; }
       .opt.dl-locked { position: relative; opacity: 0.5; filter: saturate(0.6); cursor: not-allowed; }
       .opt.dl-locked .dl-lockico { display: block; position: absolute; right: 12px; top: 50%; width: 20px; height: 20px; margin-top: -10px; color: var(--muted, #aaa); }
@@ -128,7 +133,7 @@
           <p id="feedback" class="feedback" aria-live="polite"></p>
         </div>
         <div class="board"><img id="question_img" alt="The question" draggable="false"></div>
-        <p id="lockNote" class="dl-banner" role="status" hidden><svg class="dl-lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Options unlock in <b id="lockLeft">10</b>s</span></p>
+        <p id="lockNote" class="dl-banner" role="status" hidden><svg class="dl-lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="dl-label">Options unlock in</span><span class="dl-count"><b id="lockLeft">10</b>s</span></p>
         <div class="options" style="margin-top:16px" role="group" aria-label="Answer options">
           <button class="opt" data-choice="a" type="button">A<svg class="dl-lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
           <button class="opt" data-choice="b" type="button">B<svg class="dl-lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
