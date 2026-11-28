@@ -102,6 +102,15 @@ REACTION_COOLDOWN = 2        # seconds between reactions from one player
 REACTION_MAX_PER_DUEL = 30   # per player, so nobody can spam a whole duel
 REACTION_SHOW_SECONDS = 4    # a reaction is sent in /state for this long, then it is gone
 
+# Squad streak: a small group keeps ONE shared streak. A squad day counts when the members the squad needs
+# that day have each finished an activity (the same activity that keeps a personal streak alive).
+SQUAD_MAX_MEMBERS = 10               # most players in one squad. Raise it here whenever you want bigger squads.
+SQUAD_NAME_MAX = 24                  # longest squad name
+SQUAD_MIN_MEMBERS_TO_COUNT = 2       # a squad streak only grows while at least this many members are required that day
+SQUAD_DAILY_REQUIRED_FRACTION = 1.0  # 1.0 = every member must play. 0.8 = four out of five is enough, and so on.
+SQUAD_INVITE_SECONDS = 3 * 24 * 3600 # an unanswered squad invite stops counting after this long
+SQUAD_INVITES_PER_DAY = 30           # most squad invites one player can send in 24 hours
+
 # Solo practice (against the clock). Marks follow the JEE Main pattern for single-answer MCQs.
 PRACTICE_MAX_QUESTIONS = 30     # per run (schema.sql allows up to 50)
 PRACTICE_MIN_SECONDS = 60       # shortest and longest TOTAL time a player can choose
@@ -389,6 +398,29 @@ def db():
         conn.close()
 
 
+# Squad streak tables. activity_days = one row per player per day they finished an activity (it feeds the
+# week calendar and the squad check). Members joined "before today" are the ones a squad needs today, so
+# somebody who joins late in the day can't turn a finished day back into an unfinished one.
+ACTIVITY_DAYS_SQL = ("CREATE TABLE IF NOT EXISTS activity_days ("
+                     "username TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE, "
+                     "day TEXT NOT NULL, PRIMARY KEY (username, day))")
+SQUADS_SQL = ("CREATE TABLE IF NOT EXISTS squads ("
+              "id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, created_by TEXT NOT NULL, "
+              "current_streak INTEGER NOT NULL DEFAULT 0, longest_streak INTEGER NOT NULL DEFAULT 0, "
+              "last_complete_date TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+SQUAD_MEMBERS_SQL = ("CREATE TABLE IF NOT EXISTS squad_members ("
+                     "squad_id INTEGER NOT NULL REFERENCES squads(id) ON DELETE CASCADE, "
+                     "username TEXT NOT NULL UNIQUE REFERENCES users(username) ON DELETE CASCADE, "
+                     "joined_date TEXT NOT NULL, PRIMARY KEY (squad_id, username))")
+SQUAD_INVITES_SQL = ("CREATE TABLE IF NOT EXISTS squad_invites ("
+                     "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                     "squad_id INTEGER NOT NULL REFERENCES squads(id) ON DELETE CASCADE, "
+                     "from_user TEXT NOT NULL, "
+                     "to_user TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE, "
+                     "status TEXT NOT NULL DEFAULT 'pending' "
+                     "CHECK (status IN ('pending', 'accepted', 'declined', 'expired')), "
+                     "created_at REAL NOT NULL, responded_at REAL)")
+
 BOT_XP_SQL = ("CREATE TABLE IF NOT EXISTS bot_xp ("
               "id INTEGER PRIMARY KEY AUTOINCREMENT, lobby_id INTEGER NOT NULL UNIQUE, "
               "username TEXT NOT NULL, xp INTEGER NOT NULL DEFAULT 0 CHECK (xp >= 0), "
@@ -551,6 +583,14 @@ def check_schema():
         conn.execute(PRACTICE_CLEARED_SQL)  # and the one behind "Clear all" in the recent runs list
         conn.execute(DUEL_CLEARED_SQL)      # and the one behind "Clear all" in the recent duels list
         conn.execute(GOAL_REWARD_SQL)  # and the one that records daily goal-stage XP
+        conn.execute(ACTIVITY_DAYS_SQL)      # squad streak: the days each player was active (week calendar)
+        conn.execute(SQUADS_SQL)
+        conn.execute(SQUAD_MEMBERS_SQL)
+        conn.execute(SQUAD_INVITES_SQL)
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_squad_invite_open "
+                     "ON squad_invites(squad_id, to_user) WHERE status = 'pending'")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_squad_invite_to ON squad_invites(to_user, status)")
+        backfill_activity_days(conn)
         if "seen" not in [r["name"] for r in conn.execute("PRAGMA table_info(goal_rewards)")]:
             conn.execute(GOAL_REWARD_SEEN_SQL)                       # added by itself, no init_db.py needed
             conn.execute("UPDATE goal_rewards SET seen = 1")         # rewards from before this feature do not pop up
@@ -4124,6 +4164,28 @@ def record_activity(conn, username):
             last_active_date = ?
         WHERE username = ?
     """, (today, yesterday, today, yesterday, today, username))
+    # the day itself, for the week calendar and the squad check
+    conn.execute("INSERT OR IGNORE INTO activity_days (username, day) VALUES (?, ?)", (username, today))
+    squad_check(conn, username)
+
+
+def backfill_activity_days(conn):
+    """Runs once, when activity_days is still empty: marks the days of every streak that is still alive
+    (counting back from last_active_date), so the week calendar isn't blank for existing players."""
+    if conn.execute("SELECT 1 FROM activity_days LIMIT 1").fetchone() is not None:
+        return
+    today = datetime.now(IST).date()
+    for r in conn.execute("SELECT username, current_streak, last_active_date FROM users "
+                          "WHERE current_streak > 0 AND last_active_date IS NOT NULL").fetchall():
+        try:
+            last = date.fromisoformat(r["last_active_date"])
+        except ValueError:
+            continue
+        if last < today - timedelta(days=1):
+            continue                                   # that streak had already ended
+        for i in range(min(r["current_streak"], 60)):
+            conn.execute("INSERT OR IGNORE INTO activity_days (username, day) VALUES (?, ?)",
+                         (r["username"], (last - timedelta(days=i)).isoformat()))
 
 
 def get_streak(conn, username):
@@ -4145,6 +4207,331 @@ def get_streak(conn, username):
     if last_date is not None and last_date < yesterday:
         current = 0
     return current, longest, active_today
+
+
+# ---------------------------------------------------------------- squad streak
+# The popup behind the flame in the top bar: your own streak with this week's calendar, and under it
+# the squad: a small group (SQUAD_MAX_MEMBERS) with one shared streak. Rules:
+#  * one squad per player; everybody in it can invite friends while there is room;
+#  * an invite is a popup with Join / Decline, and stops counting after SQUAD_INVITE_SECONDS;
+#  * a squad day is complete when the members who joined BEFORE today have all been active today
+#    (SQUAD_DAILY_REQUIRED_FRACTION of them, if you lower it). That day then adds 1 to the squad streak;
+#  * a whole missed day sets it back to zero (shown lazily, like the personal streak).
+# Every state change below is ONE conditional statement, so a double click or two tabs can't do it twice.
+SQUAD_NAME_RE = re.compile(r"[\w .'&!\-]{2,%d}" % SQUAD_NAME_MAX)
+SHORT_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+
+def week_dates_ist():
+    """The 7 dates (Monday to Sunday) of the current week in India time, like '2026-11-23'."""
+    today = datetime.now(IST).date()
+    monday = today - timedelta(days=today.weekday())
+    return [(monday + timedelta(days=i)).isoformat() for i in range(7)]
+
+
+def squad_of(conn, username):
+    return conn.execute("SELECT s.* FROM squads s JOIN squad_members m ON m.squad_id = s.id "
+                        "WHERE m.username = ?", (username,)).fetchone()
+
+
+def squad_streak_now(row):
+    """The streak to SHOW: 0 once a whole day was missed (same lazy reset as get_streak)."""
+    last = row["last_complete_date"]
+    if last is None or last < yesterday_ist():
+        return 0
+    return row["current_streak"]
+
+
+def notify_squad_later(squad_id, event="update", extra=()):
+    """Tell every member's open pages that the squad changed. It waits a second first, so the request
+    that caused the change has been saved by the time the pages ask for the new state."""
+    def job():
+        socketio.sleep(1)
+        try:
+            with db() as conn:
+                names = [r["username"] for r in conn.execute(
+                    "SELECT username FROM squad_members WHERE squad_id = ?", (squad_id,))]
+        except Exception:
+            app.logger.exception("squad notify failed")
+            return
+        for name in set(names) | set(extra):
+            socketio.emit("squad_update", {"event": event}, to="user-" + name)
+    socketio.start_background_task(job)
+
+
+def squad_check(conn, username):
+    """Called by record_activity once `username` has been active today. When every member the squad needs
+    today has been active, the squad streak goes up by one (once per day, whoever finishes last)."""
+    row = conn.execute("SELECT squad_id FROM squad_members WHERE username = ?", (username,)).fetchone()
+    if row is None:
+        return
+    sid, today, yesterday = row["squad_id"], today_ist(), yesterday_ist()
+    required = conn.execute("SELECT COUNT(*) FROM squad_members WHERE squad_id = ? AND joined_date < ?",
+                            (sid, today)).fetchone()[0]
+    if required < SQUAD_MIN_MEMBERS_TO_COUNT:
+        return
+    done = conn.execute(
+        "SELECT COUNT(*) FROM squad_members m JOIN activity_days a ON a.username = m.username AND a.day = ? "
+        "WHERE m.squad_id = ? AND m.joined_date < ?", (today, sid, today)).fetchone()[0]
+    if done < math.ceil(required * SQUAD_DAILY_REQUIRED_FRACTION - 1e-9):
+        return
+    cur = conn.execute("""
+        UPDATE squads SET
+          current_streak = CASE WHEN last_complete_date = :y THEN current_streak + 1 ELSE 1 END,
+          longest_streak = MAX(longest_streak, CASE WHEN last_complete_date = :y THEN current_streak + 1 ELSE 1 END),
+          last_complete_date = :t
+        WHERE id = :id AND (last_complete_date IS NULL OR last_complete_date != :t)""",
+        {"y": yesterday, "t": today, "id": sid})
+    if cur.rowcount == 1:
+        notify_squad_later(sid, "streak_up")
+
+
+def squad_payload(conn, me):
+    """Everything the streak popup draws, in one answer."""
+    today = today_ist()
+    current, longest, active_today = get_streak(conn, me)
+    days = week_dates_ist()
+    active = {r["day"] for r in conn.execute(
+        "SELECT day FROM activity_days WHERE username = ? AND day >= ? AND day <= ?", (me, days[0], days[-1]))}
+    out = {
+        "me": {"current": current, "longest": longest, "active_today": active_today,
+               "week": [{"label": SHORT_DAYS[i], "date": d, "active": d in active,
+                         "today": d == today, "future": d > today} for i, d in enumerate(days)]},
+        "max_members": SQUAD_MAX_MEMBERS, "name_max": SQUAD_NAME_MAX,
+        "seconds_left": seconds_until_reset(), "squad": None,
+    }
+    sq = squad_of(conn, me)
+    if sq is None:
+        return out
+    members = conn.execute(
+        "SELECT m.username, m.joined_date, "
+        "  EXISTS(SELECT 1 FROM activity_days a WHERE a.username = m.username AND a.day = ?) AS done "
+        "FROM squad_members m WHERE m.squad_id = ? ORDER BY (m.username = ?) DESC, m.joined_date, m.username",
+        (today, sq["id"], me)).fetchall()
+    pending = conn.execute(
+        "SELECT to_user FROM squad_invites WHERE squad_id = ? AND status = 'pending' AND created_at > ? "
+        "ORDER BY id", (sq["id"], time.time() - SQUAD_INVITE_SECONDS)).fetchall()
+    out["squad"] = {
+        "id": sq["id"], "name": sq["name"],
+        "streak": squad_streak_now(sq), "longest": sq["longest_streak"],
+        "complete_today": sq["last_complete_date"] == today,
+        "members": [{"username": r["username"], "avatar": avatar_url(r["username"]), "done": bool(r["done"]),
+                     "me": r["username"] == me, "new": r["joined_date"] >= today} for r in members],
+        "pending": [{"username": r["to_user"], "avatar": avatar_url(r["to_user"])} for r in pending],
+    }
+    return out
+
+
+def squad_invites_payload(conn, me, now):
+    """My open squad invites, newest first. This is what the Join / Decline popups are drawn from."""
+    rows = conn.execute(
+        """SELECT i.id, i.from_user, s.name,
+                  (SELECT COUNT(*) FROM squad_members WHERE squad_id = s.id) AS n
+             FROM squad_invites i JOIN squads s ON s.id = i.squad_id JOIN users u ON u.username = i.from_user
+            WHERE i.to_user = ? AND i.status = 'pending' AND i.created_at > ? AND u.banned = 0
+            ORDER BY i.id DESC LIMIT 10""", (me, now - SQUAD_INVITE_SECONDS)).fetchall()
+    return {"invites": [{"id": r["id"], "from": r["from_user"], "squad": r["name"], "members": r["n"],
+                         "max": SQUAD_MAX_MEMBERS} for r in rows]}
+
+
+def push_squad_invites(username):
+    """Show (or refresh) the squad invite popups on every page this player has open."""
+    try:
+        with db() as conn:
+            payload = squad_invites_payload(conn, username, time.time())
+        socketio.emit("squad_invites", payload, to="user-" + username)
+    except Exception:
+        app.logger.exception("squad invite push failed")
+
+
+def send_squad_invites(conn, sid, me, names, now):
+    """Invite these usernames to squad `sid`. Returns (sent, skipped). Nobody is ever invited twice, and a
+    squad can't hold more members + open invites than SQUAD_MAX_MEMBERS."""
+    sent, skipped = [], []
+    if not isinstance(names, list):
+        return sent, skipped
+    conn.execute("UPDATE squad_invites SET status = 'expired', responded_at = ? "
+                 "WHERE status = 'pending' AND created_at <= ?", (now, now - SQUAD_INVITE_SECONDS))
+    taken = conn.execute(
+        "SELECT (SELECT COUNT(*) FROM squad_members WHERE squad_id = ?) + "
+        "       (SELECT COUNT(*) FROM squad_invites WHERE squad_id = ? AND status = 'pending')",
+        (sid, sid)).fetchone()[0]
+    today_count = conn.execute("SELECT COUNT(*) FROM squad_invites WHERE from_user = ? AND created_at > ?",
+                               (me, now - 86400)).fetchone()[0]
+    seen = set()
+    for raw in names[:SQUAD_MAX_MEMBERS]:
+        if not isinstance(raw, str) or not re.fullmatch(r"[A-Za-z0-9_]{1,20}", raw):
+            skipped.append({"user": str(raw)[:20], "reason": "player not found"})
+            continue
+        if raw.lower() == me.lower() or raw.lower() in seen:
+            continue
+        seen.add(raw.lower())
+        if taken >= SQUAD_MAX_MEMBERS:
+            skipped.append({"user": raw, "reason": "the squad is full"})
+            continue
+        if today_count >= SQUAD_INVITES_PER_DAY:
+            skipped.append({"user": raw, "reason": "daily invite limit reached"})
+            continue
+        u = conn.execute("SELECT username FROM users WHERE username = ? AND banned = 0 AND is_bot = 0",
+                         (raw,)).fetchone()
+        if u is None:
+            skipped.append({"user": raw, "reason": "player not found"})
+            continue
+        if squad_of(conn, u["username"]) is not None:
+            skipped.append({"user": u["username"], "reason": "already in a squad"})
+            continue
+        cur = conn.execute("INSERT OR IGNORE INTO squad_invites (squad_id, from_user, to_user, created_at) "
+                           "VALUES (?, ?, ?, ?)", (sid, me, u["username"], now))
+        if cur.rowcount != 1:
+            skipped.append({"user": u["username"], "reason": "already invited"})
+            continue
+        sent.append(u["username"])
+        taken += 1
+        today_count += 1
+    return sent, skipped
+
+
+@app.route("/api/squad")
+@login_required
+def squad_state():
+    with db() as conn:
+        return no_store(jsonify(squad_payload(conn, session["username"])))
+
+
+@app.route("/api/squad/invites")
+@login_required
+def squad_invites_list():
+    with db() as conn:
+        return no_store(jsonify(squad_invites_payload(conn, session["username"], time.time())))
+
+
+@app.route("/api/squad/create", methods=["POST"])
+@login_required
+def squad_create():
+    """JSON: name, invite (a list of usernames). You become the first member."""
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    me = session["username"]
+    data = request.get_json(silent=True) or {}
+    name = " ".join(str(data.get("name", "")).split())
+    if not SQUAD_NAME_RE.fullmatch(name):
+        return jsonify(error="Give your squad a name of 2 to %d letters, numbers or spaces." % SQUAD_NAME_MAX), 400
+    now = time.time()
+    try:
+        with db() as conn:
+            if squad_of(conn, me) is not None:
+                return jsonify(error="You are already in a squad. Leave it first."), 409
+            sid = conn.execute("INSERT INTO squads (name, created_by) VALUES (?, ?)", (name, me)).lastrowid
+            conn.execute("INSERT INTO squad_members (squad_id, username, joined_date) VALUES (?, ?, ?)",
+                         (sid, me, today_ist()))
+            sent, skipped = send_squad_invites(conn, sid, me, data.get("invite"), now)
+            state = squad_payload(conn, me)
+    except sqlite3.IntegrityError:
+        return jsonify(error="You are already in a squad. Leave it first."), 409
+    for u in sent:
+        push_squad_invites(u)
+    return jsonify(ok=True, sent=sent, skipped=skipped, state=state)
+
+
+@app.route("/api/squad/invite", methods=["POST"])
+@login_required
+def squad_invite_send():
+    """JSON: invite (a list of usernames). Any member of the squad can invite while there is room."""
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    me = session["username"]
+    data = request.get_json(silent=True) or {}
+    with db() as conn:
+        sq = squad_of(conn, me)
+        if sq is None:
+            return jsonify(error="You are not in a squad."), 404
+        sent, skipped = send_squad_invites(conn, sq["id"], me, data.get("invite"), time.time())
+        state = squad_payload(conn, me)
+    for u in sent:
+        push_squad_invites(u)
+    if sent:
+        notify_squad_later(sq["id"])
+    return jsonify(ok=True, sent=sent, skipped=skipped, state=state)
+
+
+@app.route("/api/squad/invites/<int:invite_id>/accept", methods=["POST"])
+@login_required
+def squad_invite_accept(invite_id):
+    """Answers: {"result": "accepted", "state": ...}, {"result": "gone", "reason": "expired" | "answered"},
+    {"result": "in_squad"} (you are already in a squad) or {"result": "full"}."""
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    me = session["username"]
+    now = time.time()
+    with db() as conn:
+        inv = conn.execute("SELECT * FROM squad_invites WHERE id = ? AND to_user = ?", (invite_id, me)).fetchone()
+        if inv is None:
+            return jsonify(error="not found"), 404
+        if squad_of(conn, me) is not None:
+            return jsonify(result="in_squad")
+        # the gate: only ONE request can turn pending into accepted (and only while it is still alive)
+        cur = conn.execute("UPDATE squad_invites SET status = 'accepted', responded_at = ? "
+                           "WHERE id = ? AND status = 'pending' AND created_at > ?",
+                           (now, invite_id, now - SQUAD_INVITE_SECONDS))
+        if cur.rowcount != 1:
+            return jsonify(result="gone", reason="expired" if inv["status"] == "pending" else "answered")
+        try:
+            joined = conn.execute(
+                "INSERT INTO squad_members (squad_id, username, joined_date) "
+                "SELECT ?, ?, ? WHERE (SELECT COUNT(*) FROM squad_members WHERE squad_id = ?) < ?",
+                (inv["squad_id"], me, today_ist(), inv["squad_id"], SQUAD_MAX_MEMBERS)).rowcount
+        except sqlite3.IntegrityError:
+            conn.rollback()
+            return jsonify(result="in_squad")
+        if joined != 1:
+            conn.rollback()                                    # the squad filled up first: undo 'accepted'
+            conn.execute("UPDATE squad_invites SET status = 'declined', responded_at = ? WHERE id = ?",
+                         (now, invite_id))
+            return jsonify(result="full")
+        # I am in a squad now: my other open invites are moot
+        conn.execute("UPDATE squad_invites SET status = 'declined', responded_at = ? "
+                     "WHERE to_user = ? AND status = 'pending'", (now, me))
+        state = squad_payload(conn, me)
+    notify_squad_later(inv["squad_id"])
+    push_squad_invites(me)
+    return jsonify(result="accepted", state=state)
+
+
+@app.route("/api/squad/invites/<int:invite_id>/decline", methods=["POST"])
+@login_required
+def squad_invite_decline(invite_id):
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    me = session["username"]
+    with db() as conn:
+        inv = conn.execute("SELECT 1 FROM squad_invites WHERE id = ? AND to_user = ?", (invite_id, me)).fetchone()
+        if inv is None:
+            return jsonify(error="not found"), 404
+        conn.execute("UPDATE squad_invites SET status = 'declined', responded_at = ? "
+                     "WHERE id = ? AND status = 'pending'", (time.time(), invite_id))
+    push_squad_invites(me)
+    return jsonify(result="declined")
+
+
+@app.route("/api/squad/leave", methods=["POST"])
+@login_required
+def squad_leave():
+    """Leave your squad. The last member out closes it (its open invites go with it)."""
+    if not csrf_ok():
+        return jsonify(error="bad csrf token"), 400
+    me = session["username"]
+    with db() as conn:
+        sq = squad_of(conn, me)
+        if sq is None:
+            return jsonify(error="You are not in a squad."), 404
+        conn.execute("DELETE FROM squad_members WHERE username = ?", (me,))
+        left = conn.execute("SELECT COUNT(*) FROM squad_members WHERE squad_id = ?", (sq["id"],)).fetchone()[0]
+        if left == 0:
+            conn.execute("DELETE FROM squads WHERE id = ?", (sq["id"],))
+        state = squad_payload(conn, me)
+    if left:
+        notify_squad_later(sq["id"], extra=(me,))
+    return jsonify(ok=True, state=state)
 
 
 def seconds_until_reset():

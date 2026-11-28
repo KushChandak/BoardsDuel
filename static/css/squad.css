@@ -1,0 +1,159 @@
+/* squad.css  ->  static/css/squad.css   (linked from _nav.html)
+   The streak popup in the top bar and the squad invite cards. Uses the theme variables only,
+   so it follows Default / Light / Night like everything else. */
+
+/* the badge is a button now: same look, plus a hand cursor */
+button.streak-badge { cursor: pointer; -webkit-appearance: none; appearance: none; }
+button.streak-badge:hover { border-color: var(--border-strong); }
+button.streak-badge[aria-expanded="true"] { border-color: var(--accent); }
+
+.sq-pop {
+  position: fixed; z-index: 1100;
+  padding: 18px 18px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  box-shadow: 0 18px 44px rgba(var(--shadow-rgb), 0.55);
+  overflow-y: auto; overscroll-behavior: contain;
+  color: var(--text);
+  animation: sq-in 0.16s ease-out;
+  transform-origin: top right;
+}
+.sq-pop[hidden] { display: none; }
+.sq-pop:focus { outline: none; }
+@keyframes sq-in { from { opacity: 0; transform: translateY(-6px) scale(0.98); } }
+.sq-pop p { margin: 0; }
+
+/* ---- my streak ---- */
+.sq-me-top { display: flex; align-items: center; gap: 14px; }
+.sq-flame { flex: none; width: 46px; height: 46px; }
+.sq-flame svg { width: 100%; height: 100%; display: block; }
+.sq-flame .flame-outer { fill: var(--muted); }
+.sq-flame .flame-inner { fill: var(--surface); }
+.sq-flame.on .flame-outer { fill: #ff8a00; }
+.sq-flame.on .flame-inner { fill: #ffd54a; }
+.sq-flame.on { filter: drop-shadow(0 0 8px rgba(255, 138, 0, 0.55)); }
+.sq-big { font: 500 18px var(--font-display); color: var(--muted); }
+.sq-big b { font-size: 34px; font-weight: 700; color: var(--text); margin-right: 4px; font-variant-numeric: tabular-nums; }
+.sq-sub { margin-top: 2px !important; font-size: 14px; color: var(--muted); }
+
+.sq-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 16px; }
+.sq-day { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.sq-day small { font-size: 12px; color: var(--muted); }
+.sq-dot {
+  width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center;
+  border: 2px solid var(--border-strong);
+  background: transparent;
+}
+.sq-dot svg { width: 18px; height: 18px; fill: none; stroke: var(--bg); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.sq-day.done .sq-dot { background: var(--accent); border-color: var(--accent); }
+.sq-day.today .sq-dot { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.22); }
+.sq-day.today small { color: var(--text); font-weight: 600; }
+.sq-day.future .sq-dot { border-style: dashed; border-color: var(--border); }
+.sq-day.future small { opacity: 0.6; }
+
+.sq-sep { height: 1px; background: var(--border); margin: 18px -4px 16px; }
+
+/* ---- squad ---- */
+.sq-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sq-head h3 { margin: 0; font: 700 13px var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.sq-make {
+  min-height: 34px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  background: var(--accent); color: var(--bg); border: 0; font: 700 14px var(--font-display);
+}
+.sq-make:hover { filter: brightness(1.08); }
+.sq-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 12px 3px 8px; border-radius: 999px;
+  border: 1px solid var(--border); font: 700 16px var(--font-display); color: var(--muted); }
+.sq-chip-flame { width: 20px; height: 20px; display: block; }
+.sq-chip-flame svg { width: 100%; height: 100%; display: block; }
+.sq-chip-flame .flame-outer { fill: var(--muted); }
+.sq-chip-flame .flame-inner { fill: var(--surface); }
+.sq-chip.on { color: var(--text); }
+.sq-chip.on .flame-outer { fill: #ff8a00; }
+.sq-chip.on .flame-inner { fill: #ffd54a; }
+.sq-name {
+  margin: 2px 0 0 !important; text-align: left; color: var(--text);
+  font: 800 26px/1.15 var(--font-display); letter-spacing: -0.02em; overflow-wrap: anywhere;
+}
+
+.sq-members {
+  display: flex; gap: 12px; margin: 14px -4px 0; padding: 4px 4px 8px;
+  overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin;
+}
+.sq-mem { flex: none; width: 54px; display: flex; flex-direction: column; align-items: center; gap: 5px; scroll-snap-align: start; }
+.sq-mem small { width: 100%; text-align: center; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sq-ring { position: relative; width: 48px; height: 48px; border-radius: 50%; padding: 2px; border: 2px solid var(--border-strong); display: block; }
+.sq-ring .av { width: 100%; height: 100%; display: block; }
+.sq-mem.done .sq-ring { border-color: var(--good); }
+.sq-tick {
+  position: absolute; right: -4px; bottom: -4px; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--good); border: 2px solid var(--surface); display: grid; place-items: center;
+}
+.sq-tick svg { width: 12px; height: 12px; fill: none; stroke: var(--bg); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.sq-mem.pending .sq-ring { border-style: dashed; }
+.sq-mem.pending .av { opacity: 0.45; }
+
+.sq-plus {
+  flex: none; width: 48px; height: 48px; margin: 0 3px; border-radius: 50%; cursor: pointer;
+  display: grid; place-items: center; background: transparent; color: var(--muted);
+  border: 2px dashed var(--border-strong); align-self: flex-start;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.sq-plus svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.sq-plus:hover, .sq-plus:focus-visible { color: var(--accent); border-color: var(--accent); background: rgba(var(--accent-rgb), 0.08); outline: none; }
+
+.sq-status { margin-top: 6px !important; font-size: 14px; color: var(--muted); }
+.sq-flash { margin-top: 8px !important; font-size: 14px; color: var(--accent); overflow-wrap: anywhere; }
+.sq-leave { margin-top: 12px; padding: 0; background: none; border: 0; color: var(--muted); font: 500 13px var(--font-body, inherit); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.sq-leave:hover { color: var(--bad); }
+
+/* ---- create / invite form ---- */
+.sq-panel { margin-top: 16px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: rgba(var(--bg-rgb), 0.5); }
+.sq-label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.sq-panel .sq-label:not(:first-child) { margin-top: 12px; }
+/* "input.sq-input[type=text]" is on purpose: game.css has a global input[type="text"] rule (the big, spaced,
+   centred lobby-code look: letter-spacing .3em, 23px, width 7.5em) that beats a plain .sq-input class. */
+input.sq-input[type="text"] {
+  box-sizing: border-box; width: 100%; min-height: 42px; padding: 0 12px; border-radius: 10px;
+  background: var(--bg); color: var(--text); border: 1px solid var(--border-strong);
+  font: 400 16px var(--font-body, inherit);   /* 16px: phones don't zoom the page when the box is tapped */
+  letter-spacing: normal; text-align: left; text-transform: none;
+  font-kerning: normal;
+  text-rendering: optimizeLegibility;
+}
+input.sq-input[type="text"]:focus { outline: none; border-color: var(--accent); }
+.sq-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.sq-chips[hidden] { display: none; }
+.sq-pick { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 4px; border-radius: 999px; background: var(--bg); border: 1px solid var(--border-strong); font-size: 14px; }
+.sq-pick .av { flex: none; }
+.sq-pick button { width: 22px; height: 22px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.sq-pick button:hover { color: var(--bad); }
+.sq-results { margin-top: 8px; max-height: 190px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.sq-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 2px 8px; border-radius: 10px; background: transparent; border: 0; color: var(--text); cursor: pointer; text-align: left; font: 400 15px var(--font-body, inherit); }
+.sq-row:hover, .sq-row:focus-visible { background: rgba(var(--accent-rgb), 0.1); outline: none; }
+.sq-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sq-online { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--good); }
+.sq-add { flex: none; font-size: 13px; font-weight: 400; color: var(--accent); opacity: 0.85; }
+.sq-row:hover .sq-add, .sq-row:focus-visible .sq-add { opacity: 1; }
+.sq-none { padding: 8px; font-size: 14px; color: var(--muted); }
+.sq-msg { min-height: 0; margin-top: 8px !important; font-size: 14px; color: var(--bad); }
+.sq-msg:empty { display: none; }
+.sq-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.sq-actions .btn { min-height: 42px; padding: 0 10px; font-size: 16px; }
+
+/* ---- invite card + toast ---- */
+.sq-invite .invite-mark { background: var(--accent); }
+.sq-toast {
+  position: fixed; z-index: 1200; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%); max-width: calc(100vw - 32px);
+  padding: 12px 18px; border-radius: 999px; background: var(--surface); color: var(--text);
+  border: 1px solid var(--border-strong); box-shadow: 0 10px 28px rgba(var(--shadow-rgb), 0.5);
+  font: 600 15px var(--font-display); animation: sq-toast-in 0.2s ease-out; transition: opacity 0.3s;
+}
+.sq-toast.leaving { opacity: 0; }
+@keyframes sq-toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sq-pop, .sq-toast { animation: none; }
+}

@@ -709,3 +709,52 @@ CREATE TABLE IF NOT EXISTS feed_state (
   username TEXT PRIMARY KEY REFERENCES users(username) ON DELETE CASCADE,
   seen_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- ---------------------------------------------------------------- squad streak
+-- The popup behind the flame in the top bar. app.py creates these tables by itself at start-up
+-- (check_schema), so running init_db.py is not required; they are listed here so this file stays complete.
+-- The most members a squad may hold is SQUAD_MAX_MEMBERS in app.py (10 now), NOT a limit in this file,
+-- so making squads bigger later never needs a table change.
+
+-- One row per player per day they finished an activity (a duel, a practice run, a bot match...). It feeds
+-- the week calendar in the popup and the squad check. day is a YYYY-MM-DD date in IST, like last_active_date.
+CREATE TABLE IF NOT EXISTS activity_days (
+  username TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+  day      TEXT NOT NULL,
+  PRIMARY KEY (username, day)
+);
+
+-- A squad and its shared streak. last_complete_date is the last day every needed member played.
+CREATE TABLE IF NOT EXISTS squads (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  name               TEXT NOT NULL,
+  created_by         TEXT NOT NULL,
+  current_streak     INTEGER NOT NULL DEFAULT 0,
+  longest_streak     INTEGER NOT NULL DEFAULT 0,
+  last_complete_date TEXT,
+  created_at         TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Who is in which squad. username is UNIQUE: a player is in at most ONE squad. joined_date (IST) is how the
+-- app knows who a squad needs on a given day: only members who joined BEFORE that day.
+CREATE TABLE IF NOT EXISTS squad_members (
+  squad_id    INTEGER NOT NULL REFERENCES squads(id) ON DELETE CASCADE,
+  username    TEXT NOT NULL UNIQUE REFERENCES users(username) ON DELETE CASCADE,
+  joined_date TEXT NOT NULL,
+  PRIMARY KEY (squad_id, username)
+);
+
+-- "X invited you to a squad". created_at / responded_at are the server's time.time(). An unanswered invite
+-- stops counting after SQUAD_INVITE_SECONDS. The partial index allows only ONE open invite per squad and player.
+CREATE TABLE IF NOT EXISTS squad_invites (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  squad_id     INTEGER NOT NULL REFERENCES squads(id) ON DELETE CASCADE,
+  from_user    TEXT NOT NULL,
+  to_user      TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
+  status       TEXT NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending', 'accepted', 'declined', 'expired')),
+  created_at   REAL NOT NULL,
+  responded_at REAL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_squad_invite_open ON squad_invites(squad_id, to_user) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_squad_invite_to ON squad_invites(to_user, status);
