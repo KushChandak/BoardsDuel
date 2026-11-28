@@ -175,8 +175,8 @@ GOAL_DUEL = 15                  # questions solved in duels per day to fill the 
 GOAL_PRACTICE = 30              # questions solved in solo practice per day to fill the practice meter
 # XP paid ONCE per day when a goal stage is reached: stage 1 (target/3), stage 2 (2*target/3) and
 # stage 3 (the goal itself). Each list goes small -> big. It counts for the all-time and the weekly
-# league XP. The most a player can get per day is the sum: duel 70, solo 35.
-GOAL_STAGE_XP = {"duel": (10, 20, 40), "practice": (5, 10, 20)}
+# league XP. The most a player can get per day is the sum: duel 100, solo 65.
+GOAL_STAGE_XP = {"duel": (20, 30, 50), "practice": (15, 20, 30)}
 HEAT_WEEKS = 53                 # columns of the activity calendar (about one year)
 
 # Daily challenge: one question a day, the same for every player. The day changes at
@@ -417,6 +417,8 @@ GOAL_REWARD_SQL = ("CREATE TABLE IF NOT EXISTS goal_rewards ("
                    "xp INTEGER NOT NULL CHECK (xp >= 0), "
                    "paid_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
                    "UNIQUE (username, kind, day, stage))")
+# `seen` = 1 once the reward window ("Goal reached") was shown for that stage, so it pops up only the FIRST time.
+GOAL_REWARD_SEEN_SQL = "ALTER TABLE goal_rewards ADD COLUMN seen INTEGER NOT NULL DEFAULT 0"
 
 # The red flag on the result page: a player says a question (usually its answer key) is wrong.
 # Created here by itself like bot_xp / practice_xp, and also in database/schema.sql for init_db.py.
@@ -544,6 +546,9 @@ def check_schema():
         conn.execute(PRACTICE_CLEARED_SQL)  # and the one behind "Clear all" in the recent runs list
         conn.execute(DUEL_CLEARED_SQL)      # and the one behind "Clear all" in the recent duels list
         conn.execute(GOAL_REWARD_SQL)  # and the one that records daily goal-stage XP
+        if "seen" not in [r["name"] for r in conn.execute("PRAGMA table_info(goal_rewards)")]:
+            conn.execute(GOAL_REWARD_SEEN_SQL)                       # added by itself, no init_db.py needed
+            conn.execute("UPDATE goal_rewards SET seen = 1")         # rewards from before this feature do not pop up
         conn.execute(QUESTION_REPORTS_SQL)   # and the table behind the result page's red flag
         conn.execute("CREATE INDEX IF NOT EXISTS idx_qreports_status ON question_reports(status, id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_qreports_question ON question_reports(question_id)")
@@ -2164,6 +2169,8 @@ def result(code):
                                if nxt_now else None)
     with db() as conn:
         ratings = rating_summary(conn, me)       # one card per subject, for the "your ratings" list
+    for rt in ratings:                         # ladder bar segments for each subject (result.html)
+        rt["segments"] = elo_segments(rt["rating"], rt["rating"])
     if opponent == BOT_USERNAME:               # a bot match is not in duels: its XP is in bot_xp
         with db() as conn:
             paid = conn.execute("SELECT xp, xp_full FROM bot_xp WHERE lobby_id = ? AND username = ?",
@@ -3377,6 +3384,68 @@ def goals_api():
     """Today's goal meters; the home and practice pages call this to refresh theirs."""
     with db() as conn:
         return no_store(jsonify(goal_info(conn, session["username"])))
+
+
+@app.route("/api/goal-celebration")
+@login_required
+def goal_celebration_api():
+    """The goal stages of today (kind=duel|practice) that were paid but whose reward window was not
+    shown yet. Asking marks them as shown, so each stage pops up exactly once. The window shows the XP
+    that was just paid and the stats it moved: all-time XP and rank, league place and weekly XP, Elo."""
+    kind = request.args.get("kind", "duel")
+    if kind not in ("duel", "practice"):
+        kind = "duel"
+    me = session["username"]
+    today = today_ist()
+    with db() as conn:
+        rows = conn.execute("SELECT id, stage, xp FROM goal_rewards WHERE username = ? AND kind = ? AND day = ? "
+                            "AND seen = 0 ORDER BY stage", (me, kind, today)).fetchall()
+        if not rows:
+            return no_store(jsonify({"show": False}))
+        marks = ",".join("?" * len(rows))
+        cur = conn.execute(f"UPDATE goal_rewards SET seen = 1 WHERE seen = 0 AND id IN ({marks})",
+                           [r["id"] for r in rows])
+        if cur.rowcount != len(rows):          # another tab / request showed (some of) them first
+            return no_store(jsonify({"show": False}))
+        gained = sum(r["xp"] for r in rows)
+        stage = max(r["stage"] for r in rows)
+        league_tick(conn)
+        u = conn.execute("SELECT xp, league, league_xp FROM users WHERE username = ?", (me,)).fetchone()
+        xp_now, tier, lxp_now = u["xp"], u["league"], u["league_xp"]
+        xp_before, lxp_before = max(0, xp_now - gained), max(0, lxp_now - gained)
+        rank_now, rank_before = rank_of(conn, xp_now), rank_of(conn, xp_before)
+        lrank_now = conn.execute("SELECT COUNT(*) FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 "
+                                 "AND league_xp > ?", (tier, lxp_now)).fetchone()[0] + 1
+        lrank_before = conn.execute("SELECT COUNT(*) FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 "
+                                    "AND league_xp > ? AND username != ?", (tier, lxp_before, me)).fetchone()[0] + 1
+        lname = conn.execute("SELECT name FROM leagues WHERE tier = ?", (tier,)).fetchone()
+        elo = None
+        cards = [c for c in rating_summary(conn, me) if c["ranked"]]
+        if cards:
+            best = max(cards, key=lambda c: (c["tier"], c["rating"]))
+            elo = {"tier": best["tier"], "name": best["tier_name"], "subject": best["subject"].capitalize(),
+                   "rating": round(best["rating"]), "delta": 0}
+            last = conn.execute("SELECT host, host_elo_before, host_elo_after, guest_elo_before, guest_elo_after "
+                                "FROM duels WHERE (host = ? OR guest = ?) AND subject = ? "
+                                "AND host_elo_before IS NOT NULL ORDER BY id DESC LIMIT 1",
+                                (me, me, best["subject"])).fetchone()
+            if last and kind == "duel":
+                a, b = ((last["host_elo_before"], last["host_elo_after"]) if last["host"] == me
+                        else (last["guest_elo_before"], last["guest_elo_after"]))
+                elo["delta"] = round(b - a)
+        goal = goal_json(solved_per_day(conn, me, kind, today).get(today, 0),
+                         GOAL_DUEL if kind == "duel" else GOAL_PRACTICE, kind)
+    return no_store(jsonify({
+        "show": True, "kind": kind, "stage": stage, "stages": len(rows), "gained": gained,
+        "labels": (["Started", "On a roll", "Goal reached"] if kind == "duel"
+                   else ["Warmed up", "Locked in", "Goal reached"]),
+        "solved": goal["solved"], "target": goal["target"],
+        "xp": {"before": xp_before, "after": xp_now},
+        "rank": {"before": rank_before, "after": rank_now},
+        "league": {"name": lname["name"] if lname else "League", "tier": tier,
+                   "rank_before": lrank_before, "rank_after": lrank_now,
+                   "xp_before": lxp_before, "xp_after": lxp_now},
+        "elo": elo}))
 
 # Paste this into app.py, for example right after the practice() route.
 # The numbers on the page come from the settings at the top of app.py,

@@ -1,8 +1,10 @@
 /* Elo rank gallery (profile.html).
-   Clicking one of the three skill badges opens every Elo tier as a ring of hexagons: the player's
-   own tier starts in front, the tiers above it are tinted but still readable (so the climb is
-   visible), and dragging spins the ring. The subject name at the top is the only thing that changes
-   between the three badges.
+   Clicking one of the three skill badges opens every Elo tier as a row of hexagons: the player's
+   own tier starts in front at full size, the others are smaller the further they are, and as one is
+   brought to the front it grows while the previous one shrinks. The row stops at Aspirant and at
+   Master (it does not wrap). Tiers above the player's own are darkened and padlocked. Dragging
+   scrolls the row. The subject name at the top is the only thing that changes between the badges.
+   Ignores prefers-reduced-motion on purpose.
    The tier list and each subject's rating card come from #rgData (built in build_profile, app.py).
    This script only renders: it never sends anything to the server. */
 (function () {
@@ -28,6 +30,19 @@
   var badges = Array.prototype.slice.call(document.querySelectorAll(".elo-badge[data-rank-subject]"));
   if (!ring || !stage || !badges.length) return;
 
+  // A position:fixed box is measured from the nearest ancestor that has a transform, filter or
+  // animation (the profile cards have them), which pushed the gallery off-centre. Hanging it
+  // straight off <body> makes it always cover the viewport.
+  if (root.parentNode !== document.body) document.body.appendChild(root);
+
+  // The progress bar that replaces the wording under the tier name (built in buildBar).
+  var bar = document.createElement("div");
+  bar.className = "rg-bar";
+  bar.setAttribute("aria-hidden", "true");
+  readout.insertBefore(bar, noteEl);
+  noteEl.classList.add("rg-sr");           // the sentence stays for screen readers only
+  var segs = [];
+
   var N = ladder.length;
   var bySubject = {};
   subjects.forEach(function (s) { bySubject[s.subject] = s; });
@@ -38,16 +53,17 @@
   var card = null;          // the open subject's rating card
   var lastFocus = null;
   var items = [];           // {el, tier, index}
-  var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function mod(i, n) { return ((i % n) + n) % n; }
-  function wrap(d) {                       // shortest signed distance on the ring, in [-N/2, N/2]
-    d = mod(d, N);
-    return d > N / 2 ? d - N : d;
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function stepPx() {                      // horizontal distance between the front icon and its neighbour
+    var w = items.length ? items[0].el.offsetWidth : 0;
+    return (w || 220) * 0.86;
   }
-  function stepPx() {                      // horizontal distance between two icons
-    var w = stage.clientWidth || 600;
-    return Math.max(110, Math.min(230, w * 0.28));
+  function band(p) {                       // rubber band past either end of the ladder while dragging
+    if (p < 0) return p * 0.3;
+    if (p > N - 1) return N - 1 + (p - (N - 1)) * 0.3;
+    return p;
   }
 
   /* ---------- build the ring ---------- */
@@ -73,34 +89,58 @@
   function render() {
     var step = stepPx();
     items.forEach(function (it) {
-      var d = wrap(it.index - pos);
+      var d = it.index - pos;              // no wrap-around: Aspirant is the left end, Master the right end
       var ad = Math.abs(d);
-      var far = Math.min(ad, 2.2);
       var x = d * step;
-      var z = -far * step * 0.55;
-      var ry = -d * 18;
-      var sc = 1 - far * 0.13;
-      var op = 1 - far * 0.22;
+      // 1 at the front, ~0.55 for the neighbours, ~0.43 two away. Never above 1, so the SVG stays sharp.
+      var sc = 1 - 0.45 * Math.min(ad, 1) - 0.12 * clamp(ad - 1, 0, 1);
       var el = it.el;
-      el.style.transform = "translate(-50%,-50%) translateX(" + x.toFixed(1) + "px) translateZ(" +
-        z.toFixed(1) + "px) rotateY(" + ry.toFixed(1) + "deg) scale(" + sc.toFixed(3) + ")";
-      el.style.opacity = Math.max(0, op).toFixed(3);
+      el.style.transform = "translate(-50%,-50%) translateX(" + x.toFixed(1) + "px) scale(" + sc.toFixed(3) + ")";
+      el.style.opacity = clamp(1 - 0.12 * Math.max(0, ad - 1), 0, 1).toFixed(3);
       el.style.zIndex = String(1000 - Math.round(ad * 100));
       el.classList.toggle("rg-front", ad < 0.5);
       if (ad < 0.5) el.setAttribute("aria-current", "true");
       else el.removeAttribute("aria-current");
-      el.style.pointerEvents = ad > 2.4 ? "none" : "";
+      el.style.pointerEvents = ad > 3.2 ? "none" : "";
     });
-    readoutFor(Math.round(pos));
+    readoutFor(clamp(Math.round(pos), 0, N - 1));
+  }
+
+  /* ---------- progress bar: five tier segments, a marker where the player is ---------- */
+  function buildBar() {
+    var html = "";
+    segs = [];
+    if (!card.ranked) {                    // not ranked yet: one dot per rated duel needed
+      var total = card.games + card.to_go;
+      html = '<div class="rg-dots">';
+      for (var d = 0; d < total; d++) html += '<span class="' + (d < card.games ? "on" : "") + '"></span>';
+      bar.innerHTML = html + "</div>";
+      return;
+    }
+    var lows = ladder.map(function (t) { return t.low; });
+    var shownLow = [600].concat(lows.slice(1));                 // same ranges as the results page
+    var ends = lows.slice(1).concat([lows[N - 1] + 200]);
+    var mine = indexOfTier(card.tier), minePct = 0;
+    html = '<div class="rg-segs">';
+    for (var i = 0; i < N; i++) {
+      var pct = clamp((card.rating - shownLow[i]) / (ends[i] - shownLow[i]), 0, 1) * 100;
+      if (i === mine) minePct = pct;
+      html += '<span class="rg-seg el-' + ladder[i].tier + '"><i style="width:' + pct.toFixed(1) + '%"></i></span>';
+    }
+    html += '<span class="rg-pin el-' + card.tier + '" style="left:' + ((mine * 100 + minePct) / N).toFixed(2) + '%">' +
+            '<svg class="el-icon" viewBox="0 0 64 64"><use href="#el-' + card.tier + '"/></svg></span></div>';
+    bar.innerHTML = html;
+    segs = Array.prototype.slice.call(bar.querySelectorAll(".rg-seg"));
   }
 
   function readoutFor(index) {
-    var t = ladder[mod(index, N)];
+    var t = ladder[index];
     var ranked = !!(card && card.ranked);
     var mine = card ? (ranked ? card.tier : 1) : 1;
     var note;
 
     readout.className = "rg-readout el-" + t.tier;
+    for (var s = 0; s < segs.length; s++) segs[s].classList.toggle("view", s === index);   // the tier in front
     if (tierEl.textContent !== t.name) tierEl.textContent = t.name;
 
     if (!ranked) {
@@ -110,7 +150,7 @@
     } else if (t.tier < mine) {
       note = "Passed. This tier opens at <b>" + t.low + "</b> rating.";
     } else if (t.tier === mine) {
-      var next = ladder[mod(index, N) + 1];
+      var next = ladder[index + 1];
       note = "Your tier, at <b>" + card.rating + "</b> rating.";
       note += next
         ? " <b>" + Math.max(0, next.low - card.rating) + "</b> more to " + next.name + "."
@@ -138,7 +178,7 @@
 
   function animateTo(target) {
     cancel();
-    if (reduce) { pos = target; render(); return; }
+    target = clamp(target, 0, N - 1);
     var from = pos, start = 0;
     function tick(now) {
       if (!start) start = now;
@@ -168,6 +208,7 @@
 
     pos = indexOfTier(c.ranked ? c.tier : 1);
     updateLocks();
+    buildBar();
 
     root.hidden = false;
     document.body.classList.add("rg-lock");
@@ -239,7 +280,7 @@
     moved += Math.abs(dx);
     vel = -dx / step / dt;                       // ring positions per millisecond
     lastX = e.clientX; lastT = e.timeStamp;
-    pos = startPos - (e.clientX - startX) / step;
+    pos = band(startPos - (e.clientX - startX) / step);
     render();
   });
 
@@ -260,7 +301,7 @@
     }
     var extra = vel * 160;                       // a little momentum, capped so a flick cannot skip the whole ladder
     extra = Math.max(-2, Math.min(2, extra));
-    animateTo(Math.round(pos + extra));          // then snap to the nearest icon
+    animateTo(Math.round(clamp(pos, 0, N - 1) + extra));   // then snap to the nearest icon (stops at both ends)
   }
   stage.addEventListener("pointerup", endDrag);
   stage.addEventListener("pointercancel", endDrag);

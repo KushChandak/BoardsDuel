@@ -206,7 +206,17 @@
       btn.setAttribute("aria-expanded", open ? "true" : "false");
       btn.setAttribute("aria-label", open ? "Close menu" : "Open menu");
     }
-    btn.addEventListener("click", function () { setOpen(panel.classList.contains("closed")); });
+    btn.addEventListener("click", function () {
+      var opening = panel.classList.contains("closed");
+      setOpen(opening);
+      // little animation on the button (plays every time, whatever the motion settings say)
+      btn.classList.remove("mb-open", "mb-close");
+      void btn.offsetWidth;
+      btn.classList.add(opening ? "mb-open" : "mb-close");
+    });
+    btn.addEventListener("animationend", function (e) {
+      if (e.target === btn) btn.classList.remove("mb-open", "mb-close");
+    });
 
     // starting state, without playing the folding animation
     panel.classList.add("no-anim");
@@ -248,7 +258,7 @@
 
     // 2) arriving: start the line at the old place and let it crawl to the new one.
     //    It starts slowly and speeds up the closer it gets, then stops dead on the option (like a click).
-    //    Fast: about 0.18s for one option, 0.34s at most. The longer the trip, the longer it takes.
+    //    Very fast: about 0.1s for one option, 0.18s at most. The longer the trip, the longer it takes.
     //    It does NOT look at "reduce motion": it is one small line, and it is the only thing that shows
     //    where you came from. (To respect that setting again, add this line below:
     //    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return; )
@@ -264,7 +274,7 @@
     if (Math.abs(dy) < 1 && Math.abs(grow - 1) < 0.01) return;     // same option (e.g. League -> All time)
     var pitch = cur.offsetHeight + (parseFloat(getComputedStyle(links).rowGap) || 0);   // one option down
     var steps = Math.max(1, Math.abs(dy) / pitch);
-    var ms = Math.min(340, Math.round(130 + 50 * steps));
+    var ms = Math.min(180, Math.round(70 + 28 * steps));
     try {
       cur.animate(
         [{ transform: "translateY(" + dy + "px) scaleY(" + grow + ")" }, { transform: "none" }],

@@ -2,6 +2,7 @@
    Home:     {% with g=goal.duel, href=... %}{% include "_goal_stages.html" %}{% endwith %}
    Practice: {% with kind='practice', g=goal.practice, watch='setupScreen', href=... %}{% include "_goal_stages.html" %}{% endwith %}
    kind:  'duel' (default) or 'practice'      watch: id of a screen to refresh when it is shown again (optional)
+   When a stage was reached and its XP paid for the first time, a blurred "Goal reached" window counts the XP up (see goal_celebration_api in app.py).
    Bubbles sit at target/3, 2*target/3 and target (5, 10, 15 questions for the duel goal, 10, 20, 30 for practice). #}
 {% set kind = kind|default('duel') %}
 {% set watch = watch|default('') %}
@@ -55,6 +56,47 @@
     <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>
   </span>
 </a>
+<style>
+  /* Goal reward window: the page behind is blurred hard, the window itself is frosted glass, not a solid box. */
+  .gr-back { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: 20px;
+    background: rgba(var(--bg-rgb), .38); -webkit-backdrop-filter: blur(34px) saturate(1.3); backdrop-filter: blur(34px) saturate(1.3);
+    opacity: 0; transition: opacity .45s ease; }
+  .gr-back.in { opacity: 1; }
+  .gr-win { position: relative; width: min(420px, 100%); max-height: calc(100vh - 40px); overflow: auto; text-align: center;
+    padding: 30px 26px 24px; border-radius: 30px; color: var(--text);
+    background: rgba(var(--bg-rgb), .42); border: 1px solid rgba(255, 255, 255, .14);
+    -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+    box-shadow: 0 30px 90px rgba(var(--shadow-rgb), .35);
+    transform: translateY(26px) scale(.93); opacity: 0; transition: transform .6s cubic-bezier(.2, 1.1, .3, 1), opacity .45s ease; }
+  .gr-back.in .gr-win { transform: none; opacity: 1; }
+  .gr-eyebrow { font: 600 12px/1 var(--font-body); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .gr-badge { width: 74px; height: 74px; margin: 16px auto 4px; display: grid; place-items: center; border-radius: 50%;
+    color: var(--on-medal); background: var(--accent); animation: gr-pop .8s cubic-bezier(.2, 1.4, .4, 1) both .15s; position: relative; }
+  .gr-badge::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; border: 2px solid var(--accent); opacity: 0; animation: gr-ring 1.6s ease-out .5s 2; }
+  .gr-badge svg { width: 36px; height: 36px; }
+  .gr-title { margin: 14px 0 0; font: 700 22px/1.2 var(--font-display); }
+  .gr-xp { margin: 6px 0 2px; font: 700 64px/1.05 var(--font-display); color: var(--accent); font-variant-numeric: tabular-nums; }
+  .gr-xp small { font-size: 26px; margin-left: 6px; color: var(--muted); font-weight: 500; }
+  .gr-xp.pulse { animation: gr-bump .5s cubic-bezier(.2, 1.4, .4, 1); }
+  .gr-sub { margin: 0; color: var(--muted); font-size: 14px; }
+  .gr-stats { margin: 22px 0 0; display: grid; gap: 2px; text-align: left; }
+  .gr-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 4px;
+    border-top: 1px solid rgba(255, 255, 255, .1); opacity: 0; transform: translateY(10px); animation: gr-rise .5s ease forwards; }
+  .gr-row:first-child { border-top: 0; }
+  .gr-lab { font-size: 13px; color: var(--muted); }
+  .gr-lab b { display: block; color: var(--text); font: 600 15px/1.3 var(--font-body); }
+  .gr-val { font: 700 22px/1 var(--font-display); font-variant-numeric: tabular-nums; text-align: right; }
+  .gr-val em { display: block; margin-top: 4px; font: 600 12px/1 var(--font-body); font-style: normal; color: var(--good); }
+  .gr-val em.flat { color: var(--muted); }
+  .gr-btn { margin-top: 20px; width: 100%; padding: 13px 18px; border: 0; border-radius: 16px; cursor: pointer;
+    font: 700 15px/1 var(--font-body); color: var(--on-medal); background: var(--accent); }
+  .gr-btn:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+  body.gr-open { overflow: hidden; }
+  @keyframes gr-pop { 0% { transform: scale(0) rotate(-25deg); } 100% { transform: scale(1) rotate(0); } }
+  @keyframes gr-ring { 0% { transform: scale(.8); opacity: .7; } 100% { transform: scale(1.7); opacity: 0; } }
+  @keyframes gr-bump { 0% { transform: scale(1); } 40% { transform: scale(1.14); } 100% { transform: scale(1); } }
+  @keyframes gr-rise { to { opacity: 1; transform: none; } }
+</style>
 <script>
 (function () {
   var el = document.getElementById("goalStages");
@@ -73,19 +115,105 @@
     marks.forEach(function (m) { m.classList.toggle("on", g.solved >= +m.getAttribute("data-q")); });
     el.setAttribute("aria-label", name + " goal: " + g.solved + " of " + g.target + " questions solved today. Open your activity calendar.");
   }
+
+  // ---- reward window: first time a stage is reached (asked on load and whenever the meter is refreshed) ----
+  var busy = false, open = false;
+  var ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0V4Z"/><path d="M8 6H5v1.5C5 9.5 6.4 10.6 8.4 10.8M16 6h3v1.5c0 2-1.4 3.1-3.4 3.3"/><path d="M12 13v4M8.5 20h7M10 17h4v3h-4z"/></svg>';
+  function esc(t) { var d = document.createElement("div"); d.textContent = t; return d.innerHTML; }
+  // counts a number up (or down) in front of the player; always animates
+  function count(node, from, to, ms, fmt, done) {
+    var t0 = null;
+    function step(t) {
+      if (t0 === null) t0 = t;
+      var k = Math.min(1, (t - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+      node.textContent = fmt(Math.round(from + (to - from) * e));
+      if (k < 1) requestAnimationFrame(step); else if (done) done();
+    }
+    requestAnimationFrame(step);
+  }
+  function celebrate(d) {
+    open = true;
+    var rows = [];
+    rows.push({ lab: "Total XP", from: d.xp.before, to: d.xp.after, fmt: function (n) { return n; }, delta: "+" + d.gained + " XP", good: true });
+    if (d.rank.after && d.rank.before && d.rank.after < d.rank.before)
+      rows.push({ lab: "Overall rank", from: d.rank.before, to: d.rank.after, fmt: function (n) { return "#" + n; }, delta: "up " + (d.rank.before - d.rank.after), good: true });
+    var lg = d.league, up = lg.rank_after < lg.rank_before;
+    rows.push({ lab: lg.name + " League place", from: lg.rank_before, to: lg.rank_after, fmt: function (n) { return "#" + n; },
+      delta: up ? "up " + (lg.rank_before - lg.rank_after) : "holding", good: up });
+    rows.push({ lab: "XP this week", from: lg.xp_before, to: lg.xp_after, fmt: function (n) { return n; }, delta: "+" + d.gained, good: true });
+    if (d.elo) rows.push({ lab: "Elo \u00b7 " + d.elo.subject, sub: d.elo.name, from: d.elo.rating - Math.max(0, d.elo.delta), to: d.elo.rating,
+      fmt: function (n) { return n; }, delta: d.elo.delta > 0 ? "+" + d.elo.delta + " last duel" : "", good: d.elo.delta > 0 });
+    rows.push({ lab: (d.kind === "duel" ? "Duel" : "Solo") + " goal", from: Math.max(0, d.solved - 0), to: d.solved,
+      fmt: function (n) { return n + " / " + d.target; }, delta: "", good: false, still: true });
+
+    var back = document.createElement("div");
+    back.className = "gr-back";
+    back.setAttribute("role", "dialog"); back.setAttribute("aria-modal", "true"); back.setAttribute("aria-label", "Daily goal reward");
+    back.innerHTML =
+      '<div class="gr-win">' +
+        '<div class="gr-eyebrow">' + (d.kind === "duel" ? "Duel" : "Solo") + ' daily goal</div>' +
+        '<div class="gr-badge">' + ICON + '</div>' +
+        '<h2 class="gr-title">' + esc(d.labels[d.stage - 1]) + '!</h2>' +
+        '<div class="gr-xp" aria-live="polite"><span id="grXp">0</span><small>XP</small></div>' +
+        '<p class="gr-sub">' + d.solved + ' of ' + d.target + ' questions solved today</p>' +
+        '<div class="gr-stats">' +
+          rows.map(function (r, i) {
+            return '<div class="gr-row" style="animation-delay:' + (0.5 + i * 0.16) + 's"><span class="gr-lab"><b>' + esc(r.sub || r.lab) + '</b>' + (r.sub ? esc(r.lab) : '') + '</span>' +
+                   '<span class="gr-val"><span data-gr="' + i + '">' + esc(String(r.fmt(r.from))) + '</span>' + (r.delta ? '<em class="' + (r.good ? '' : 'flat') + '">' + (r.good ? "\u25B2 " : "") + esc(r.delta) + '</em>' : '') + '</span></div>';
+          }).join("") +
+        '</div>' +
+        '<button type="button" class="gr-btn">Continue</button>' +
+      '</div>';
+    document.body.appendChild(back);
+    document.body.classList.add("gr-open");
+    var btn = back.querySelector(".gr-btn");
+    function close() {
+      document.removeEventListener("keydown", onKey);
+      back.classList.remove("in");
+      setTimeout(function () { back.remove(); document.body.classList.remove("gr-open"); open = false; }, 450);
+    }
+    function onKey(e) { if (e.key === "Escape" || e.key === "Enter") close(); }
+    document.addEventListener("keydown", onKey);
+    btn.addEventListener("click", close);
+    back.addEventListener("click", function (e) { if (e.target === back) close(); });
+    requestAnimationFrame(function () { requestAnimationFrame(function () { back.classList.add("in"); btn.focus({ preventScroll: true }); }); });
+
+    // the big counter: 0 -> XP just earned, live
+    var big = back.querySelector("#grXp");
+    setTimeout(function () {
+      count(big, 0, d.gained, 1700, String, function () {
+        var box = big.parentNode; box.classList.add("pulse");
+      });
+      rows.forEach(function (r, i) {
+        if (r.still) return;
+        count(back.querySelector('[data-gr="' + i + '"]'), r.from, r.to, 1700, r.fmt);
+      });
+    }, 350);
+  }
+  function checkReward() {
+    if (busy || open) return;
+    busy = true;
+    fetch("{{ url_for('goal_celebration_api') }}?kind=" + encodeURIComponent(kind), { credentials: "same-origin", cache: "no-store", headers: { "Accept": "application/json" } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) { if (d && d.show) { refresh(); celebrate(d); } })
+      .catch(function () {})
+      .then(function () { busy = false; });
+  }
   function refresh() {
     fetch("{{ url_for('goals_api') }}", { credentials: "same-origin", cache: "no-store", headers: { "Accept": "application/json" } })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) { if (d && d[kind]) apply(d[kind]); })
       .catch(function () {});
   }
+  function refreshAndCheck() { refresh(); checkReward(); }
   // coming back with the Back button, or to a tab left open: show today's numbers
-  window.addEventListener("pageshow", function (e) { if (e.persisted) refresh(); });
-  document.addEventListener("visibilitychange", function () { if (!document.hidden) refresh(); });
+  window.addEventListener("pageshow", function (e) { if (e.persisted) refreshAndCheck(); });
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) refreshAndCheck(); });
+  checkReward();   // first load of the page
   // practice page: its script shows the setup screen again after a run, so refresh then
   var watch = document.getElementById(el.getAttribute("data-watch") || "");
   if (watch && window.MutationObserver) {
-    new MutationObserver(function () { if (!watch.hidden) refresh(); }).observe(watch, { attributes: true, attributeFilter: ["hidden"] });
+    new MutationObserver(function () { if (!watch.hidden) refreshAndCheck(); }).observe(watch, { attributes: true, attributeFilter: ["hidden"] });
   }
 })();
 </script>
