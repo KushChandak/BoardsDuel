@@ -93,7 +93,8 @@ FOLLOWS_PER_PAGE = 20      # rows per page on the followers / following lists
 # Quick reactions (presets only, no free text). Keys must match data-react in duel.html.
 REACTION_KEYS = {
     "thumbs", "fire", "cool", "wow", "sweat", "clap",
-    "gg", "gl", "nice", "know", "tough", "oops",
+    "gg", "skip", "skipit", "nice", "know", "idea", "tough", "fast", "how", "bad",
+    "yes", "no",
 }
 REACTION_COOLDOWN = 2        # seconds between reactions from one player
 REACTION_MAX_PER_DUEL = 30   # per player, so nobody can spam a whole duel
@@ -1304,9 +1305,10 @@ def repeat_factor(earlier):
 def pay_bot_duel(conn, d, winner, reason):
     """A bot match pays REDUCED XP: the normal formula (win / draw + XP_PER_CORRECT per correct
     answer) times BOT_XP_FACTOR, and never more than BOT_XP_DAILY_CAP in 24 hours. It counts for the
-    all-time XP only, not the weekly league XP. The match is not saved in the duels history, so
-    win rate, the activity graph and the leaderboard duel stats are untouched; bot_xp keeps what was
-    paid (for the daily cap and the result page). The bot itself never gets XP."""
+    all-time XP and for this week's league XP, like a normal duel. The match is not saved in the
+    duels history, so win rate, the activity graph and the leaderboard duel stats are untouched;
+    bot_xp keeps what was paid (for the daily cap and the result page). The bot itself never gets
+    XP."""
     human = d["host_id"] if d["guest_id"] == BOT_USERNAME else d["guest_id"]
     if human == BOT_USERNAME:
         return
@@ -3348,10 +3350,7 @@ def practice_bot():
         code = open_bot_duel(conn, session["username"])
     if code:
         return redirect(url_for("duel", code=code))
-    return render_template("practice_bot.html", username=session["username"],
-                           min_questions=MIN_QUESTIONS, max_questions=MAX_QUESTIONS,
-                           lock_seconds=QUESTION_LOCK_SECONDS,
-                           lockout_seconds=WRONG_ANSWER_LOCKOUT_SECONDS)
+    return render_template("practice_bot.html", username=session["username"])
 
 
 @app.route("/notebook")
