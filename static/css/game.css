@@ -985,6 +985,7 @@ td.draw { color: var(--muted); font-weight: 600; }
 .arc.win  { --c: var(--win);  --on: var(--on-win); }
 .arc.draw { --c: var(--draw); --on: var(--on-draw); }
 .arc.loss { --c: var(--loss); --on: var(--on-loss); }
+.arc.none { --c: #8a93a8; --on: #ffffff; }
 .arc text {
   fill: var(--on);
   font: 700 6.6px var(--font-display);       /* px here = svg units: 6.6 units is about 20px on screen */
@@ -998,14 +999,16 @@ td.draw { color: var(--muted); font-weight: 600; }
 /* hovered slice eases out along its own middle angle (--a); the other slices dim */
 .ring:has(.hit.win:hover)  .arc.win,
 .ring:has(.hit.draw:hover) .arc.draw,
-.ring:has(.hit.loss:hover) .arc.loss {
+.ring:has(.hit.loss:hover) .arc.loss,
+.ring:has(.hit.none:hover) .arc.none {
   /* scale about the ring's centre (50, 50): the slice stays a part of the ring and grows evenly along its whole length */
   transform: translate(50px, 50px) scale(1.07) translate(-50px, -50px);
   filter: drop-shadow(0 3px 6px rgba(var(--shadow-rgb), 0.6));
 }
 .ring:has(.hit.win:hover)  .arc:not(.win),
 .ring:has(.hit.draw:hover) .arc:not(.draw),
-.ring:has(.hit.loss:hover) .arc:not(.loss) { filter: brightness(0.55); }   /* not opacity: that would show the overlap between slices */
+.ring:has(.hit.loss:hover) .arc:not(.loss),
+.ring:has(.hit.none:hover) .arc:not(.none) { filter: brightness(0.55); }   /* not opacity: that would show the overlap between slices */
 @media (prefers-reduced-motion: reduce) { .arc { transition: none; } }
 
 .side { display: flex; flex-direction: column; gap: 20px; min-width: 260px; max-width: 380px; }
@@ -1023,6 +1026,7 @@ td.draw { color: var(--muted); font-weight: 600; }
 .legend .win  { --c: var(--win); }
 .legend .draw { --c: var(--draw); }
 .legend .loss { --c: var(--loss); }
+.legend .none { --c: #8a93a8; }
 .legend .lbl { color: var(--muted); }
 .legend .num { font-family: var(--font-display); font-weight: 700; font-size: 26px; }
 .legend .pct { text-align: right; font-size: 21px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -1693,6 +1697,8 @@ html.theme-fade .theme-toggle svg { animation: tt-pop .5s cubic-bezier(.3, 1.4, 
   width: 92px; height: 92px; margin: 4px 0 2px;
   filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--bc) 55%, transparent));
 }
+.elo-badge.el-4 .elo-badge-icon { margin-top: 6px; margin-bottom: 4px; }
+.elo-badge.el-5 .elo-badge-icon { margin-top: 22px; margin-bottom: 8px; }
 .elo-badge-tier { font-family: var(--font-display); font-size: 24px; line-height: 1.15; color: var(--bc); }
 .elo-badge-rating { color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
 .elo-badge-rating b { color: var(--text); font-size: 17px; font-weight: 700; }

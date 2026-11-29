@@ -5,6 +5,7 @@
 (function () {
   var ease = function (t) { return 1 - Math.pow(1 - t, 4); };      // fast start, long slow finish
   function fmt(n, sign) { n = Math.round(n); return (sign && n > 0 ? "+" : "") + n; }
+  function endText(n, sign) { return sign && Math.round(n) === 0 ? "+0" : fmt(n, sign); }   // a zero change reads "+0"
   function clamp(lo, v, hi) { return Math.max(lo, Math.min(hi, v)); }
 
   // when does this element's block finish fading in? (its --d plus the fade time)
@@ -28,13 +29,31 @@
     });
   }
 
+  // XP earned and the Elo change: when it is exactly 0 the number punches toward you and settles back,
+  // so "nothing gained" is something you see, not just a 0. (A rating LOSS does not animate.)
+  function isGain(el) { return el.id === "xpNum" || el.classList.contains("rs-delta"); }
+  function slam(el) {
+    el.classList.remove("rs-nogain");
+    void el.offsetWidth;                      // restart the animation if it already ran
+    el.classList.add("rs-nogain");
+  }
+  function nudge(el) {
+    slam(el.closest(".rs-xpbig") || el.closest(".rs-elorow") || el);       // "+0 XP" / the rating and its change move as one
+  }
+
   document.querySelectorAll("[data-count]").forEach(function (el) {
     var to = +el.dataset.count, from = el.dataset.from === undefined ? 0 : +el.dataset.from, sign = !!el.dataset.sign;
-    if (from === to) { el.textContent = fmt(to, sign); return; }
+    var flat = isGain(el) && to === 0;
+    if (from === to) {
+      el.textContent = endText(to, sign);
+      if (flat) setTimeout(function () { nudge(el); }, startAt(el, el.dataset.delay) + 250);
+      return;
+    }
     var dur = el.closest(".rs-elo") ? eloDur : clamp(700, 600 + Math.abs(to - from) * 20, 1900);
     el.textContent = fmt(from, sign);
     setTimeout(function () {
-      run(dur, function (e) { el.textContent = fmt(from + (to - from) * e, sign); }, function () { el.textContent = fmt(to, sign); });
+      run(dur, function (e) { el.textContent = fmt(from + (to - from) * e, sign); },
+          function () { el.textContent = endText(to, sign); if (flat) nudge(el); });
     }, startAt(el, el.dataset.delay));
   });
 

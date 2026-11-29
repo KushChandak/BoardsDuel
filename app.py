@@ -648,6 +648,26 @@ def check_schema():
         q_cols = [r["name"] for r in conn.execute("PRAGMA table_info(questions)")]
         flag_cols = [r["name"] for r in conn.execute("PRAGMA table_info(cheat_flags)")]
         user_cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)")]
+        ps_cols = [r["name"] for r in conn.execute("PRAGMA table_info(practice_sessions)")]
+        if ps_cols and "unopened_count" not in ps_cols:   # added by itself, no init_db.py needed
+            conn.execute("ALTER TABLE practice_sessions ADD COLUMN unopened_count INTEGER NOT NULL DEFAULT 0")
+        pa_cols = [r["name"] for r in conn.execute("PRAGMA table_info(practice_answers)")]
+        if pa_cols and "opened" not in pa_cols:      # added by itself, no init_db.py needed
+            conn.execute("ALTER TABLE practice_answers ADD COLUMN opened INTEGER NOT NULL DEFAULT 0")
+            conn.execute("UPDATE practice_answers SET opened = 1")   # runs from before this: unchanged
+        # One-time fix for runs finished before "opened" was tracked: an unanswered question with 0 seconds
+        # on it was never opened (time is saved whenever you leave a question). Then the counts are redone.
+        conn.execute("CREATE TABLE IF NOT EXISTS schema_flags (name TEXT PRIMARY KEY)")
+        if not conn.execute("SELECT 1 FROM schema_flags WHERE name = 'practice_unopened_backfill'").fetchone():
+            conn.execute("UPDATE practice_answers SET opened = 0 WHERE choice IS NULL AND time_spent = 0 "
+                         "AND session_id IN (SELECT id FROM practice_sessions WHERE status = 'finished')")
+            conn.execute("""UPDATE practice_sessions SET
+                   skipped_count = (SELECT COUNT(*) FROM practice_answers pa
+                                    WHERE pa.session_id = practice_sessions.id AND pa.choice IS NULL AND pa.opened = 1),
+                   unopened_count = (SELECT COUNT(*) FROM practice_answers pa
+                                     WHERE pa.session_id = practice_sessions.id AND pa.choice IS NULL AND pa.opened = 0)
+                   WHERE status = 'finished'""")
+            conn.execute("INSERT INTO schema_flags (name) VALUES ('practice_unopened_backfill')")
         tables = [r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
         no_grade = (conn.execute("SELECT COUNT(*) FROM questions WHERE grade IS NULL").fetchone()[0]
                     if "grade" in q_cols else 0)
@@ -2474,6 +2494,7 @@ def build_practice(conn, username):
                   COALESCE(SUM(correct_count), 0) AS correct,
                   COALESCE(SUM(wrong_count), 0) AS wrong,
                   COALESCE(SUM(skipped_count), 0) AS skipped,
+                  COALESCE(SUM(unopened_count), 0) AS unopened,
                   MAX(score) AS best_score
            FROM practice_sessions WHERE username = ? AND status = 'finished'""",
         (username,)).fetchone()
@@ -2485,7 +2506,7 @@ def build_practice(conn, username):
                                     WHERE c.username = ps.username), 0)
            ORDER BY ps.id DESC LIMIT ?""", (username, PRACTICE_HISTORY)).fetchall()
     return {"runs": st["runs"], "correct": st["correct"], "wrong": st["wrong"],
-            "skipped": st["skipped"], "best_score": st["best_score"],
+            "skipped": st["skipped"], "unopened": st["unopened"], "best_score": st["best_score"],
             "history": [dict(practice_summary(r, xp=r["xp"], xp_full=r["xp_full"]),
                              date=r["created_at"][:10]) for r in rows]}
 
@@ -2579,7 +2600,7 @@ def build_activity(conn, username):
     works out Day / Week / Month and the line graph from these (t = unix seconds, UTC).
     Duel: r = W / D / L, c = questions this player WON (points scored, from host_score /
     guest_score; not "answers that were correct", which can differ), n = questions in the duel.
-    Practice run: c / w / s = correct / wrong / skipped questions."""
+    Practice run: c / w / s / u = correct / wrong / skipped / not-opened questions."""
     duels = []
     for d in conn.execute(
             """SELECT CAST(strftime('%s', finished_at) AS INTEGER) AS t, host, winner,
@@ -2590,9 +2611,10 @@ def build_activity(conn, username):
                       "r": "D" if d["winner"] is None else ("W" if d["winner"] == username else "L"),
                       "c": d["host_score"] if d["host"] == username else d["guest_score"],
                       "n": d["num_questions"]})
-    runs = [{"t": int(s["finished_at"]), "c": s["correct_count"], "w": s["wrong_count"], "s": s["skipped_count"]}
+    runs = [{"t": int(s["finished_at"]), "c": s["correct_count"], "w": s["wrong_count"], "s": s["skipped_count"],
+             "u": s["unopened_count"]}
             for s in conn.execute(
-                """SELECT finished_at, correct_count, wrong_count, skipped_count FROM practice_sessions
+                """SELECT finished_at, correct_count, wrong_count, skipped_count, unopened_count FROM practice_sessions
                    WHERE username = ? AND status = 'finished' ORDER BY id DESC LIMIT ?""",
                 (username, ACTIVITY_LIMIT))]
     return {"duels": duels[::-1], "practice": runs[::-1]}
@@ -3591,16 +3613,17 @@ def finish_practice(conn, s, reason):
     t = conn.execute(
         """SELECT COALESCE(SUM(is_correct = 1), 0) AS n_correct,
                   COALESCE(SUM(is_correct = 0), 0) AS n_wrong,
-                  COALESCE(SUM(choice IS NULL), 0) AS n_skipped
+                  COALESCE(SUM(choice IS NULL AND opened = 1), 0) AS n_skipped,
+                  COALESCE(SUM(choice IS NULL AND opened = 0), 0) AS n_unopened
            FROM practice_answers WHERE session_id = ?""", (s["id"],)).fetchone()
     score = t["n_correct"] * PRACTICE_MARKS_CORRECT + t["n_wrong"] * PRACTICE_MARKS_WRONG
     conn.execute(
         """UPDATE practice_sessions
            SET status = 'finished', finish_reason = ?, finished_at = ?,
-               correct_count = ?, wrong_count = ?, skipped_count = ?, score = ?
+               correct_count = ?, wrong_count = ?, skipped_count = ?, unopened_count = ?, score = ?
            WHERE id = ? AND status = 'active'""",
         (reason, min(time.time(), s["ends_at"]), t["n_correct"], t["n_wrong"],
-         t["n_skipped"], score, s["id"]))
+         t["n_skipped"], t["n_unopened"], score, s["id"]))
     s = conn.execute("SELECT * FROM practice_sessions WHERE id = ?", (s["id"],)).fetchone()
     pay_practice_xp(conn, s)        # (does nothing the second time: the row is already there)
     pay_goal_stages(conn, s["username"], "practice")   # daily goal stages, if this run reached one
@@ -3621,7 +3644,7 @@ def practice_summary(s, xp=None, xp_full=None):
            "subject": s["subject"], "syllabus": s["syllabus"], "chapter": s["chapter"],
            "num_questions": s["num_questions"], "time_limit": s["time_limit"],
            "correct": s["correct_count"], "wrong": s["wrong_count"],
-           "skipped": s["skipped_count"], "score": s["score"],
+           "skipped": s["skipped_count"], "unopened": s["unopened_count"], "score": s["score"],
            "max_score": s["num_questions"] * PRACTICE_MARKS_CORRECT,
            "seconds_used": (round(s["finished_at"] - s["started_at"])
                             if s["finished_at"] is not None else None)}
@@ -3977,10 +4000,29 @@ def practice_answer(sid):
         else:
             is_correct, answered_at = int(choice == row["correct_option"]), time.time()
         conn.execute(
-            "UPDATE practice_answers SET choice = ?, is_correct = ?, answered_at = ?, "
+            "UPDATE practice_answers SET choice = ?, is_correct = ?, answered_at = ?, opened = 1, "
             "time_spent = time_spent + ? WHERE id = ?",
             (choice, is_correct, answered_at, max(0.0, min(float(spent), float(s["time_limit"]))),
              row["id"]))
+        return jsonify(result="saved")
+
+
+@app.route("/api/practice/<int:sid>/open", methods=["POST"])
+@login_required
+def practice_open(sid):
+    """Mark a question as opened (it was on screen at least once). Only opened questions that are
+    left without an answer count as skipped; a question never opened is not counted at all."""
+    data = request.get_json(silent=True) or {}
+    position = data.get("position")
+    if not int_in_range(position, 1, PRACTICE_MAX_QUESTIONS):
+        return jsonify(error="bad request"), 400
+    with db() as conn:
+        s = my_practice(conn, sid)
+        s = close_if_over(conn, s)
+        if s["status"] != "active":
+            return jsonify(result="closed")
+        conn.execute("UPDATE practice_answers SET opened = 1 WHERE session_id = ? AND position = ?",
+                     (sid, position))
         return jsonify(result="saved")
 
 
@@ -4008,7 +4050,7 @@ def practice_result(sid):
         if s["status"] == "active":
             return jsonify(result="active")
         rows = conn.execute(
-            """SELECT pa.position, pa.choice, pa.is_correct, pa.time_spent, pa.question_id,
+            """SELECT pa.position, pa.choice, pa.is_correct, pa.time_spent, pa.question_id, pa.opened,
                       q.image_path, q.correct_option, q.chapter,
                       EXISTS (SELECT 1 FROM notebook_entries n
                               WHERE n.username = ? AND n.question_id = pa.question_id) AS bookmarked
@@ -4019,7 +4061,7 @@ def practice_result(sid):
                    "image": url_for("static", filename=r["image_path"]),
                    "chapter": r["chapter"], "your_choice": r["choice"],
                    "correct": r["correct_option"],
-                   "status": ("skipped" if r["choice"] is None
+                   "status": (("skipped" if r["opened"] else "unopened") if r["choice"] is None
                               else "correct" if r["is_correct"] else "wrong"),
                    "time_spent": round(r["time_spent"], 1)} for r in rows]
         xp, xp_full = practice_xp_paid(conn, sid)
@@ -6131,6 +6173,7 @@ def admin_player(username):
             (username,)).fetchone()[0]
         actions = conn.execute("SELECT admin, action, reason, created_at FROM admin_log "
                                "WHERE target = ? ORDER BY id DESC LIMIT 20", (username,)).fetchall()
+        ratings = rating_summary(conn, username) if user is not None else []
         # raw counts: admins see every follow, including ones with banned players
         follows = {"followers": conn.execute("SELECT COUNT(*) FROM follows WHERE followee = ?",
                                              (username,)).fetchone()[0],
@@ -6141,7 +6184,61 @@ def admin_player(username):
                            speed=speed, fast_seconds=FAST_SECONDS, duels=duels, flags=flags,
                            flag_counts=flag_counts, status=status, statuses=FLAG_STATUSES,
                            reports_made=reports_made, reports_made_total=reports_made_total,
-                           actions=actions, is_me=username == session["username"])
+                           actions=actions, is_me=username == session["username"],
+                           ratings=ratings,
+                           subjects=SUBJECTS, elo_floor=ELO_FLOOR)
+
+
+@app.route("/admin/player/<username>/xp", methods=["POST"])
+@admin_required
+def admin_set_xp(username):
+    """Testing tool: set a player's all-time XP to an exact number (admins may do it to themselves).
+    This week's league XP moves by the same amount (never below 0)."""
+    verify_csrf()
+    try:
+        new = int(request.form.get("xp", "").strip())
+    except ValueError:
+        new = -1
+    if not 0 <= new <= 10_000_000:
+        flash("XP must be a whole number from 0 to 10,000,000.")
+        return back_to_player(username)
+    with db() as conn:
+        league_tick(conn)
+        u = conn.execute("SELECT xp, league_xp FROM users WHERE username = ?", (username,)).fetchone()
+        if u is None:
+            abort(404)
+        delta = new - (u["xp"] or 0)
+        conn.execute("UPDATE users SET xp = ?, league_xp = MAX(0, league_xp + ?) WHERE username = ?",
+                     (new, delta, username))
+        log_admin(conn, "set_xp", username, f"{u['xp']} -> {new}")
+    flash(f"{username}'s XP is now {new}.")
+    return back_to_player(username)
+
+
+@app.route("/admin/player/<username>/elo", methods=["POST"])
+@admin_required
+def admin_set_elo(username):
+    """Testing tool: set a player's Elo rating in one subject (admins may do it to themselves).
+    Their rated-duel count is raised to ELO_RANKED_AFTER if lower, so the rating and tier show."""
+    verify_csrf()
+    subject = request.form.get("subject", "")
+    try:
+        new = float(request.form.get("rating", "").strip())
+    except ValueError:
+        new = -1
+    if subject not in SUBJECTS or not ELO_FLOOR <= new <= 5000:
+        flash(f"Pick a subject and a rating from {ELO_FLOOR} to 5000.")
+        return back_to_player(username)
+    with db() as conn:
+        if conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone() is None:
+            abort(404)
+        old, games = get_rating(conn, username, subject)
+        conn.execute("INSERT INTO ratings (username, subject, rating, games) VALUES (?, ?, ?, ?) "
+                     "ON CONFLICT (username, subject) DO UPDATE SET rating = excluded.rating, "
+                     "games = excluded.games", (username, subject, new, max(games, ELO_RANKED_AFTER)))
+        log_admin(conn, "set_elo", username, f"{subject}: {round(old)} -> {round(new)}")
+    flash(f"{username}'s {subject} rating is now {round(new)}.")
+    return back_to_player(username)
 
 
 @app.route("/admin/player/<username>/ban", methods=["POST"])

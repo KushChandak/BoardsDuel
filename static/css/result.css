@@ -165,6 +165,22 @@
 .qreport[aria-pressed="true"] .flag { fill: currentColor; }
 .qreport[disabled] { cursor: default; }
 
+/* XP / Elo change that did not go up: the number bounces twice (see nudge() in result.js) */
+/* exactly 0 XP / 0 Elo: the number grows as if it came toward you, then lands back hard with a very small rebound */
+.rs-nogain { transform-origin: 0% 70%; animation: rs-nogain .75s linear 1; }
+@keyframes rs-nogain {
+  0%   { transform: none;          animation-timing-function: cubic-bezier(.2,.7,.3,1); }
+  34%  { transform: scale(1.16);   animation-timing-function: cubic-bezier(.7,0,1,.6); }   /* comes toward you, then drops fast */
+  58%  { transform: scale(.985);    animation-timing-function: ease-out; }                  /* lands */
+  76%  { transform: scale(1.01);   animation-timing-function: ease-in-out; }               /* very small rebound */
+  100% { transform: none; }
+}
+
+/* the no-gain bounce deliberately ignores prefers-reduced-motion (it is the only cue that nothing was gained) */
+@media (prefers-reduced-motion: reduce) {
+  .rs-nogain { animation: rs-nogain .75s linear 1 !important; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rs-rise { animation: none; opacity: 1; transform: none; }
   .rs-hero::after { animation: none; }
