@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ theme }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Duel result</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/guest.css') }}">
+</head>
+<body class="center-page">
+    <h1>{{ headline }}</h1>
+    <main class="container">
+      <section class="card gl-card">
+        <p class="gl-score"><span class="{{ 'win' if outcome == 'win' else '' }}">{{ me }} {{ my_pts }}</span> &ndash; <span class="{{ 'win' if outcome == 'loss' else '' }}">{{ opp_pts }} {{ opponent }}</span></p>
+        {% if note %}<p>{{ note }}</p>{% endif %}
+        <ul class="gl-questions">
+          {% for r in rows %}
+          <li>
+            <details>
+              <summary>
+                <span class="gl-qn">{% if r.skipped %}Skipped{% else %}Question {{ r.no }}{% endif %}</span>
+                <span class="gl-qwho">{{ r.who }}</span>
+                <span class="gl-qans">Answer {{ r.correct }}</span>
+              </summary>
+              <img class="gl-qimg" src="{{ url_for('static', filename=r.image) }}" alt="Question {{ r.no or '' }}" loading="lazy">
+            </details>
+          </li>
+          {% endfor %}
+        </ul>
+        <p class="gl-fine">This was a challenge-link duel, so it gave no XP, rating or streak to either player.</p>
+        <div class="btn-row gl-actions">
+          {% if me_guest %}
+            <a class="btn" href="{{ signup_url }}">Create a free account</a>
+            <form method="post" action="{{ url_for('logout') }}"><button class="btn ghost" type="submit">Leave</button></form>
+          {% else %}
+            <a class="btn" href="{{ url_for('duel_friend') }}">Challenge another friend</a>
+            <a class="btn ghost" href="{{ url_for('home') }}">Home</a>
+          {% endif %}
+        </div>
+      </section>
+    </main>
+</body>
+</html>

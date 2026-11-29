@@ -11,7 +11,8 @@
   var $ = function (id) { return document.getElementById(id); };
   var search = $("dfSearch"), results = $("dfResults"), note = $("dfSearchNote"), picked = $("dfPicked"),
       box = $("dfSearchBox"), select = $("chapter"),
-      err = $("dfError"), send = $("dfSend"), sendText = $("dfSendText");
+      err = $("dfError"), send = $("dfSend"), sendText = $("dfSendText"),
+      linkBtn = $("dfLink"), linkText = $("dfLinkText");   // "Get a challenge link": no player needed
     var target = null, timer = null, searchSeq = 0, chapSeq = 0, chapterData = null;
 
   function prettyChapter(name) {   // "units_dimensions" -> "Units Dimensions" (display only)
@@ -36,6 +37,7 @@
   }
   function refresh() {
     send.disabled = !(target && radio("subject") && radio("syllabus") && chapterData && enoughQuestions());
+    if (linkBtn) linkBtn.disabled = !(radio("subject") && radio("syllabus") && chapterData && enoughQuestions());
     sendNote();
   }
   function sendNote() {   // only says something when the choice has too few questions
@@ -45,7 +47,7 @@
 
   function loadChapters() {
     var subject = radio("subject"), syl = radio("syllabus"), my = ++chapSeq;
-    chapterData = null; send.disabled = true;
+    chapterData = null; send.disabled = true; if (linkBtn) linkBtn.disabled = true;
     if (!subject || !syl) { select.replaceChildren(); updateLimits(); return; }
     fetch("/api/practice/chapters?subject=" + encodeURIComponent(subject) + "&syllabus=" + encodeURIComponent(syl), { credentials: "same-origin" })
       .then(function (r) { if (!r.ok) throw 0; return r.json(); })
@@ -146,6 +148,24 @@
       })
       .catch(function () { showError("Connection problem. Try again."); sendText.textContent = "Challenge"; refresh(); });
   });
-  window.addEventListener("pageshow", function () { sendText.textContent = "Challenge"; refresh(); });   // Back button
+  // ---- challenge link: same settings, no player. The server makes a private lobby + a link and we go to the
+  // waiting page, which shows the link to copy / share (POST /api/challenge/link, JSON: subject, syllabus, chapters).
+  if (linkBtn) linkBtn.addEventListener("click", function () {
+    showError("");
+    if (!radio("subject") || !radio("syllabus")) return;
+    linkBtn.disabled = true; linkText.textContent = "Making your link...";
+    fetch("/api/challenge/link", {
+      method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ subject: radio("subject"), syllabus: radio("syllabus"), chapters: selectedChapters() })
+    })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        if (res.ok && res.d.url) { window.location.href = res.d.url; return; }
+        showError(res.d.error || "Couldn't make the link. Try again.");
+        linkText.textContent = "Get a challenge link"; refresh();
+      })
+      .catch(function () { showError("Connection problem. Try again."); linkText.textContent = "Get a challenge link"; refresh(); });
+  });
+  window.addEventListener("pageshow", function () { sendText.textContent = "Challenge"; if (linkText) linkText.textContent = "Get a challenge link"; refresh(); });   // Back button
   loadChapters();
 })();

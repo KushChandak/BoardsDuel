@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ theme }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Challenge link</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/guest.css') }}">
+    <script src="{{ url_for('static', filename='js/socket.io.min.js') }}" defer></script>
+    <script src="{{ url_for('static', filename='js/lobby-link.js') }}" defer></script>
+</head>
+<body class="center-page">
+    <script>
+        const CODE = {{ code | tojson }};
+        const SECONDS_LEFT = {{ seconds_left | tojson }};
+    </script>
+
+    <h1 id="statusText">Send this link to a friend</h1>
+
+    <main class="container">
+      <section class="card gl-card">
+        <p>{{ subject|capitalize }} &middot; {% if syllabus == 'JE' %}Full JEE{% else %}{{ syllabus }}th{% endif %} duel. Your friend needs no account.</p>
+        <div class="gl-link" id="glLink">{{ link_url }}</div>
+        <div class="btn-row gl-actions">
+          <button class="btn" type="button" id="glCopy" data-link="{{ link_url }}">Copy link</button>
+          <a class="btn ghost" id="glWhatsapp" target="_blank" rel="noopener"
+             href="https://wa.me/?text={{ ('Duel me on JEE Duels, no sign-up needed: ' ~ link_url)|urlencode }}">Share on WhatsApp</a>
+        </div>
+        <p class="gl-hint" id="glExpiry">Keep this page open. The duel starts when your friend joins. The link works for one friend, for {{ minutes }} minutes.</p>
+        <div class="dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></div>
+        <p class="gl-fine">Link duels don't give XP, rating or streaks to either player.</p>
+        <form id="lobbyCancel" method="post" action="{{ url_for('leave', code=code) }}">
+          <button class="btn ghost" type="submit">Cancel</button>
+        </form>
+      </section>
+    </main>
+</body>
+</html>

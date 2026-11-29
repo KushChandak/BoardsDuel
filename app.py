@@ -213,6 +213,28 @@ INVITE_LOCK_SECONDS = 60       # ... and you can't send invites for this long
 INVITE_POLL_MAX = 3            # most popups one poll returns (the newest ones)
 INVITE_KEEP_DAYS = 3           # answered invites older than this are deleted (they are only history)
 
+# No-login challenge links ("Get a challenge link" on the Challenge players page). A friend opens
+# /c/<token>, types a short name and plays ONE duel as a temporary guest, with no account.
+# Guest duels never pay XP, rating, streaks or feed posts to anybody (the host included), and the guest
+# row (users.is_guest = 1) is deleted after GUEST_KEEP_HOURS. See the "challenge links" section of app.py.
+GUEST_LINK_MINUTES = 30          # a link stops working this long after it was made (if nobody used it)
+GUEST_NAME_MIN = 2               # the name a guest types: letters, numbers and _ only
+GUEST_NAME_MAX = 12              # (the real username adds "_g" + 2 characters, so it stays under 20)
+GUEST_DUELS_PER_BROWSER = 3      # how many guest duels one browser may start before it must sign up
+GUEST_DUELS_PER_IP_PER_DAY = 10  # and how many one network (IP address) may start per day. Kept generous:
+                                 # a school or a mobile network shares one address between many students
+GUEST_KEEP_HOURS = 24            # guest rows older than this are deleted
+GUEST_PROXIES = 0                # how many reverse proxies (nginx, Caddy...) sit in front of the app.
+                                 # 0 = none: the IP is the connection's address. Set 1 behind nginx,
+                                 # or every visitor looks like the same IP and the daily limit hits everybody
+GUEST_RESERVED = ("admin", "moderator", "staff", "support", "practicebot", "jdual", "official")
+# The ONLY pages a guest may open (Flask endpoint names = the function names below). Everything else
+# sends the guest to the sign-up page, so a guest can't reach profiles, squads, the notebook, etc.
+GUEST_ENDPOINTS = frozenset({
+    "static", "guest_page", "guest_wait", "guest_status",
+    "duel", "duel_state", "duel_answer", "duel_skip", "duel_report", "duel_react", "result",
+    "avatar_image", "ping", "logout", "signup", "register", "login", "validatelogin", "index", "q"})
+
 # Referrals: a player shares /signup?ref=<their username>. When somebody signs up through it,
 # BOTH get REFERRAL_XP. Referral XP counts for the all-time XP (leaderboard) but NOT for the
 # weekly league XP: the league is for XP earned by playing, and this is the easiest XP to farm.
@@ -308,22 +330,44 @@ def add_avatar_schema(conn):
     conn.execute(AVATAR_SQL)
 
 
+# No-login challenge links. guest_links: one row per link (token, host, the private lobby it opens, who took it).
+# guest_usage: how many guest duels one network started today (the daily limit; the key is a hash, never the IP).
+GUEST_LINKS_SQL = ("CREATE TABLE IF NOT EXISTS guest_links ("
+                   "token TEXT PRIMARY KEY, host TEXT NOT NULL, lobby_id INTEGER NOT NULL, code TEXT NOT NULL, "
+                   "created_at REAL NOT NULL, expires_at REAL NOT NULL, guest TEXT, used_at REAL)")
+GUEST_USAGE_SQL = ("CREATE TABLE IF NOT EXISTS guest_usage ("
+                   "ip_hash TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, "
+                   "PRIMARY KEY (ip_hash, day))")
+
+
+def add_guest_schema(conn):
+    """users.is_guest + the two guest tables. Safe to call again (check_schema and check_account both do)."""
+    cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)")]
+    if cols and "is_guest" not in cols:
+        conn.execute("ALTER TABLE users ADD COLUMN is_guest INTEGER NOT NULL DEFAULT 0")
+    conn.execute(GUEST_LINKS_SQL)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_guest_links_lobby ON guest_links(lobby_id)")
+    conn.execute(GUEST_USAGE_SQL)
+
+
 @app.before_request
 def check_account():
     """A banned or deleted account is logged out on its very next request. Also
     remembers (for this request only) whether the user is an admin and which theme they use."""
     g.is_admin = False
+    g.is_guest = False
     g.theme = DEFAULT_THEME
     me = session.get("username")
     if not me or request.endpoint == "static":
         return
     now = time.time()
     with db() as conn:
-        query = "SELECT banned, is_admin, last_seen, theme FROM users WHERE username = ?"
+        query = "SELECT banned, is_admin, is_guest, last_seen, theme FROM users WHERE username = ?"
         try:
             row = conn.execute(query, (me,)).fetchone()
-        except sqlite3.OperationalError:          # users.theme is missing (a fresh init_db.py ran): add it once
+        except sqlite3.OperationalError:          # users.theme / users.is_guest is missing (a fresh init_db.py ran): add it once
             add_theme_column(conn)
+            add_guest_schema(conn)
             row = conn.execute(query, (me,)).fetchone()
         if row is not None and not row["banned"]:
             if row["last_seen"] is None or now - row["last_seen"] >= PRESENCE_WRITE_SECONDS:
@@ -332,6 +376,7 @@ def check_account():
         session.clear()
         return
     g.is_admin = bool(row["is_admin"])
+    g.is_guest = bool(row["is_guest"])
     saved = LEGACY_THEMES.get(row["theme"], row["theme"])
     g.theme = saved if saved in THEMES else DEFAULT_THEME
 
@@ -574,6 +619,7 @@ def check_schema():
     with db() as conn:
         add_theme_column(conn)       # the colour theme column is added here by itself, no init_db.py needed
         add_avatar_schema(conn)      # so are the profile picture columns and table
+        add_guest_schema(conn)       # and the no-login challenge link tables + users.is_guest
         add_notebooks_schema(conn)   # so are the named notebooks
         conn.execute(BOT_XP_SQL)     # so is the table that records bot-match XP
         conn.execute("CREATE INDEX IF NOT EXISTS idx_bot_xp_user ON bot_xp(username, finished_at)")
@@ -830,11 +876,11 @@ def validatelogin():
     password = request.form.get("password", "")
     with db() as conn:
         user = conn.execute(
-            "SELECT password_hash, grade, banned, is_bot FROM users WHERE username = ?", (username,)
+            "SELECT password_hash, grade, banned, is_bot, is_guest FROM users WHERE username = ?", (username,)
         ).fetchone()
     # (a password over the bcrypt limit can't be anybody's, and checking it would raise an error.
     # The bot's password_hash is not a real hash, so it must be turned away BEFORE bcrypt sees it.)
-    if (user is None or user["is_bot"] or len(password.encode("utf-8")) > PASSWORD_MAX_BYTES
+    if (user is None or user["is_bot"] or user["is_guest"] or len(password.encode("utf-8")) > PASSWORD_MAX_BYTES
             or not bcrypt.check_password_hash(user["password_hash"], password)):
         return render_template("login.html", error="Wrong username or password.")
     if user["banned"]:      # (only said after a correct password; the reason stays private)
@@ -934,14 +980,14 @@ def players_search():
             rows = conn.execute(
                 """SELECT u.username, u.xp, u.last_seen, 1 AS fol FROM follows f
                      JOIN users u ON u.username = f.followee
-                    WHERE f.follower = ? AND u.banned = 0 AND u.is_bot = 0
+                    WHERE f.follower = ? AND u.banned = 0 AND u.is_bot = 0 AND u.is_guest = 0
                     ORDER BY (u.last_seen IS NULL), u.last_seen DESC, u.username LIMIT 8""", (me,)).fetchall()
         else:
             rows = conn.execute(
                 """SELECT username, xp, last_seen,
                           EXISTS(SELECT 1 FROM follows f WHERE f.follower = ? AND f.followee = users.username) AS fol
                      FROM users
-                    WHERE banned = 0 AND is_bot = 0 AND username != ?
+                    WHERE banned = 0 AND is_bot = 0 AND is_guest = 0 AND username != ?
                       AND instr(lower(username), lower(?)) > 0
                     ORDER BY instr(lower(username), lower(?)), xp DESC, username LIMIT 8""",
                 (me, me, q, q)).fetchall()
@@ -1002,6 +1048,10 @@ def create_lobby(conn, host, subject, syllabus, public, invited=None, amount=Non
     conn.execute("DELETE FROM lobbies WHERE status = 'waiting' "
                  "AND created_at < datetime('now', '-1 hour')")
     conn.execute("DELETE FROM lobbies WHERE host_id = ? AND status = 'waiting'", (host,))
+    try:
+        purge_guests(conn)                # old guests and links (no-login challenge links)
+    except sqlite3.OperationalError:
+        pass                              # the guest tables are made by check_schema at start-up
     cancel_invites_from(conn, host)       # a player has ONE waiting lobby, so a new one replaces the old invite
 
     # pick the spare question(s) now too, so both players get the same ones
@@ -1238,10 +1288,16 @@ def parse_chapters(text):
 def lobby(code):
     with db() as conn:
         d, me = my_lobby(conn, code)
+        link = conn.execute("SELECT * FROM guest_links WHERE lobby_id = ? AND code = ?", (d["id"], code)).fetchone()
     if d["status"] == "playing":
         return redirect(url_for("duel", code=code))
     if d["status"] == "finished":
         return redirect(url_for("result", code=code))
+    if link is not None and me == d["host_id"]:        # a challenge link's waiting page (shows the link to share)
+        left = max(0, int(link["expires_at"] - time.time()))
+        return render_template("lobby_link.html", code=code, subject=d["subject"], syllabus=d["syllabus"],
+                               link_url=url_for("guest_page", token=link["token"], _external=True),
+                               seconds_left=left, minutes=GUEST_LINK_MINUTES)
     chapters = parse_chapters(d["chapters"])           # None = a random-count duel: count and chapters stay hidden
     return render_template("lobby.html", code=code, public=bool(d["is_public"]),
                            subject=d["subject"],
@@ -1502,6 +1558,8 @@ def on_duel_finished(conn, d, winner, reason):
     """
     host, guest = d["host_id"], d["guest_id"]
     if host is None or guest is None:      # a player's account was deleted mid-duel
+        return
+    if is_guest_duel(conn, d):             # a no-login challenge link: nothing is paid or recorded for anybody
         return
     if BOT_USERNAME in (host, guest):      # practice-bot duels: reduced XP, no history, no answer-speed check
         pay_bot_duel(conn, d, winner, reason)
@@ -2164,6 +2222,8 @@ def result(code):
             return redirect(url_for("lobby", code=code))
         if d["status"] == "playing":
             return redirect(url_for("duel", code=code))
+        if is_guest_duel(conn, d):
+            return link_result_page(conn, d, me)
         rows = []
         # every question slot that was reached, including a skipped one.
         # Real questions are numbered 1, 2, 3...; a skipped one has no number.
@@ -2540,9 +2600,9 @@ def build_activity(conn, username):
 
 def build_profile(conn, username, viewer=None):
     league_tick(conn)                       # so the league shown is this week's
-    user = conn.execute("SELECT username, grade, xp, banned, is_bot, league, last_seen FROM users WHERE username = ?",
+    user = conn.execute("SELECT username, grade, xp, banned, is_bot, is_guest, league, last_seen FROM users WHERE username = ?",
                         (username,)).fetchone()
-    if user is None or user["banned"] or user["is_bot"]:     # a banned player's (or the bot's) profile is gone for everyone
+    if user is None or user["banned"] or user["is_bot"] or user["is_guest"]:     # a banned player's (or the bot's, or a guest's) profile is gone for everyone
         abort(404)
     league = league_info(conn)
     st = conn.execute(
@@ -2770,7 +2830,7 @@ def avatar_preset():
 # followed or challenged.
 def visible_user(conn, username):
     """The user row, or a 404 if the account doesn't exist or is banned."""
-    row = conn.execute("SELECT username, xp FROM users WHERE username = ? AND banned = 0 AND is_bot = 0",
+    row = conn.execute("SELECT username, xp FROM users WHERE username = ? AND banned = 0 AND is_bot = 0 AND is_guest = 0",
                        (username,)).fetchone()
     if row is None:
         abort(404)
@@ -3063,7 +3123,7 @@ def challenge_send():
         return jsonify(error="You can't challenge yourself."), 400
     chapters = list(dict.fromkeys(chapters))
     with db() as conn:
-        if conn.execute("SELECT 1 FROM users WHERE username = ? AND banned = 0 AND is_bot = 0",
+        if conn.execute("SELECT 1 FROM users WHERE username = ? AND banned = 0 AND is_bot = 0 AND is_guest = 0",
                         (to,)).fetchone() is None:
             return jsonify(error="That player doesn't exist."), 404
         if chapters:       # only real chapters of this subject / syllabus (the names are shown to the other player)
@@ -3104,7 +3164,7 @@ def rematch(code):
         if not rival or rival == BOT_USERNAME:
             flash("There is nobody to rematch against in a bot duel.")
             return back
-        if conn.execute("SELECT 1 FROM users WHERE username = ? AND banned = 0 AND is_bot = 0",
+        if conn.execute("SELECT 1 FROM users WHERE username = ? AND banned = 0 AND is_bot = 0 AND is_guest = 0",
                         (rival,)).fetchone() is None:
             flash("That player is no longer available for a rematch.")
             return back
@@ -3127,6 +3187,265 @@ def rematch(code):
             flash(error)
             return back
     return redirect(url_for("lobby", code=new_code))
+
+
+# ---------------------------------------------------------------- no-login challenge links
+# The host makes a private lobby + a row in guest_links (a random token). The friend opens /c/<token>,
+# types a short name (guest_page), and gets a temporary users row with is_guest = 1. They wait on
+# guest_wait, which asks guest_status every 2 seconds; as soon as the host is on the waiting page (host_seen
+# is fresh) the friend takes the guest seat and both are moved into the duel by the code that already exists.
+# A link duel is "unranked": on_duel_finished() sees a guest and pays nothing (no XP, Elo, streak, feed post, or
+# history row), and result() shows result_link.html instead of the full result page.
+def client_ip():
+    """The visitor's IP address. Behind a reverse proxy (GUEST_PROXIES >= 1) the connection's own address is the
+    proxy's, so the real one is read from X-Forwarded-For, counting from the right (the part a visitor can't fake)."""
+    if GUEST_PROXIES > 0:
+        hops = request.access_route
+        if len(hops) >= GUEST_PROXIES:
+            return hops[-GUEST_PROXIES]
+    return request.remote_addr or "?"
+
+
+def ip_key():
+    """The IP as an unreadable hash, so the daily limit never stores anybody's address."""
+    return hmac.new(app.secret_key.encode("utf-8"), client_ip().encode("utf-8"), "sha256").hexdigest()[:32]
+
+
+def clean_guest_name(raw):
+    """(name, None) or (None, message). Spaces and symbols are dropped; the length is checked after that."""
+    name = re.sub(r"[^A-Za-z0-9_]", "", (raw or "").strip())
+    if not GUEST_NAME_MIN <= len(name) <= GUEST_NAME_MAX:
+        return None, f"Pick a name of {GUEST_NAME_MIN} to {GUEST_NAME_MAX} letters or numbers."
+    if any(word in name.lower() for word in GUEST_RESERVED):
+        return None, "Please pick a different name."
+    return name, None
+
+
+def make_guest_user(conn, name):
+    """A temporary account: no password ('!' is not a valid hash, like the bot's), is_guest = 1. The username is the
+    typed name + '_g' + 2 random characters, so it is unique and always recognisable as a guest."""
+    letters = "abcdefghjkmnpqrstuvwxyz23456789"
+    for _ in range(30):
+        username = name + "_g" + "".join(random.choice(letters) for _ in range(2))
+        try:
+            conn.execute("INSERT INTO users (username, password_hash, grade, is_guest) VALUES (?, '!', 'class12', 1)",
+                         (username,))
+            return username
+        except sqlite3.IntegrityError:        # that exact name is taken: try other characters
+            continue
+    return None
+
+
+def purge_guests(conn):
+    """Delete guests (and their links) older than GUEST_KEEP_HOURS. Runs whenever a lobby is made, so nothing
+    has to run in the background. Deleting a guest cascades to their answers and reactions."""
+    now = time.time()
+    cutoff = now - GUEST_KEEP_HOURS * 3600
+    for row in conn.execute("SELECT guest FROM guest_links WHERE guest IS NOT NULL AND used_at < ?", (cutoff,)).fetchall():
+        conn.execute("DELETE FROM answer_times WHERE username = ?", (row["guest"],))   # no foreign key on that table
+        conn.execute("DELETE FROM cheat_flags WHERE username = ?", (row["guest"],))    # (neither on this one)
+        conn.execute("DELETE FROM users WHERE username = ? AND is_guest = 1", (row["guest"],))
+    conn.execute("DELETE FROM guest_links WHERE created_at < ?", (cutoff,))
+    conn.execute("DELETE FROM guest_usage WHERE day < ?", ((datetime.now(IST) - timedelta(days=7)).strftime("%Y-%m-%d"),))
+
+
+def is_guest_duel(conn, d):
+    """True for a duel with a guest in it: it pays nothing and is not recorded in the permanent history."""
+    if d["host_id"] is None or d["guest_id"] is None:
+        return False
+    return conn.execute("SELECT 1 FROM users WHERE is_guest = 1 AND username IN (?, ?) LIMIT 1",
+                        (d["host_id"], d["guest_id"])).fetchone() is not None
+
+
+@app.before_request
+def keep_guests_in_their_lane():
+    """A guest can only reach the pages in GUEST_ENDPOINTS. check_account (above) has already set g.is_guest."""
+    if not g.get("is_guest"):
+        return None
+    endpoint = request.endpoint
+    if endpoint is None or endpoint in GUEST_ENDPOINTS:
+        return None
+    if request.path.startswith("/api/"):
+        return jsonify(error="Create a free account to use this."), 403
+    return redirect(url_for("signup"))
+
+
+def link_and_lobby(conn, token):
+    """(guest_links row, its lobby row). Either is None when it doesn't exist (any more)."""
+    link = conn.execute("SELECT * FROM guest_links WHERE token = ?", (token,)).fetchone()
+    if link is None:
+        return None, None
+    d = conn.execute("SELECT * FROM lobbies WHERE id = ? AND code = ?", (link["lobby_id"], link["code"])).fetchone()
+    return link, d
+
+
+@app.route("/api/challenge/link", methods=["POST"])
+@login_required
+def challenge_link():
+    """Challenge players page, "Get a challenge link". JSON: subject, syllabus, chapters (list, optional) - the same
+    settings as an invite, but no player. Makes the private lobby and the link; returns {url: the waiting page},
+    which shows the link to copy / share."""
+    data = request.get_json(silent=True) or {}
+    subject = data.get("subject")
+    syllabus = data.get("syllabus", DEFAULT_SYLLABUS)
+    chapters = data.get("chapters") or []
+    if (subject not in SUBJECTS or syllabus not in SYLLABI or not isinstance(chapters, list) or len(chapters) > 60
+            or any(not isinstance(c, str) or not c or len(c) > 100 for c in chapters)):
+        return jsonify(error="Pick a subject and a syllabus."), 400
+    chapters = list(dict.fromkeys(chapters))
+    me = session["username"]
+    now = time.time()
+    with db() as conn:
+        if in_duel(conn, me):
+            return jsonify(error="Finish your current duel first."), 409
+        if chapters:                 # only real chapters of this subject / syllabus
+            sql, args = "SELECT DISTINCT chapter FROM questions WHERE subject = ?", [subject]
+            if syllabus != "JE":
+                sql += " AND grade = ?"
+                args.append(int(syllabus))
+            real = {r["chapter"] for r in conn.execute(sql, args)}
+            chapters = [c for c in chapters if c in real]
+            if not chapters:
+                return jsonify(error="Those chapters don't exist for this subject and syllabus."), 400
+        try:
+            code = create_lobby(conn, me, subject, syllabus, public=0, chapters=chapters)
+        except NotEnoughQuestions:
+            return jsonify(error=f"Not enough {subject} questions for the {syllabus} syllabus yet."), 409
+        lobby_id = conn.execute("SELECT id FROM lobbies WHERE code = ?", (code,)).fetchone()["id"]
+        token = secrets.token_urlsafe(12)
+        conn.execute("INSERT INTO guest_links (token, host, lobby_id, code, created_at, expires_at) "
+                     "VALUES (?, ?, ?, ?, ?, ?)", (token, me, lobby_id, code, now, now + GUEST_LINK_MINUTES * 60))
+    return jsonify(url=url_for("lobby", code=code))
+
+
+def guest_form(link, d, status=200, **extra):
+    """The /c/<token> page. extra: error, closed (a message instead of the form), limit (browser or network limit
+    reached), signed_in (a real account is signed in on this browser)."""
+    context = {"host": link["host"] if link is not None else "", "subject": d["subject"] if d is not None else "",
+               "syllabus": d["syllabus"] if d is not None else "", "name_min": GUEST_NAME_MIN,
+               "name_max": GUEST_NAME_MAX, "per_browser": GUEST_DUELS_PER_BROWSER,
+               "signup_url": url_for("signup", ref=link["host"]) if link is not None else url_for("signup")}
+    context.update(extra)
+    return render_template("guest_name.html", **context), status
+
+
+@app.route("/c/<token>", methods=["GET", "POST"])
+def guest_page(token):
+    """Open from a challenge link: asks for a short name, then makes the temporary guest and sends them to wait."""
+    me = session.get("username")
+    now = time.time()
+    with db() as conn:
+        link, d = link_and_lobby(conn, token)
+        if link is None or d is None:
+            return guest_form(link, d, 410, closed="This challenge isn't available any more. Ask your friend for a new link.")
+        if me and not g.get("is_guest"):       # a real account is signed in here: never replace it with a guest
+            return guest_form(link, d, signed_in=me, own=(me == link["host"]))
+        if me and g.get("is_guest") and me == link["guest"]:
+            return redirect(url_for("guest_wait", token=token))     # a refresh: carry on waiting
+        if link["guest"] is not None or d["guest_id"] is not None or d["status"] != "waiting":
+            return guest_form(link, d, 410, closed="Someone has already joined this challenge.")
+        if link["expires_at"] <= now:
+            return guest_form(link, d, 410, closed=f"This link has expired. Ask {link['host']} for a new one.")
+        day = today_ist()
+        key = ip_key()
+        used = conn.execute("SELECT count FROM guest_usage WHERE ip_hash = ? AND day = ?", (key, day)).fetchone()
+        if (session.get("guest_duels", 0) >= GUEST_DUELS_PER_BROWSER
+                or (used is not None and used["count"] >= GUEST_DUELS_PER_IP_PER_DAY)):
+            return guest_form(link, d, 429, limit=True)
+        if request.method == "GET":
+            return guest_form(link, d)
+        name, error = clean_guest_name(request.form.get("name"))
+        if error:
+            return guest_form(link, d, 400, error=error, typed=request.form.get("name", "")[:GUEST_NAME_MAX])
+        username = make_guest_user(conn, name)
+        if username is None:
+            return guest_form(link, d, 400, error="Try a different name.")
+        # one conditional UPDATE: if two people open the same link together, only one of them gets it
+        taken = conn.execute("UPDATE guest_links SET guest = ?, used_at = ? WHERE token = ? AND guest IS NULL "
+                             "AND expires_at > ?", (username, now, token, now))
+        if taken.rowcount != 1:
+            conn.execute("DELETE FROM users WHERE username = ?", (username,))
+            return guest_form(link, d, 410, closed="Someone has already joined this challenge.")
+        conn.execute("INSERT INTO guest_usage (ip_hash, day, count) VALUES (?, ?, 1) "
+                     "ON CONFLICT(ip_hash, day) DO UPDATE SET count = count + 1", (key, day))
+    session["username"] = username
+    session["grade"] = "class12"
+    session["guest_duels"] = session.get("guest_duels", 0) + 1
+    return redirect(url_for("guest_wait", token=token))
+
+
+@app.route("/c/<token>/wait")
+@login_required
+def guest_wait(token):
+    me = session["username"]
+    with db() as conn:
+        link, d = link_and_lobby(conn, token)
+    if link is None or link["guest"] != me:
+        return redirect(url_for("guest_page", token=token))
+    return render_template("guest_wait.html", host=link["host"], me=me,
+                           subject=d["subject"] if d is not None else "",
+                           status_url=url_for("guest_status", token=token),
+                           signup_url=url_for("signup", ref=link["host"]))
+
+
+@app.route("/api/guest/<token>/status")
+@login_required
+def guest_status(token):
+    """The waiting guest asks every 2 seconds. {status: waiting | playing | gone | expired, url?}.
+    This is also where the guest takes the seat: only while the host is on the waiting page (host_seen fresh), so
+    nobody is thrown into a duel against a host whose phone is asleep."""
+    me = session["username"]
+    now = time.time()
+    with db() as conn:
+        link, d = link_and_lobby(conn, token)
+        if link is None or link["guest"] != me or d is None:
+            return no_store(jsonify(status="gone"))
+        if d["guest_id"] == me:
+            if d["status"] == "finished":
+                return no_store(jsonify(status="playing", url=url_for("result", code=d["code"])))
+            return no_store(jsonify(status="playing", url=url_for("duel", code=d["code"])))
+        if d["status"] != "waiting" or d["guest_id"] is not None:
+            return no_store(jsonify(status="gone"))
+        if link["expires_at"] <= now:
+            return no_store(jsonify(status="expired"))
+        if d["host_seen"] is not None and now - d["host_seen"] <= HOST_FRESH_SECONDS:
+            if claim_lobby(conn, d["code"], me, d["id"]):
+                return no_store(jsonify(status="playing", url=url_for("duel", code=d["code"])))
+        return no_store(jsonify(status="waiting", host=link["host"]))
+
+
+def link_result_page(conn, d, me):
+    """The result screen of a link duel, for the host AND the guest: score, who won each question, and a note that
+    nothing was paid. The full result page (XP, rating, leagues) has nothing to show for an unranked duel."""
+    my_pts, opp_pts = scores(d, me)
+    opponent = d["guest_id"] if me == d["host_id"] else d["host_id"]
+    row = conn.execute("SELECT is_guest FROM users WHERE username = ?", (me,)).fetchone()
+    me_guest = bool(row and row["is_guest"])
+    rows, real_no = [], 0
+    for i in range(1, min(d["cur_q"], MAX_SLOTS) + 1):
+        q = conn.execute("SELECT image_path, correct_option FROM questions WHERE id = ?", (d[f"q{i}_id"],)).fetchone()
+        if q is None:
+            continue
+        skipped = bool(d[f"sk{i}"])
+        w = d[f"w{i}_id"]
+        if not skipped:
+            real_no += 1
+        rows.append({"no": None if skipped else real_no, "image": q["image_path"], "correct": q["correct_option"].upper(),
+                     "skipped": skipped,
+                     "who": "Skipped" if skipped else "You" if w == me else "Opponent" if w else "Nobody"})
+    if d["winner"] is None:
+        headline, outcome = "It's a draw", "draw"
+    elif d["winner"] == me:
+        headline, outcome = "You won!", "win"
+    else:
+        headline, outcome = "You lost", "loss"
+    note = ""
+    if d["finish_reason"] == "forfeit":
+        note = ("Your opponent left the duel." if outcome == "win"
+                else "You were away too long, so the duel ended." if outcome == "loss" else "Both players left.")
+    return render_template("result_link.html", me=me, opponent=opponent or "Opponent", my_pts=my_pts, opp_pts=opp_pts,
+                           headline=headline, outcome=outcome, note=note, rows=rows, me_guest=me_guest,
+                           signup_url=url_for("signup", ref=d["host_id"]) if me_guest else None)
 
 
 def pending_invites_payload(conn, me, now):
@@ -3476,9 +3795,9 @@ def goal_celebration_api():
         xp_now, tier, lxp_now = u["xp"], u["league"], u["league_xp"]
         xp_before, lxp_before = max(0, xp_now - gained), max(0, lxp_now - gained)
         rank_now, rank_before = rank_of(conn, xp_now), rank_of(conn, xp_before)
-        lrank_now = conn.execute("SELECT COUNT(*) FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 "
+        lrank_now = conn.execute("SELECT COUNT(*) FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 AND is_guest = 0 "
                                  "AND league_xp > ?", (tier, lxp_now)).fetchone()[0] + 1
-        lrank_before = conn.execute("SELECT COUNT(*) FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 "
+        lrank_before = conn.execute("SELECT COUNT(*) FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 AND is_guest = 0 "
                                     "AND league_xp > ? AND username != ?", (tier, lxp_before, me)).fetchone()[0] + 1
         lname = conn.execute("SELECT name FROM leagues WHERE tier = ?", (tier,)).fetchone()
         elo = None
@@ -4379,7 +4698,7 @@ def send_squad_invites(conn, sid, me, names, now):
         if today_count >= SQUAD_INVITES_PER_DAY:
             skipped.append({"user": raw, "reason": "daily invite limit reached"})
             continue
-        u = conn.execute("SELECT username FROM users WHERE username = ? AND banned = 0 AND is_bot = 0",
+        u = conn.execute("SELECT username FROM users WHERE username = ? AND banned = 0 AND is_bot = 0 AND is_guest = 0",
                          (raw,)).fetchone()
         if u is None:
             skipped.append({"user": raw, "reason": "player not found"})
@@ -4686,7 +5005,7 @@ def close_league_week(conn, week_no):
     top_open = open_tiers[-1]
     moves, history = [], []
     for tier in open_tiers:
-        rows = conn.execute(f"SELECT username, league_xp FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 "
+        rows = conn.execute(f"SELECT username, league_xp FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 AND is_guest = 0 "
                             f"ORDER BY {LEAGUE_ORDER}", (tier,)).fetchall()
         active = sum(1 for r in rows if r["league_xp"] > 0)
         up, down = league_move_counts(len(rows), active, tier, top_open)
@@ -4763,7 +5082,7 @@ def build_league_board(conn, me, tier, info):
     """One league's weekly board. `zone` marks who would move up / down if the week closed
     now ("up", "down" or None; only filled in when the league has enough active players).
     `move` is what happened to that player when LAST week closed."""
-    rows = conn.execute(f"SELECT username, league_xp, last_seen FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 "
+    rows = conn.execute(f"SELECT username, league_xp, last_seen FROM users WHERE league = ? AND banned = 0 AND is_bot = 0 AND is_guest = 0 "
                         f"ORDER BY {LEAGUE_ORDER}", (tier,)).fetchall()
     active = sum(1 for r in rows if r["league_xp"] > 0)
     elo_best = best_elo_by_user(conn, [r["username"] for r in rows])    # best ranked Elo card per player
@@ -4839,7 +5158,7 @@ def post_feed_event(conn, actor, kind, other_user, ref_id, detail, tidy=True):
 # player (or where the second player is banned) are left out. Needs the parameter :me.
 FEED_FROM = """
     FROM feed_events e
-    JOIN users a ON a.username = e.actor AND a.banned = 0 AND a.is_bot = 0
+    JOIN users a ON a.username = e.actor AND a.banned = 0 AND a.is_bot = 0 AND a.is_guest = 0
     LEFT JOIN users o ON o.username = e.other_user
     WHERE (e.actor = :me OR e.actor IN (SELECT followee FROM follows WHERE follower = :me))
       AND (e.other_user IS NULL OR o.banned = 0)"""
@@ -4889,7 +5208,7 @@ def suggested_friends():
                counts AS (SELECT player, COUNT(*) AS n FROM recent GROUP BY player)
                SELECT u.username, u.xp, u.league, u.last_seen, COALESCE(c.n, 0) AS duels
                  FROM users u LEFT JOIN counts c ON c.player = u.username
-                WHERE u.banned = 0 AND u.is_bot = 0 AND u.username != :me
+                WHERE u.banned = 0 AND u.is_bot = 0 AND u.is_guest = 0 AND u.username != :me
                   AND (c.n > 0 OR u.last_seen >= :since)
                   AND u.username NOT IN (SELECT followee FROM follows WHERE follower = :me)
                 ORDER BY duels DESC, u.last_seen DESC, u.xp DESC
@@ -6018,7 +6337,7 @@ def admin_leagues():
         league_tick(conn)
         info = league_info(conn)
         counts = {r["league"]: r["n"] for r in conn.execute(
-            "SELECT league, COUNT(*) AS n FROM users WHERE banned = 0 AND is_bot = 0 GROUP BY league")}
+            "SELECT league, COUNT(*) AS n FROM users WHERE banned = 0 AND is_bot = 0 AND is_guest = 0 GROUP BY league")}
         leagues = [{**dict(r), "players": counts.get(r["tier"], 0)} for r in conn.execute(
             "SELECT tier, name, unlocked, unlocked_at, unlocked_by FROM leagues ORDER BY tier")]
     next_tier = next((l["tier"] for l in leagues if not l["unlocked"]), None)
