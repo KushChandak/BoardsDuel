@@ -2299,6 +2299,14 @@ def result(code):
                 elo["opp"] = {"name": opponent, "ranked": opp_games >= ELO_RANKED_AFTER,
                               "tier": elo_tier(opp_after)[0], "tier_name": elo_tier(opp_after)[1], "games": opp_games}
                 elo["segments"] = elo_segments(before, after)
+                # a promotion earned by THIS duel (or the duel that finished the placement): result.html plays the
+                # rank-up animation. "from" 0 = was unranked. Only for rated human duels, never for bot matches.
+                elo["promo"] = None
+                if elo["ranked"]:
+                    if elo["promoted"] and my_games - 1 >= ELO_RANKED_AFTER:
+                        elo["promo"] = {"from": old_no, "to": elo["tier"], "from_name": old_name, "to_name": elo["tier_name"]}
+                    elif my_games == ELO_RANKED_AFTER:
+                        elo["promo"] = {"from": 0, "to": elo["tier"], "from_name": "Unranked", "to_name": elo["tier_name"]}
                 nxt = next((t for t in reversed(ELO_TIERS) if t[0] > after), None)
                 elo["next"] = ({"name": nxt[2], "low": nxt[0], "to_go": int(math.ceil(nxt[0] - after))}
                                if nxt else None)

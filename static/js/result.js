@@ -63,7 +63,11 @@
     if (from === to) return;
     var dur = el.closest(".rs-elo") ? eloDur : clamp(700, 600 + Math.abs(to - from) * 30, 1900);
     setTimeout(function () {
-      run(dur, function (e) { el.style.width = (from + (to - from) * e) + "%"; }, function () { el.style.width = to + "%"; });
+      run(dur, function (e) { el.style.width = (from + (to - from) * e) + "%"; }, function () {
+        el.style.width = to + "%";
+        // the Elo card's main bar is full: promo.js (if this duel earned a promotion) takes over from here
+        if (el.closest(".rs-eprog")) document.dispatchEvent(new Event("rs-bar-full"));
+      });
     }, startAt(el, el.dataset.delay));
   });
 
