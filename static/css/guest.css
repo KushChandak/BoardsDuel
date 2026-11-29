@@ -1,0 +1,51 @@
+/* guest.css -> static/css/guest.css
+   The no-login challenge link pages (guest_name, guest_wait, lobby_link, result_link). They use game.css for the
+   look; this file only adds what they need. Note input.gl-input[type="text"]: game.css has a global
+   input[type="text"] rule for the big lobby code (wide letter-spacing, centred), which a plain class would lose to. */
+.gl-card { text-align: center; }
+.gl-title { margin: 0 0 8px; font: 700 24px var(--font-display); }
+.gl-card > p { color: var(--muted); }
+.gl-hint { font-size: 14px; color: var(--muted); }
+.gl-fine { margin-top: 20px; font-size: 13px; color: var(--muted); }
+.gl-actions { justify-content: center; margin-top: 20px; }
+.gl-form { display: flex; flex-direction: column; gap: 6px; margin-top: 16px; text-align: left; }
+.gl-form .btn { margin-top: 12px; }
+
+input.gl-input[type="text"] {
+  box-sizing: border-box; width: 100%; min-height: 46px; padding: 0 14px; border-radius: 10px;
+  background: var(--bg); color: var(--text); border: 1px solid var(--border-strong);
+  font: 400 18px var(--font-body, inherit); letter-spacing: normal; text-align: left; text-transform: none;
+}
+input.gl-input[type="text"]:focus { outline: none; border-color: var(--accent); }
+
+.gl-link {
+  margin: 14px 0 4px; padding: 12px 14px; border-radius: 10px; background: var(--bg);
+  border: 1px dashed var(--border-strong); color: var(--text); font-size: 15px; word-break: break-all; user-select: all;
+}
+.btn[aria-disabled="true"] { opacity: 0.4; pointer-events: none; }
+
+.gl-score { margin: 4px 0 14px !important; color: var(--text) !important; font: 700 28px var(--font-display); }
+.gl-score .win { color: var(--accent); }
+.gl-questions { list-style: none; margin: 8px 0 0; padding: 0; text-align: left; }
+.gl-questions li { border-top: 1px solid var(--border-strong); }
+.gl-questions summary { display: flex; gap: 12px; align-items: center; padding: 12px 4px; cursor: pointer; list-style: none; }
+.gl-questions summary::-webkit-details-marker { display: none; }
+.gl-qn { flex: 1; color: var(--text); }
+.gl-qwho { color: var(--muted); font-size: 14px; }
+.gl-qans { font-size: 14px; color: var(--accent); }
+.gl-qimg { display: block; max-width: 100%; margin: 4px auto 14px; border-radius: 8px; background: #fff; }
+
+/* "Get a challenge link" on the Challenge players page: a quiet second option under the main Challenge button.
+   Separated by a thin line and kept to one small row, so it never competes with the normal friend challenge.
+   Lime is --rival, the colour the app already pairs with the gold accent. */
+.df-link {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px;
+  margin-top: 40px; padding-top: 22px; border-top: 1px solid var(--border);
+}
+.df-link .df-hint { margin: 0; font-size: 15px; }
+.df-link .ds-go.df-link-btn {            /* .ds-go alone is the big full-width button */
+  width: auto; min-height: 0; margin: 0; padding: 8px 18px; border-radius: 10px;
+  font-size: 15px; font-weight: 600; background: var(--rival); border: 1px solid var(--rival); color: var(--bg);
+}
+.df-link .ds-go.df-link-btn:hover { transform: translateY(-1px); filter: brightness(1.06); }
+.df-link .ds-go.df-link-btn:disabled { opacity: 0.45; transform: none; filter: none; }

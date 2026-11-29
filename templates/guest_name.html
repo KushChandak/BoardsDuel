@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="{{ theme }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JEE Duels challenge</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/guest.css') }}">
+</head>
+<body class="center-page">
+    <h1>JEE Duels</h1>
+    <main class="container">
+      <section class="card gl-card">
+        {% if closed %}
+          <h2 class="gl-title">Challenge unavailable</h2>
+          <p>{{ closed }}</p>
+          <div class="btn-row gl-actions">
+            <a class="btn" href="{{ signup_url }}">Create a free account</a>
+          </div>
+
+        {% elif signed_in %}
+          {% if own %}
+            <h2 class="gl-title">This is your own link</h2>
+            <p>Send it to a friend. They open it, type a name, and the duel starts. You don't use it yourself.</p>
+          {% else %}
+            <h2 class="gl-title">You're signed in as {{ signed_in }}</h2>
+            <p>This link is for people without an account. To play it as a guest, log out first or open the link in a private window.</p>
+          {% endif %}
+          <div class="btn-row gl-actions">
+            <a class="btn" href="{{ url_for('home') }}">Go to home</a>
+          </div>
+
+        {% elif limit %}
+          <h2 class="gl-title">You've used your free guest duels</h2>
+          <p>Guest duels are limited. Create a free account to keep playing, save your progress and earn XP.</p>
+          <div class="btn-row gl-actions">
+            <a class="btn" href="{{ signup_url }}">Create a free account</a>
+          </div>
+
+        {% else %}
+          <h2 class="gl-title">{{ host }} challenged you</h2>
+          <p>{{ subject|capitalize }} duel &middot; {% if syllabus == 'JE' %}Full JEE{% else %}{{ syllabus }}th{% endif %}. No account needed.</p>
+          {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+          <form method="post" action="" class="gl-form" autocomplete="off">
+            <label class="field-label" for="glName">Your name</label>
+            <input class="gl-input" type="text" id="glName" name="name" value="{{ typed or '' }}"
+                   minlength="{{ name_min }}" maxlength="{{ name_max }}" placeholder="e.g. Sam"
+                   autocapitalize="off" autocorrect="off" spellcheck="false" required autofocus>
+            <p class="gl-hint">{{ name_min }} to {{ name_max }} letters or numbers.</p>
+            <button class="btn" type="submit">Start the duel</button>
+          </form>
+          <p class="gl-fine">Guest duels don't save progress or give XP to either player.</p>
+        {% endif %}
+      </section>
+    </main>
+</body>
+</html>
