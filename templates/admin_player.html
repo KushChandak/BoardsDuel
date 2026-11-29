@@ -33,6 +33,42 @@
   {% if speed %}<p class="muted">Speed figures use this player's last {{ speed.n }} logged correct answers.</p>{% endif %}
 </section>
 
+{% if user %}
+<section class="panel">
+  <h2>Edit XP and Elo (testing)</h2>
+  <p class="muted">Works on any player, including yourself. Every change is written to the admin log.</p>
+
+  <form method="post" action="{{ url_for('admin_set_xp', username=username) }}" class="row-form">
+    {{ m.csrf() }}
+    <label>All-time XP (now {{ user.xp }})
+      <input type="number" name="xp" min="0" max="10000000" step="1" value="{{ user.xp }}" required>
+    </label>
+    <button class="btn" type="submit">Set XP</button>
+  </form>
+  <p class="muted">This week's league XP moves by the same amount (never below 0).</p>
+
+  <h3 style="margin-top:18px">Elo rating</h3>
+  <div class="facts">
+    {% for r in ratings %}
+    <div><span>{{ r.subject|capitalize }}</span>{{ r.rating }} <span class="muted">({{ r.games }} rated {{ 'duel' if r.games == 1 else 'duels' }}{% if not r.ranked %}, unranked{% endif %})</span></div>
+    {% endfor %}
+  </div>
+  <form method="post" action="{{ url_for('admin_set_elo', username=username) }}" class="row-form" style="margin-top:10px">
+    {{ m.csrf() }}
+    <label>Subject
+      <select name="subject" required>
+        {% for s in subjects %}<option value="{{ s }}">{{ s|capitalize }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>New rating ({{ elo_floor }} to 5000)
+      <input type="number" name="rating" min="{{ elo_floor }}" max="5000" step="1" value="1000" required>
+    </label>
+    <button class="btn" type="submit">Set Elo</button>
+  </form>
+  <p class="muted">The player's rated-duel count is raised to the "ranked" threshold if it is lower, so the rating and tier show right away.</p>
+</section>
+{% endif %}
+
 <section class="panel">
   <h2>Actions</h2>
   {% if not user %}

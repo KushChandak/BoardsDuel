@@ -7,9 +7,20 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=5">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=6">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/presence.css') }}">
     <style>
+    </style>
+    <style>
+      /* "Not opened" slice (grey). Kept here too so it shows even if game.css is cached. */
+      /* Epic / Master badges: leave room for the halo above the icon */
+      .elo-badge.el-4 .elo-badge-icon { margin-top: 6px; margin-bottom: 4px; }
+      .elo-badge.el-5 .elo-badge-icon { margin-top: 22px; margin-bottom: 8px; }
+      .arc.none { --c: #8a93a8; --on: #ffffff; }
+      .legend .none { --c: #8a93a8; }
+      .ring:has(.hit.none:hover) .arc.none { transform: translate(50px, 50px) scale(1.07) translate(-50px, -50px); filter: drop-shadow(0 3px 6px rgba(var(--shadow-rgb), 0.6)); }
+      .ring:has(.hit.none:hover) .arc:not(.none) { filter: brightness(0.55); }
+      .ring:has(.hit.win:hover) .arc.none, .ring:has(.hit.draw:hover) .arc.none, .ring:has(.hit.loss:hover) .arc.none { filter: brightness(0.55); }
     </style>
 </head>
 <body>
@@ -31,7 +42,7 @@
     </div>
 
     {# practice numbers come from build_profile() as "practice". If the backend does not send them yet, the tab simply shows zeros. #}
-    {% set pr = practice|default({'runs': 0, 'correct': 0, 'wrong': 0, 'skipped': 0, 'best_score': none, 'history': []}, true) %}
+    {% set pr = practice|default({'runs': 0, 'correct': 0, 'wrong': 0, 'skipped': 0, 'unopened': 0, 'best_score': none, 'history': []}, true) %}
     {% set attempted = pr.correct + pr.wrong %}
     {% set accuracy = (pr.correct * 100 / attempted)|round|int if attempted else none %}
     {# numbers for the charts. "totals" are the exact all-time numbers; "rows" are one entry per duel / run
@@ -42,7 +53,7 @@
          'self': is_self,
          'duel': {'totals': {'played': played, 'wins': wins, 'draws': draws, 'losses': losses},
                   'rows': act.duels|default([], true)},
-         'practice': {'totals': {'runs': pr.runs, 'correct': pr.correct, 'wrong': pr.wrong, 'skipped': pr.skipped},
+         'practice': {'totals': {'runs': pr.runs, 'correct': pr.correct, 'wrong': pr.wrong, 'skipped': pr.skipped, 'unopened': pr.unopened|default(0)},
                       'rows': act.practice|default([], true)}
        } %}
     {# which tab is open first: /profile?tab=practice opens Solo Practice #}
@@ -424,18 +435,18 @@
     },
     practice: {
       title: 'Practice answers', center: 'Questions', one: 'run', many: 'runs',
-      words: ['correct', 'skipped', 'wrong'], labels: ['Correct', 'Skipped', 'Wrong'],
+      words: ['correct', 'skipped', 'wrong', 'not opened'], labels: ['Correct', 'Skipped', 'Wrong', 'Not opened'],
       empty: 'No practice runs in this period.',
-      totalsParts: function (t) { return [t.correct, t.skipped, t.wrong]; },
+      totalsParts: function (t) { return [t.correct, t.skipped, t.wrong, t.unopened || 0]; },
       totalsCount: function (t) { return t.runs; },
-      blank: function () { return { n: 0, c: 0, w: 0, s: 0 }; },
-      add: function (a, r) { a.n++; a.c += r.c; a.w += r.w; a.s += r.s; },
-      parts: function (a) { return [a.c, a.s, a.w]; },
+      blank: function () { return { n: 0, c: 0, w: 0, s: 0, u: 0 }; },
+      add: function (a, r) { a.n++; a.c += r.c; a.w += r.w; a.s += r.s; a.u += (r.u || 0); },
+      parts: function (a) { return [a.c, a.s, a.w, a.u]; },
       metrics: [
         { key: 'acc', label: 'Accuracy', value: function (a) { return (a.c + a.w) ? a.c * 100 / (a.c + a.w) : null; } },
         { key: 'solved', label: 'Questions solved', value: function (a) { var q = a.c + a.w + a.s; return q ? a.c * 100 / q : null; } }
       ],
-      sub: function (a) { return a.n + (a.n === 1 ? ' run' : ' runs') + ' \u00b7 ' + (a.c + a.w + a.s) + ' questions'; }
+      sub: function (a) { return a.n + (a.n === 1 ? ' run' : ' runs') + ' \u00b7 ' + (a.c + a.w + a.s + a.u) + ' questions'; }
     }
   };
 
@@ -460,16 +471,19 @@
 
   /* ------------------------------------------------------------------ donut + legend + comment */
   function shares(parts) {
-    var a = parts[0], b = parts[1], c = parts[2], total = a + b + c, s = { total: total };
-    if (total) {
-      s.ap = a * 100 / total; s.bp = b * 100 / total; s.cp = c * 100 / total;
-      s.al = roundEven(s.ap); s.bl = roundEven(s.bp); s.cl = Math.max(100 - s.al - s.bl, 0);   // the third slice takes the remainder
-    } else {
-      s.ap = s.bp = s.cp = 0; s.al = s.bl = s.cl = 0;
+    var n = parts.length, total = 0, i, acc = 0, lsum = 0;
+    for (i = 0; i < n; i++) total += parts[i];
+    var s = { total: total, p: [], l: [], m: [], start: [] };
+    for (i = 0; i < n; i++) {
+      var p = total ? parts[i] * 100 / total : 0;
+      s.start.push(acc * 3.6 - 90);
+      s.m.push((acc + p / 2) * 3.6);
+      acc += p;
+      s.p.push(p);
+      var l = !total ? 0 : i < n - 1 ? roundEven(p) : Math.max(100 - lsum, 0);   // the last slice takes the remainder
+      s.l.push(l); lsum += l;
     }
-    s.am = (s.ap / 2) * 3.6;
-    s.bm = (s.ap + s.bp / 2) * 3.6;
-    s.cm = (s.ap + s.bp + s.cp / 2) * 3.6;
+    s.al = s.l[0]; s.bl = s.l[1]; s.cl = s.l[2];
     return s;
   }
 
@@ -489,7 +503,7 @@
   }
 
   function slice(cls, pct, mid, label, rotate, withText) {
-    var t = (withText && pct >= 6)
+    var t = (withText && pct >= 4)
       ? '<text x="50" y="11.5" transform="rotate(' + num(mid, 1) + ' 50 50) rotate(-' + num(mid, 1) + ' 50 11.5)">' + label + '%</text>' : '';
     return '<g class="arc ' + cls + '" style="--a: ' + num(mid, 1) + 'deg">' +
       '<circle cx="50" cy="50" r="38.5" pathLength="100" stroke-dasharray="' + num(pct + 0.3, 3) + ' 100" transform="rotate(' + num(rotate, 2) + ' 50 50)" />' +
@@ -500,30 +514,27 @@
   }
 
   function recordHTML(kind, parts) {
-    var cfg = KINDS[kind], s = shares(parts), svg = '';
+    var cfg = KINDS[kind], s = shares(parts), svg = '', i, n = parts.length;
+    var cls = ['win', 'draw', 'loss', 'none'];
     if (!s.total) {
       svg = '<circle class="track" cx="50" cy="50" r="38.5" />';
     } else {
-      // drawn third, second, first: each slice is 0.3% longer than its share and the next one covers the overlap
-      if (s.cp > 0) svg += slice('loss', s.cp, s.cm, s.cl, (s.ap + s.bp) * 3.6 - 90, true);
-      if (s.bp > 0) svg += slice('draw', s.bp, s.bm, s.bl, s.ap * 3.6 - 90, true);
-      if (s.ap > 0) svg += slice('win', s.ap, s.am, s.al, -90, true);
+      // drawn last to first: each slice is 0.3% longer than its share and the next one covers the overlap
+      for (i = n - 1; i >= 0; i--) if (s.p[i] > 0) svg += slice(cls[i], s.p[i], s.m[i], s.l[i], s.start[i], true);
       // invisible, fixed hover zones: the visible slices move, these do not
       svg += '<g class="hits">';
-      if (s.ap > 0) svg += hit('win', s.ap, -90);
-      if (s.bp > 0) svg += hit('draw', s.bp, s.ap * 3.6 - 90);
-      if (s.cp > 0) svg += hit('loss', s.cp, (s.ap + s.bp) * 3.6 - 90);
+      for (i = 0; i < n; i++) if (s.p[i] > 0) svg += hit(cls[i], s.p[i], s.start[i]);
       svg += '</g>';
     }
-    var aria = cfg.title + ': ' + s.al + '% ' + cfg.words[0] + ', ' + s.bl + '% ' + cfg.words[1] + ', ' + s.cl + '% ' + cfg.words[2];
-    var cls = ['win', 'draw', 'loss'];
-    var legend = '';
-    for (var i = 0; i < 3; i++) {
-      var lbl = [s.al, s.bl, s.cl][i];
+    var aria = cfg.title + ': ', legend = '';
+    for (i = 0; i < n; i++) {
+      aria += (i ? ', ' : '') + s.l[i] + '% ' + cfg.words[i];
       legend += '<li class="' + cls[i] + '"><span class="dot"></span><span class="lbl">' + cfg.labels[i] + '</span>' +
-        '<span class="num">' + parts[i] + '</span><span class="pct">' + lbl + '%</span></li>';
+        '<span class="num">' + parts[i] + '</span><span class="pct">' + s.l[i] + '%</span></li>';
     }
-    var v = (DATA.self && s.total) ? verdict(kind, s) : null;
+    // the verdict only looks at the first three slices (questions that were opened)
+    var v = (DATA.self && s.total) ? verdict(kind, n > 3 ? shares(parts.slice(0, 3)) : s) : null;
+    if (v && n > 3 && !shares(parts.slice(0, 3)).total) v = null;
     return '<div class="donut" role="img" aria-label="' + esc(aria) + '">' +
       '<svg class="ring" viewBox="0 0 100 100" aria-hidden="true">' + svg + '</svg>' +
       '<div class="donut-center"><strong>' + s.total + '</strong><small>' + cfg.center + '</small></div></div>' +

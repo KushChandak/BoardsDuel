@@ -288,6 +288,7 @@ let choices = {};            // position -> "a".."d" (only answered ones)
 let pendingSpent = {};       // position -> seconds on screen not yet reported to the server
 let shownAt = null;          // performance.now() when the current question appeared
 let saveChain = Promise.resolve();   // saves go to the server one at a time, in order
+let openedSent = new Set();  // positions already reported as opened
 let finishing = false;
 let tickId = null;
 let secondsAtSync = 0;       // seconds left, as the server said, at the moment of syncAt
@@ -303,6 +304,7 @@ function startExam(state) {
   choices = {};
   pendingSpent = {};
   announced = {};
+  openedSent = new Set();
   saveChain = Promise.resolve();
   state.questions.forEach((q) => { if (q.choice) choices[q.position] = q.choice; });
 
@@ -328,6 +330,7 @@ function startExam(state) {
 
   show("exam");
   renderQuestion();
+  queueOpen(cur);
   shownAt = performance.now();
   clearInterval(tickId);
   tickId = setInterval(tick, 250);
@@ -380,6 +383,7 @@ function go(position) {
   cur = position;
   try { sessionStorage.setItem(positionKey(), String(cur)); } catch (err) { /* ignore */ }
   renderQuestion();
+  queueOpen(cur);
   shownAt = performance.now();
 }
 
@@ -404,6 +408,22 @@ function clearAnswer() {
 // a retry can never save something older. Jobs run one after another.
 function queueSave(position) {
   saveChain = saveChain.then(() => doSave(position)).catch(() => {});
+}
+
+// Tell the server a question was shown. Only opened questions can count as skipped.
+function queueOpen(position) {
+  if (openedSent.has(position)) return;
+  const sid = run.session_id;
+  saveChain = saveChain.then(async () => {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        const r = await post("/api/practice/" + sid + "/open", { position: position });
+        if (r.ok) { openedSent.add(position); return; }
+        if (r.status === 400 || r.status === 404) return;
+      } catch (err) { /* network problem: try again below */ }
+      await sleep(1500);
+    }
+  }).catch(() => {});
 }
 
 async function doSave(position) {
@@ -552,6 +572,7 @@ async function showResult(sid) {
   $("rsCorrect").textContent = d.correct;
   $("rsWrong").textContent = d.wrong;
   $("rsSkipped").textContent = d.skipped;
+  $("rsUnopened").textContent = d.unopened || 0;
   $("rsAccuracy").textContent = attempted > 0 ? Math.round((d.correct / attempted) * 100) + "%" : "-";
   $("rsTime").textContent = d.seconds_used === null ? "-" : formatDuration(d.seconds_used);
 
@@ -574,10 +595,10 @@ async function showResult(sid) {
 }
 
 function buildReview(filter) {
-  const counts = { all: reviewRows.length, wrong: 0, skipped: 0, correct: 0 };
+  const counts = { all: reviewRows.length, wrong: 0, skipped: 0, correct: 0, unopened: 0 };
   reviewRows.forEach((q) => { counts[q.status] += 1; });
 
-  const names = [["all", "All"], ["wrong", "Wrong"], ["skipped", "Skipped"], ["correct", "Correct"]];
+  const names = [["all", "All"], ["wrong", "Wrong"], ["skipped", "Skipped"], ["correct", "Correct"], ["unopened", "Not opened"]];
   fill($("reviewFilters"), names.map(([key, label]) => h("button", {
     class: "navbtn", type: "button", text: label + " (" + counts[key] + ")",
     "aria-pressed": key === filter ? "true" : "false",
@@ -589,7 +610,7 @@ function buildReview(filter) {
     h("div", { class: "rowhead" },
       h("strong", { text: "Question " + q.position }),
       h("span", { class: "chapter", text: prettyChapter(q.chapter) }),
-      h("span", { class: "tag " + q.status, text: q.status === "correct" ? "Correct" : q.status === "wrong" ? "Wrong" : "Skipped" })
+      h("span", { class: "tag " + q.status, text: q.status === "correct" ? "Correct" : q.status === "wrong" ? "Wrong" : q.status === "unopened" ? "Not opened" : "Skipped" })
     ),
     h("p", { text: "Your answer: " + letter(q.your_choice) + " \u00b7 Correct answer: " + letter(q.correct) +
                    " \u00b7 Time on it: " + formatDuration(q.time_spent) }),

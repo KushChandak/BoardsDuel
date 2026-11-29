@@ -148,7 +148,7 @@
           {% if elo_now and elo_now.ranked %}
           <div class="rs-elohead el-{{ elo_now.tier }}">
             <svg class="el-icon big" viewBox="0 0 64 64" role="img" aria-label="{{ elo_now.tier_name }}"><use href="#el-{{ elo_now.tier }}"/></svg>
-            <div class="rs-elorow"><div class="rs-ratingnum"><span>{{ elo_now.rating }}</span></div></div>
+            <div class="rs-elorow"><div class="rs-ratingnum"><span>{{ elo_now.rating }}</span></div><strong class="rs-delta" data-count="0" data-sign="1">+0</strong></div>
           </div>
           {{ tier_progress(elo_now) }}
           {% elif elo_now %}
