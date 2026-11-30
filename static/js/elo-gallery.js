@@ -42,6 +42,10 @@
   readout.insertBefore(bar, noteEl);
   noteEl.classList.add("rg-sr");           // the sentence stays for screen readers only
   var segs = [];
+  var START_RATING = 600;                  // where every player starts (the first bar segment begins here)
+  var thr = document.createElement("div"); // the rating a tier opens at, shown under its name
+  thr.className = "rg-thr";
+  readout.insertBefore(thr, bar);
 
   var N = ladder.length;
   var bySubject = {};
@@ -118,7 +122,7 @@
       return;
     }
     var lows = ladder.map(function (t) { return t.low; });
-    var shownLow = [600].concat(lows.slice(1));                 // same ranges as the results page
+    var shownLow = [START_RATING].concat(lows.slice(1));                 // same ranges as the results page
     var ends = lows.slice(1).concat([lows[N - 1] + 200]);
     var mine = indexOfTier(card.tier), minePct = 0;
     html = '<div class="rg-segs">';
@@ -142,6 +146,7 @@
     readout.className = "rg-readout el-" + t.tier;
     for (var s = 0; s < segs.length; s++) segs[s].classList.toggle("view", s === index);   // the tier in front
     if (tierEl.textContent !== t.name) tierEl.textContent = t.name;
+    thr.textContent = t.tier === 1 ? "Starts at " + START_RATING + " rating" : "Opens at " + t.low + " rating";
 
     if (!ranked) {
       note = t.tier === 1

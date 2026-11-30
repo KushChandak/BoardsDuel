@@ -77,14 +77,15 @@ XP_REPEAT_HALF = 6
 REPEAT_WINDOW_HOURS = 24
 
 # Elo ratings (one rating per player per subject, see apply_elo)
-ELO_START = 1000            # rating of a player with no rated duels yet
+ELO_START = 600             # rating of a player with no rated duels yet
 ELO_FLOOR = 100             # a rating never drops below this
-ELO_K_NEW = 40              # how far one duel can move a rating, for a player's first duels ...
-ELO_K = 24                  # ... and afterwards
+ELO_K_NEW = 63              # how far one duel can move a rating, for a player's first duels ...
+ELO_K = 38                  # ... and afterwards (both K values are bigger on purpose: bigger rating numbers)
+ELO_GAIN_MULT = 2000 / 1800   # every rating GAIN is multiplied by this (same stretch as the tiers)
 ELO_PROVISIONAL = 15        # rated duels that count as "first duels"
 ELO_RANKED_AFTER = 5        # the rating number and tier are hidden until this many rated duels (early ratings jump around)
-ELO_TIERS = ((1500, 5, "Master"), (1300, 4, "Expert"), (1100, 3, "Contender"),
-             (900, 2, "Challenger"), (0, 1, "Aspirant"))      # (lowest rating, tier number, name): names only, no separate queues
+ELO_TIERS = ((2000, 5, "Master"), (1650, 4, "Expert"), (1400, 3, "Contender"),
+             (1200, 2, "Challenger"), (0, 1, "Aspirant"))      # (lowest rating, tier number, name): names only, no separate queues
 ELO_WINDOW_START = 100      # quick match: a waiting host only takes a player within this many rating points ...
 ELO_WINDOW_GROWTH = 10      # ... plus this many more for every second the host has waited
 
@@ -187,7 +188,7 @@ GOAL_PRACTICE = 30              # questions solved in solo practice per day to f
 # XP paid ONCE per day when a goal stage is reached: stage 1 (target/3), stage 2 (2*target/3) and
 # stage 3 (the goal itself). Each list goes small -> big. It counts for the all-time and the weekly
 # league XP. The most a player can get per day is the sum: duel 100, solo 65.
-GOAL_STAGE_XP = {"duel": (20, 30, 50), "practice": (15, 20, 30)}
+GOAL_STAGE_XP = {"duel": (20, 30, 60), "practice": (15, 20, 30)}
 HEAT_WEEKS = 53                 # columns of the activity calendar (about one year)
 
 # Daily challenge: one question a day, the same for every player. The day changes at
@@ -1488,8 +1489,14 @@ def apply_elo(conn, duel_id, host, guest, subject, winner, reason, factor):
     def k_for(games):
         return (ELO_K_NEW if games < ELO_PROVISIONAL else ELO_K) * factor
 
-    new_h = max(ELO_FLOOR, rating_h + k_for(games_h) * (result_h - expected_h))
-    new_g = max(ELO_FLOOR, rating_g + k_for(games_g) * ((1 - result_h) - (1 - expected_h)))
+    def moved(rating, change):
+        # a GAIN always ends in 5: 10-19 -> 15, 20-29 -> 25 (11, 15, 19 -> 15); a loss is left exactly as calculated
+        if change > 0:
+            change = math.floor(change * ELO_GAIN_MULT / 10) * 10 + 5
+        return max(ELO_FLOOR, rating + change)
+
+    new_h = moved(rating_h, k_for(games_h) * (result_h - expected_h))
+    new_g = moved(rating_g, k_for(games_g) * ((1 - result_h) - (1 - expected_h)))
     for user, new, games in ((host, new_h, games_h), (guest, new_g, games_g)):
         conn.execute("INSERT INTO ratings (username, subject, rating, games) VALUES (?, ?, ?, ?) "
                      "ON CONFLICT (username, subject) DO UPDATE SET rating = excluded.rating, "
@@ -1603,6 +1610,9 @@ def on_duel_finished(conn, d, winner, reason):
 
     host_xp, guest_xp = xp_for(host), xp_for(guest)
     # lobby_id is UNIQUE, so even if this ran twice the XP would only be paid once
+    # lobby ids get reused after old lobbies are deleted: park a stale row from an OLD duel
+    # (same lobby_id, different code) under a negative id so history is kept and this duel is paid
+    conn.execute("UPDATE duels SET lobby_id = -id WHERE lobby_id = ? AND code != ?", (d["id"], d["code"]))
     cur = conn.execute(
         """INSERT OR IGNORE INTO duels
              (lobby_id, code, host, guest, subject, num_questions, syllabus, host_score, guest_score,
@@ -2268,8 +2278,8 @@ def result(code):
     opponent = d["guest_id"] if me == d["host_id"] else d["host_id"]
     xp_note = ""                               # set below only when the bot daily limit cut the payout
     with db() as conn:
-        rec = conn.execute("SELECT id, host, host_xp, guest_xp FROM duels WHERE lobby_id = ?",
-                           (d["id"],)).fetchone()
+        rec = conn.execute("SELECT id, host, host_xp, guest_xp FROM duels WHERE lobby_id = ? AND code = ?",
+                           (d["id"], d["code"])).fetchone()
         reported = i_reported(conn, d, me)
     xp_gain = None if rec is None else (rec["host_xp"] if rec["host"] == me else rec["guest_xp"])
     elo = None                                 # the rating change, when this duel was rated
@@ -2393,9 +2403,9 @@ def result(code):
 # ---------------------------------------------------------------- XP, leaderboard, profile
 def elo_segments(before, after):
     """The five Elo tiers as bar segments with how full each is before and after this duel (0-100)."""
-    lows = [t[0] for t in reversed(ELO_TIERS)]                   # 0, 900, 1100, 1300, 1500
+    lows = [t[0] for t in reversed(ELO_TIERS)]                   # 0, 1200, 1400, 1650, 2000
     names = [(t[1], t[2]) for t in reversed(ELO_TIERS)]
-    shown_low = [600] + lows[1:]                                  # the lowest tier is drawn from 600
+    shown_low = [800] + lows[1:]                                  # the lowest tier is drawn from 800
     ends = lows[1:] + [lows[-1] + 200]                            # the top tier is drawn up to +200
     def pct(r, lo, hi):
         return round(max(0.0, min(1.0, (r - lo) / (hi - lo))) * 100, 1)
