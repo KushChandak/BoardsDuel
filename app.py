@@ -224,7 +224,7 @@ GUEST_DUELS_PER_BROWSER = 3      # how many guest duels one browser may start be
 GUEST_DUELS_PER_IP_PER_DAY = 10  # and how many one network (IP address) may start per day. Kept generous:
                                  # a school or a mobile network shares one address between many students
 GUEST_KEEP_HOURS = 24            # guest rows older than this are deleted
-GUEST_PROXIES = 0                # how many reverse proxies (nginx, Caddy...) sit in front of the app.
+GUEST_PROXIES = int(os.environ.get("GUEST_PROXIES", "0"))   # how many reverse proxies (nginx, Caddy...) sit in front of the app.
                                  # 0 = none: the IP is the connection's address. Set 1 behind nginx,
                                  # or every visitor looks like the same IP and the daily limit hits everybody
 GUEST_RESERVED = ("admin", "moderator", "staff", "support", "practicebot", "jdual", "official")
