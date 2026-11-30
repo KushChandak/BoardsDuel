@@ -1,0 +1,87 @@
+/* Rank promotion overlay (result page). Placement and blur follow the Elo gallery in game.css:
+   a heavily blurred backdrop with the rank floating on it, no panel.
+   Deliberately ignores prefers-reduced-motion. */
+
+/* the three colours of the rank on stage; registered so they can be animated smoothly from one tier to the next */
+@property --pe1 { syntax: "<color>"; inherits: true; initial-value: #c3ccd5; }
+@property --pe2 { syntax: "<color>"; inherits: true; initial-value: #7f8c99; }
+@property --ped { syntax: "<color>"; inherits: true; initial-value: #36414c; }
+
+.promo {
+  --pr-size: min(clamp(190px, 22vw, 270px), 34vh);
+  position: fixed; inset: 0; z-index: 140;
+  display: grid; place-items: center; overflow: hidden; color: #fff;
+}
+.promo[hidden] { display: none; }
+.pr-scrim {
+  position: absolute; inset: 0;
+  background: rgba(6, 8, 14, 0.7);
+  -webkit-backdrop-filter: blur(34px) saturate(0.8);
+  backdrop-filter: blur(34px) saturate(0.8);
+}
+.pr-body {
+  position: relative; z-index: 1; width: 100%; padding: 24px 16px;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
+}
+.pr-kicker {
+  margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.2em;
+  text-transform: uppercase; color: rgba(255, 255, 255, 0.6);
+}
+
+.pr-stage {
+  position: relative; width: var(--pr-size); height: var(--pr-size);
+  margin: clamp(30px, 7vh, 70px) 0 clamp(22px, 4.5vh, 44px);
+  --pe1: #c3ccd5; --pe2: #7f8c99; --ped: #36414c;
+}
+.pr-stage > * { position: absolute; inset: 0; }
+.pr-glow {
+  inset: -38%; will-change: transform, opacity;
+  border-radius: 50%; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle, color-mix(in srgb, var(--pe2) 55%, transparent) 0%, color-mix(in srgb, var(--pe2) 18%, transparent) 38%, transparent 64%);
+}
+.pr-flash {
+  inset: -70%; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.35) 28%, transparent 62%);
+}
+.pr-ring {
+  inset: 10%; border-radius: 50%; pointer-events: none; opacity: 0;
+  border: 3px solid var(--pe1);
+}
+.pr-fx { pointer-events: none; }
+.pr-p {
+  position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
+  border-radius: 50%; opacity: 0; will-change: transform, opacity;
+  background: radial-gradient(circle, var(--pe1) 0 40%, transparent 72%);
+}
+.pr-p.sq { border-radius: 1px; }
+
+.pr-shake, .pr-punch, .pr-rig, .pr-outline { position: absolute; inset: 0; }
+.pr-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; overflow: visible; }
+.pr-svg .pv { transform-box: view-box; transform-origin: 0 0; }
+.pr-outline { opacity: 0; pointer-events: none; }
+.pr-bandclip {
+  position: absolute; inset: 0; opacity: 0; pointer-events: none; transform-origin: 50% 50%;
+  clip-path: polygon(50% 4.7%, 89.1% 27.3%, 89.1% 72.7%, 50% 95.3%, 10.9% 72.7%, 10.9% 27.3%);
+}
+.pr-band {
+  position: absolute; left: 0; right: 0; top: 0; height: 24%;
+  background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.9) 55%, transparent);
+}
+
+.pr-names { display: grid; justify-items: center; }
+.pr-name {
+  grid-area: 1 / 1; font-family: var(--font-display); font-weight: 700; line-height: 1.15;
+  font-size: clamp(28px, 4.4vw, 44px);
+  text-shadow: 0 0 26px color-mix(in srgb, currentColor 45%, transparent);
+}
+.pr-name.new { opacity: 0; }
+.pr-sub { margin: 8px 0 0; font-size: 16px; color: rgba(255, 255, 255, 0.72); font-variant-numeric: tabular-nums; }
+.pr-tap { margin: 22px 0 0; font-size: 13px; letter-spacing: 0.04em; color: rgba(255, 255, 255, 0.55); opacity: 0; }
+
+/* back on the card: placement dots fill softly */
+.rs-place span { transition: background 0.6s ease, box-shadow 0.6s ease; }
+.rs-place span.on.pl-last { box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.7); }
+
+/* while the overlay is open, nothing underneath moves: the blur then only has to be drawn once */
+body.promo-open > :not(.promo), body.promo-open > :not(.promo) * { animation-play-state: paused !important; }
+body.promo-open > canvas { visibility: hidden; }
