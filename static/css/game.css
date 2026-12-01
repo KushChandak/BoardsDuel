@@ -1939,3 +1939,4 @@ body.av-lock { overflow: hidden; }
 
 .menu-user .av { margin-right: 10px; }
 .cm .av, .sg .av { margin-right: 10px; }
+.rg-thr { margin-top: 2px; font-size: 13px; font-weight: 800; letter-spacing: .02em; color: var(--el2); }
