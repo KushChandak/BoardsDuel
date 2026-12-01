@@ -6480,6 +6480,9 @@ def admin_unlock_league():
                 flash(f"{nxt['name']} is open. The first players move into it when this league week ends.")
     return redirect(url_for("admin_leagues"))
 
+@app.route("/favicon.ico")
+def favicon():
+    return app.send_static_file("favicon.png")
 
 if __name__ == "__main__":
     check_schema()
@@ -6487,5 +6490,5 @@ if __name__ == "__main__":
     # debug=True is fine on localhost. Turn it OFF before sharing the site
     # through a tunnel or hosting it: debug mode lets visitors run code.
     # One process only: the rooms and the realtime loop live in memory.
-    socketio.run(app, host="127.0.0.1", port=5000, debug=True,
+    socketio.run(app, host="127.0.0.1", port=5000, debug=False,
                  allow_unsafe_werkzeug=True)
