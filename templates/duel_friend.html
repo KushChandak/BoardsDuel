@@ -14,9 +14,20 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/duel-friend.css') }}?v=7">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-fix.css') }}?v=1">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/guest.css') }}">
-    <script src="{{ url_for('static', filename='js/duel-friend.js') }}?v=4" defer></script>
+    <script src="{{ url_for('static', filename='js/duel-friend.js') }}?v=5" defer></script>
     <script src="{{ url_for('static', filename='js/chapter-picker.js') }}" defer></script>
     <script src="{{ url_for('static', filename='js/unselect.js') }}" defer></script>
+    <style>
+      /* question-count choice (Random / 3 / 4 / 5) */
+      .df-count { display: flex; gap: 8px; }
+      .df-count input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+      .df-count label { flex: 1 1 0; min-width: 0; text-align: center; padding: 12px 8px; cursor: pointer; font-weight: 600;
+        color: var(--muted); background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+        transition: border-color .15s, background .15s, color .15s; }
+      .df-count label:hover { border-color: var(--muted); color: var(--text); }
+      .df-count input:checked + label { color: var(--text); border-color: var(--accent); background: rgba(var(--accent-rgb), .14); box-shadow: 0 0 0 1px var(--accent) inset; }
+      .df-count input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+    </style>
 </head>
 <body>
     {% include "_nav.html" %}
@@ -95,6 +106,21 @@
                 <select id="chapter" class="control" multiple></select>
               </div>
               <p class="df-hint" id="dfPoolNote" aria-live="polite"></p>
+            </div>
+          </div>
+
+          {# 5. how many questions: Random (3 to 5, drawn by the server) or an exact number #}
+          <div class="step">
+            <span class="step-n"><b>5</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+            <div>
+              <h3 class="step-t">Questions</h3>
+              <div class="df-count" role="radiogroup" aria-label="Number of questions">
+                <input type="radio" name="count" value="random" id="fc-random" checked /><label for="fc-random">Random</label>
+                <input type="radio" name="count" value="3" id="fc-3" /><label for="fc-3">3</label>
+                <input type="radio" name="count" value="4" id="fc-4" /><label for="fc-4">4</label>
+                <input type="radio" name="count" value="5" id="fc-5" /><label for="fc-5">5</label>
+              </div>
+              <p class="df-hint">Random picks 3 to 5 for you.</p>
             </div>
           </div>
 

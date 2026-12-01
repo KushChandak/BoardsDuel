@@ -57,12 +57,17 @@
   var card = null;          // the open subject's rating card
   var lastFocus = null;
   var items = [];           // {el, tier, index}
+  var stepCache = 0, lastIdx = -1, pending = false;
 
   function mod(i, n) { return ((i % n) + n) % n; }
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-  function stepPx() {                      // horizontal distance between the front icon and its neighbour
-    var w = items.length ? items[0].el.offsetWidth : 0;
-    return (w || 220) * 0.86;
+  function stepPx() {                      // horizontal distance between the front icon and its neighbour (measured once, not every frame)
+    if (!stepCache) {
+      var w = items.length ? items[0].el.offsetWidth : 0;
+      if (!w) return 220 * 0.86;           // not laid out yet: do not cache the fallback
+      stepCache = w * 0.86;
+    }
+    return stepCache;
   }
   function band(p) {                       // rubber band past either end of the ladder while dragging
     if (p < 0) return p * 0.3;
@@ -98,16 +103,27 @@
       var x = d * step;
       // 1 at the front, ~0.55 for the neighbours, ~0.43 two away. Never above 1, so the SVG stays sharp.
       var sc = 1 - 0.45 * Math.min(ad, 1) - 0.12 * clamp(ad - 1, 0, 1);
-      var el = it.el;
+      var el = it.el, front = ad < 0.5;
       el.style.transform = "translate(-50%,-50%) translateX(" + x.toFixed(1) + "px) scale(" + sc.toFixed(3) + ")";
       el.style.opacity = clamp(1 - 0.12 * Math.max(0, ad - 1), 0, 1).toFixed(3);
-      el.style.zIndex = String(1000 - Math.round(ad * 100));
-      el.classList.toggle("rg-front", ad < 0.5);
-      if (ad < 0.5) el.setAttribute("aria-current", "true");
-      else el.removeAttribute("aria-current");
-      el.style.pointerEvents = ad > 3.2 ? "none" : "";
+      // the rest only when it changes, so a frame does not trigger needless style work
+      var z = String(1000 - Math.round(ad * 100));
+      if (it.z !== z) { it.z = z; el.style.zIndex = z; }
+      if (it.front !== front) {
+        it.front = front;
+        el.classList.toggle("rg-front", front);
+        if (front) el.setAttribute("aria-current", "true"); else el.removeAttribute("aria-current");
+      }
+      var pe = ad > 3.2 ? "none" : "";
+      if (it.pe !== pe) { it.pe = pe; el.style.pointerEvents = pe; }
     });
-    readoutFor(clamp(Math.round(pos), 0, N - 1));
+    var idx = clamp(Math.round(pos), 0, N - 1);
+    if (idx !== lastIdx) { lastIdx = idx; readoutFor(idx); }      // name, bar highlight and note only change when the front tier does
+  }
+  function scheduleRender() {              // many pointer events can arrive per frame: draw once per frame
+    if (pending) return;
+    pending = true;
+    requestAnimationFrame(function () { pending = false; render(); });
   }
 
   /* ---------- progress bar: five tier segments, a marker where the player is ---------- */
@@ -211,6 +227,7 @@
     lastFocus = document.activeElement;
     subjectEl.textContent = c.subject.charAt(0).toUpperCase() + c.subject.slice(1);
 
+    stepCache = 0; lastIdx = -1;
     pos = indexOfTier(c.ranked ? c.tier : 1);
     updateLocks();
     buildBar();
@@ -286,7 +303,7 @@
     vel = -dx / step / dt;                       // ring positions per millisecond
     lastX = e.clientX; lastT = e.timeStamp;
     pos = band(startPos - (e.clientX - startX) / step);
-    render();
+    scheduleRender();
   });
 
   function endDrag(e) {
@@ -312,6 +329,7 @@
   stage.addEventListener("pointercancel", endDrag);
 
   window.addEventListener("resize", function () {
+    stepCache = 0;
     if (!root.hidden) render();
   });
 })();

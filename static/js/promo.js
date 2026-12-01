@@ -19,6 +19,7 @@
   if (/[?&]promo=1\b/.test(location.search)) seen = false;      // add ?promo=1 to the result URL to watch it again
 
   var CARD_IN = 3450;                                   // the Elo card has faded in (its --d plus the fade)
+  var SMOOTH_COLORS = false;                            // true = fade the tier colours over time (looks the same but repaints the whole stage every frame)
   var KSCALE = [1, 1, 1, 0.8, 0.9, 0.9];                // how much each tier's symbol is scaled inside the badge box (see _elo_icons.html)
 
   /* ---------------------------------------------------------------- helpers */
@@ -197,6 +198,7 @@
   }
   function setColors(stage, c) { stage.style.setProperty("--pe1", c.a); stage.style.setProperty("--pe2", c.b); stage.style.setProperty("--ped", c.d); }
   function fadeColors(stage, c0, c1, dur, delay) {
+    if (!SMOOTH_COLORS) return sleep((delay || 0) + 220).then(function () { setColors(stage, c1); });   // one swap while the white flash is at its peak
     var a = stage.animate([{ "--pe1": c0.a, "--pe2": c0.b, "--ped": c0.d }, { "--pe1": c1.a, "--pe2": c1.b, "--ped": c1.d }],
       { duration: dur, delay: delay || 0, easing: "cubic-bezier(.45,.05,.3,1)", fill: "both" });
     return done(a).then(function () { setColors(stage, c1); a.cancel(); });
@@ -362,11 +364,11 @@
         ui.bandclip.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 1, offset: 0.85 }, { opacity: 0 }], { duration: FILL, fill: "forwards" });
         ui.band.animate([{ transform: "translateY(" + y0 + "px)" }, { transform: "translateY(" + y1 + "px)" }], { duration: FILL, easing: ease, fill: "forwards" });
         ui.glow.animate([{ opacity: 0.9 }, { opacity: 0.5 }], { duration: FILL, fill: "forwards", easing: "ease-out" });
-        fadeColors(ui.stage, pal[0], pal[TO], FILL, 0);
+        if (SMOOTH_COLORS) fadeColors(ui.stage, pal[0], pal[TO], FILL, 0);
         await done(fill);
         ui.rig.style.clipPath = "none"; fill.cancel();
         done(ui.outline.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, fill: "forwards" }));
-        flash(ui.flash, 0.75); shockwave(ui.rings[0], 0, big); shockwave(ui.rings[1], 170, big);
+        flash(ui.flash, 0.75); if (!SMOOTH_COLORS) fadeColors(ui.stage, pal[0], pal[TO], 0, 0); shockwave(ui.rings[0], 0, big); shockwave(ui.rings[1], 170, big);
         burst(ui.fx, S, big ? 46 : 30, gold);
         setTimeout(swapIn, 500);
         await Promise.all([morph(parts, start, target), nameSwap(ui, 200)]);
@@ -406,7 +408,7 @@
     document.addEventListener("rs-bar-full", function () {
       var bar = card.querySelector(".rs-eprog .rs-bar");
       if (bar) bar.animate([{ filter: "brightness(1)" }, { filter: "brightness(1.7)" }, { filter: "brightness(1)" }], { duration: 700, easing: "ease-in-out" });
-      setTimeout(begin, 800);
+      setTimeout(begin, 1000);                        // 1 s after the bar reaches the top of the tier
     });
     setTimeout(begin, CARD_IN + 7500);                    // safety net if the event never comes
   } else {

@@ -15,9 +15,9 @@
 .promo[hidden] { display: none; }
 .pr-scrim {
   position: absolute; inset: 0;
-  background: rgba(6, 8, 14, 0.7);
-  -webkit-backdrop-filter: blur(34px) saturate(0.8);
-  backdrop-filter: blur(34px) saturate(0.8);
+  background: rgba(6, 8, 14, 0.78);
+  -webkit-backdrop-filter: blur(20px) saturate(0.8);
+  backdrop-filter: blur(20px) saturate(0.8);
 }
 .pr-body {
   position: relative; z-index: 1; width: 100%; padding: 24px 16px;
@@ -50,7 +50,7 @@
 .pr-fx { pointer-events: none; }
 .pr-p {
   position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
-  border-radius: 50%; opacity: 0; will-change: transform, opacity;
+  border-radius: 50%; opacity: 0;
   background: radial-gradient(circle, var(--pe1) 0 40%, transparent 72%);
 }
 .pr-p.sq { border-radius: 1px; }
@@ -85,3 +85,4 @@
 /* while the overlay is open, nothing underneath moves: the blur then only has to be drawn once */
 body.promo-open > :not(.promo), body.promo-open > :not(.promo) * { animation-play-state: paused !important; }
 body.promo-open > canvas { visibility: hidden; }
+body.promo-open .el-icon:not(.promo .el-icon), body.promo-open .lg-icon { --ap: paused; }   /* icons under the blur stand still too */

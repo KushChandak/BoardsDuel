@@ -1,13 +1,13 @@
 // duel-friend.js -> static/js/duel-friend.js
 // "Challenge friends": search ANY player (people you follow show up as quick picks), pick subject / syllabus /
-// chapters, send the invite. The number of questions is never chosen: the server draws 3 to 5 at random, like every duel. The chapter picker is the same one solo practice uses
+// chapters and the number of questions (Random = the server draws 3 to 5, or exactly 3, 4 or 5), send the invite. The chapter picker is the same one solo practice uses
 // (chapter-picker.js drives the hidden <select id="chapter" multiple>, exactly like practice.js).
 // Server: GET /api/players/search?q=, GET /api/practice/chapters, POST /api/challenge/send (JSON).
 (function () {
   "use strict";
   var root = document.getElementById("df");
   if (!root) return;
-  var MIN_POOL = 4;   // a duel needs at least 3 questions plus 1 spare (MIN_QUESTIONS + MAX_SKIPS on the server)
+  var MIN_Q = 3, SPARE = 1;   // a duel needs its questions plus 1 spare (MAX_SKIPS on the server); Random needs MIN_Q + SPARE
   var $ = function (id) { return document.getElementById(id); };
   var search = $("dfSearch"), results = $("dfResults"), note = $("dfSearchNote"), picked = $("dfPicked"),
       box = $("dfSearchBox"), select = $("chapter"),
@@ -31,7 +31,11 @@
     if (!chosen.length) return chapterData.total;
     return chapterData.chapters.reduce(function (sum, c) { return sum + (chosen.indexOf(c.chapter) >= 0 ? c.count : 0); }, 0);
   }
-  function enoughQuestions() { return availableQuestions() >= MIN_POOL; }
+  function wantedCount() {   // 0 = Random
+    var r = document.querySelector('input[name="count"]:checked');
+    return r && r.value !== "random" ? parseInt(r.value, 10) : 0;
+  }
+  function enoughQuestions() { return availableQuestions() >= (wantedCount() || MIN_Q) + SPARE; }
   function updateLimits() {
     refresh();
   }
@@ -42,7 +46,8 @@
   }
   function sendNote() {   // only says something when the choice has too few questions
     var el = $("dfPoolNote");
-    if (el) el.textContent = (chapterData && !enoughQuestions()) ? "There are not enough questions for this choice yet." : "";
+    if (el) el.textContent = (chapterData && !enoughQuestions())
+      ? (wantedCount() ? "Not enough questions here for " + wantedCount() + ". Pick fewer questions or more chapters." : "There are not enough questions for this choice yet.") : "";
   }
 
   function loadChapters() {
@@ -70,6 +75,7 @@
       });
   }
   select.addEventListener("change", updateLimits);
+  document.querySelectorAll('input[name="count"]').forEach(function (r) { r.addEventListener("change", function () { showError(""); refresh(); }); });
   document.querySelectorAll('input[name="subject"], input[name="syllabus"]').forEach(function (r) {
     r.addEventListener("change", function () { showError(""); loadChapters(); });
   });
@@ -138,7 +144,8 @@
     send.disabled = true; sendText.textContent = "Sending...";
     fetch("/api/challenge/send", {
       method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: target, subject: radio("subject"), syllabus: radio("syllabus"), chapters: chapters })
+      body: JSON.stringify(Object.assign({ to: target, subject: radio("subject"), syllabus: radio("syllabus"), chapters: chapters },
+        wantedCount() ? { num_questions: wantedCount() } : {}))      // left out = Random
     })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (res) {
