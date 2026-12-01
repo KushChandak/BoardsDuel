@@ -61,7 +61,7 @@
   document.querySelectorAll(".rs-anim").forEach(function (el) {
     var from = parseFloat(el.style.width) || 0, to = +el.dataset.to;
     if (from === to) return;
-    var dur = el.closest(".rs-elo") ? eloDur : clamp(700, 600 + Math.abs(to - from) * 30, 1900);
+    var dur = el.closest(".rs-eprog") ? Math.max(eloDur, 2400) : el.closest(".rs-elo") ? eloDur : clamp(700, 600 + Math.abs(to - from) * 30, 1900);
     setTimeout(function () {
       run(dur, function (e) { el.style.width = (from + (to - from) * e) + "%"; }, function () {
         el.style.width = to + "%";

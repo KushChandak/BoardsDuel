@@ -65,9 +65,9 @@ SYLLABI = ("11", "12", "JE")
 DEFAULT_SYLLABUS = "JE"    # used only when the form sends no syllabus field at all
 
 # XP, paid out once when a duel finishes
-XP_WIN = 30                # for winning the duel
-XP_DRAW = 15               # for a draw (both players finished it)
-XP_PER_CORRECT = 10        # for EVERY question you answered correctly, even if you lose
+XP_WIN = 35                # for winning the duel
+XP_DRAW = 18               # for a draw (both players finished it)
+XP_PER_CORRECT = 12        # for EVERY question you answered correctly, even if you lose
 
 # Repeat-opponent guard: two players can't trade wins to climb the leaderboard.
 # Look at the duels between the SAME two players in the last REPEAT_WINDOW_HOURS hours:
@@ -124,7 +124,7 @@ PRACTICE_HISTORY = 20           # runs shown in the history list
 # Solo runs pay XP too, but less than a bot duel: only for correct answers (no win bonus), at
 # 1.5 XP each (a bot match pays 2.5 per correct plus its win bonus). A 24-hour cap stops short
 # runs from being repeated to farm it. Like bot matches, it counts for the weekly league.
-PRACTICE_XP_PER_CORRECT = 1.5
+PRACTICE_XP_PER_CORRECT = 1.75
 PRACTICE_XP_DAILY_CAP = 200
 
 # Mistakes notebook: a player bookmarks a question while playing and practises it later.
@@ -188,12 +188,12 @@ GOAL_PRACTICE = 30              # questions solved in solo practice per day to f
 # XP paid ONCE per day when a goal stage is reached: stage 1 (target/3), stage 2 (2*target/3) and
 # stage 3 (the goal itself). Each list goes small -> big. It counts for the all-time and the weekly
 # league XP. The most a player can get per day is the sum: duel 100, solo 65.
-GOAL_STAGE_XP = {"duel": (20, 30, 60), "practice": (15, 20, 30)}
+GOAL_STAGE_XP = {"duel": (23, 35, 69), "practice": (18, 23, 35)}
 HEAT_WEEKS = 53                 # columns of the activity calendar (about one year)
 
 # Daily challenge: one question a day, the same for every player. The day changes at
 # midnight INDIA time. One attempt per player per day (schema.sql enforces it).
-DAILY_XP = 50                   # XP for answering today's question correctly
+DAILY_XP = 58                   # XP for answering today's question correctly
 DAILY_NO_REPEAT_DAYS = 365      # a question is not picked again within this many days
 IST = timezone(timedelta(hours=5, minutes=30))   # India has no daylight saving: a fixed offset is enough
 
@@ -239,7 +239,7 @@ GUEST_ENDPOINTS = frozenset({
 # Referrals: a player shares /signup?ref=<their username>. When somebody signs up through it,
 # BOTH get REFERRAL_XP. Referral XP counts for the all-time XP (leaderboard) but NOT for the
 # weekly league XP: the league is for XP earned by playing, and this is the easiest XP to farm.
-REFERRAL_XP = 75
+REFERRAL_XP = 87
 REFERRAL_CAP = 10              # a player is paid for at most this many referrals; later ones are
                                # still recorded, but the inviter gets 0 XP (the new player still gets theirs)
 
@@ -1449,7 +1449,7 @@ def pay_bot_duel(conn, d, winner, reason):
         base = XP_DRAW
     else:
         base = 0
-    full = math.floor((base + XP_PER_CORRECT * correct) * BOT_XP_FACTOR + 0.5)
+    full = math.ceil((base + XP_PER_CORRECT * correct) * BOT_XP_FACTOR - 1e-9)      # XP always rounds UP
     used = conn.execute("SELECT COALESCE(SUM(xp), 0) FROM bot_xp WHERE username = ? "
                         "AND finished_at > datetime('now', '-24 hours')", (human,)).fetchone()[0]
     paid = max(0, min(full, BOT_XP_DAILY_CAP - used))
@@ -1606,7 +1606,7 @@ def on_duel_finished(conn, d, winner, reason):
             base = XP_DRAW
         else:
             base = 0
-        return math.floor((base + XP_PER_CORRECT * correct[player]) * factor + 0.5)
+        return math.ceil((base + XP_PER_CORRECT * correct[player]) * factor - 1e-9)      # XP always rounds UP
 
     host_xp, guest_xp = xp_for(host), xp_for(guest)
     # lobby_id is UNIQUE, so even if this ran twice the XP would only be paid once
@@ -3066,7 +3066,7 @@ def invite_gone(conn, invite_id, now):
     return jsonify(result="gone", reason=settle_invite(conn, inv, now))
 
 
-def send_duel_invite(conn, me, username, subject, syllabus, now, chapters=None):
+def send_duel_invite(conn, me, username, subject, syllabus, now, chapters=None, amount=None):
     """Make a private lobby for `username` and send them an invite with these settings.
     Returns (code, None) on success, or (None, message) when it can't be sent right now.
     The caller has already checked that `username` is a real player (visible_user) and, for
@@ -3084,8 +3084,10 @@ def send_duel_invite(conn, me, username, subject, syllabus, now, chapters=None):
         return None, f"{username} is in a duel right now. Try again in a minute."
     try:
         lobby_code = create_lobby(conn, me, subject, syllabus, public=0, invited=username,
-                                  chapters=chapters)
+                                  chapters=chapters, amount=amount)      # amount None = random MIN..MAX
     except NotEnoughQuestions:
+        if amount:
+            return None, f"Not enough questions for a {amount}-question duel with this choice. Pick fewer questions or more chapters."
         return None, f"Not enough {subject} questions for the {syllabus} syllabus yet."
     made = conn.execute("SELECT id, num_questions, chapters FROM lobbies WHERE code = ?", (lobby_code,)).fetchone()
     lobby_id, amount = made["id"], made["num_questions"]   # the drawn count; duel_invites.num_questions is NOT NULL: keep the drawn count
@@ -3145,16 +3147,18 @@ def challenge(username):
 @app.route("/api/challenge/send", methods=["POST"])
 @login_required
 def challenge_send():
-    """Challenge friends page. JSON: to, subject, syllabus, chapters (list, optional). The number of
-    questions is not chosen: it is drawn at random (MIN_QUESTIONS to MAX_QUESTIONS) like every duel, and a
-    "num_questions" field from an older page is ignored.
+    """Challenge friends page. JSON: to, subject, syllabus, chapters (list, optional), num_questions
+    (optional, MIN_QUESTIONS to MAX_QUESTIONS; left out = drawn at random in that range like every duel).
     Uses the same invite system as /challenge/<username> (private lobby + popup for the other
     player), but any player can be challenged (no follow needed). Returns {url: lobby page}."""
     data = request.get_json(silent=True) or {}
     to, subject = data.get("to"), data.get("subject")
     syllabus = data.get("syllabus", DEFAULT_SYLLABUS)
     chapters = data.get("chapters") or []
+    amount = data.get("num_questions")        # None = random
     me = session["username"]
+    if amount is not None and (type(amount) is not int or not MIN_QUESTIONS <= amount <= MAX_QUESTIONS):
+        return jsonify(error=f"Pick {MIN_QUESTIONS} to {MAX_QUESTIONS} questions, or leave it random."), 400
     if (not isinstance(to, str) or subject not in SUBJECTS or syllabus not in SYLLABI
             or not isinstance(chapters, list) or len(chapters) > 60
             or any(not isinstance(c, str) or not c or len(c) > 100 for c in chapters)):
@@ -3176,7 +3180,7 @@ def challenge_send():
             if not chapters:
                 return jsonify(error="Those chapters don't exist for this subject and syllabus."), 400
         code, error = send_duel_invite(conn, me, to, subject, syllabus, time.time(),
-                                       chapters=chapters)
+                                       chapters=chapters, amount=amount)
     if error:
         return jsonify(error=error), 409
     return jsonify(url=url_for("lobby", code=code))
@@ -3185,8 +3189,8 @@ def challenge_send():
 @app.route("/result/<code>/rematch", methods=["POST"])
 @login_required
 def rematch(code):
-    """Rematch: invite the opponent of a just-finished duel with the same subject and syllabus
-    (the number of questions is drawn again at random, like every duel).
+    """Rematch: invite the opponent of a just-finished duel with the same subject and syllabus.
+    The form may carry num_questions (MIN_QUESTIONS to MAX_QUESTIONS); left empty = drawn at random like every duel.
     If they pressed Rematch too, join their waiting invite instead, so the pair goes
     straight into the duel. Works for any opponent (no follow needed); the usual invite
     popup appears on their pages."""
@@ -3213,7 +3217,12 @@ def rematch(code):
         inv = pending_invite_from(conn, rival, me, now)
         if inv is not None and claim_lobby(conn, inv["code"], me, inv["lobby_id"]):
             return redirect(url_for("duel", code=inv["code"]))
-        new_code, error = send_duel_invite(conn, me, rival, d["subject"], d["syllabus"], now)
+        raw = (request.form.get("num_questions") or "").strip()      # "" = Random
+        if raw and raw not in {str(n) for n in range(MIN_QUESTIONS, MAX_QUESTIONS + 1)}:
+            flash(f"Pick {MIN_QUESTIONS} to {MAX_QUESTIONS} questions, or leave it random.")
+            return back
+        new_code, error = send_duel_invite(conn, me, rival, d["subject"], d["syllabus"], now,
+                                           amount=int(raw) if raw else None)
         # Both pressed at nearly the same moment, so neither saw the other before writing.
         # Their invite may have landed while ours was being made: prefer it and drop ours.
         inv = pending_invite_from(conn, rival, me, now)
@@ -3606,7 +3615,7 @@ def pay_practice_xp(conn, s):
     never more than PRACTICE_XP_DAILY_CAP in 24 hours. session_id is UNIQUE in practice_xp, so a
     run is paid once even if the timer and the Finish button close it together. Returns the XP paid."""
     correct = s["correct_count"] or 0
-    full = math.floor(correct * PRACTICE_XP_PER_CORRECT + 0.5)
+    full = math.ceil(correct * PRACTICE_XP_PER_CORRECT - 1e-9)      # XP always rounds UP
     used = conn.execute("SELECT COALESCE(SUM(xp), 0) FROM practice_xp WHERE username = ? "
                         "AND finished_at > datetime('now', '-24 hours')", (s["username"],)).fetchone()[0]
     paid = max(0, min(full, PRACTICE_XP_DAILY_CAP - used))

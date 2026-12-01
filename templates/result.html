@@ -138,8 +138,26 @@
           {% else %}
           <form class="rematch" method="post" action="{{ url_for('rematch', code=code) }}">
             <input type="hidden" name="csrf" value="{{ csrf_token() }}">
-            <button class="btn blue" type="submit">Rematch</button>
+            <input type="hidden" name="num_questions" value="">
+            <button class="btn blue" type="button">Rematch</button>
           </form>
+          {# small popup: only the number of questions can be chosen, everything else stays as it was #}
+          <dialog id="rematchDialog" class="rm-dialog" aria-labelledby="rmTitle">
+            <div class="rm-box">
+              <h2 id="rmTitle">Rematch</h2>
+              <p>Same subject and syllabus. How many questions?</p>
+              <div class="rm-count" role="radiogroup" aria-label="Number of questions">
+                <input type="radio" name="rmcount" value="" id="rm-random" checked /><label for="rm-random">Random</label>
+                <input type="radio" name="rmcount" value="3" id="rm-3" /><label for="rm-3">3</label>
+                <input type="radio" name="rmcount" value="4" id="rm-4" /><label for="rm-4">4</label>
+                <input type="radio" name="rmcount" value="5" id="rm-5" /><label for="rm-5">5</label>
+              </div>
+              <div class="rm-actions">
+                <button id="rmSend" class="btn blue" type="button">Send rematch</button>
+                <button id="rmCancel" class="btn ghost" type="button">Cancel</button>
+              </div>
+            </div>
+          </dialog>
           <a class="btn" href="{{ url_for('home') }}">Play again</a>
           <a class="btn ghost" href="{{ url_for('leaderboard') }}">Leaderboard</a>
           <button id="reportBtn" class="btn ghost" type="button" {% if reported %}disabled{% endif %}>{{ 'Player reported' if reported else 'Report player' }}</button>
@@ -280,11 +298,28 @@
 
     {% if not is_bot %}
     <script>
-      // Rematch sends an invite, so one click is enough: stop a double click (the server also has a cooldown)
+      // Rematch: the button opens a small popup to pick the number of questions, then sends the invite.
+      // One send is enough: stop a double click (the server also has a cooldown)
       (function () {
         var form = document.querySelector("form.rematch");
         if (!form) return;
         var btn = form.querySelector("button");
+        var dlg = document.getElementById("rematchDialog");
+        var count = form.querySelector('input[name="num_questions"]');
+        function send() {
+          var r = document.querySelector('input[name="rmcount"]:checked');
+          count.value = r ? r.value : "";                       // "" = Random
+          if (dlg && dlg.open) dlg.close();
+          form.requestSubmit();
+        }
+        btn.addEventListener("click", function () {
+          if (dlg && typeof dlg.showModal === "function") dlg.showModal(); else send();   // no <dialog>: plain rematch
+        });
+        if (dlg) {
+          document.getElementById("rmSend").addEventListener("click", send);
+          document.getElementById("rmCancel").addEventListener("click", function () { dlg.close(); });
+          dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });   // click on the dark backdrop
+        }
         form.addEventListener("submit", function () {
           btn.disabled = true;
           btn.textContent = "Sending invite...";

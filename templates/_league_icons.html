@@ -8,6 +8,7 @@
   .lg-float { animation: lg-float 3.6s ease-in-out infinite; }
   .lg-shadow { opacity: .38; transform-box: fill-box; transform-origin: center; animation: lg-shadow 3.6s ease-in-out infinite; }
   .lg-shine { animation: lg-sweep 6.5s cubic-bezier(.45,.05,.35,1) infinite; }
+  .lg-glow, .lg-spark, .lg-float, .lg-shadow, .lg-shine { animation-play-state: var(--ap, running); }   /* a parent can set --ap: paused */
   @keyframes lg-breathe { 0%, 100% { opacity: .3; } 50% { opacity: .5; } }
   @keyframes lg-twinkle { 0%, 70%, 100% { opacity: 0; transform: scale(.3) rotate(0); } 80% { opacity: .95; transform: scale(1) rotate(45deg); } 90% { opacity: 0; transform: scale(.4) rotate(90deg); } }
   @keyframes lg-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2.2px); } }

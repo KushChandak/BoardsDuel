@@ -1728,9 +1728,9 @@ body.rg-lock { overflow: hidden; }
 .rank-gallery[hidden] { display: none; }
 .rg-scrim {
   position: absolute; inset: 0;
-  background: rgba(6, 8, 14, 0.7);
-  -webkit-backdrop-filter: blur(34px) saturate(0.8);
-  backdrop-filter: blur(34px) saturate(0.8);
+  background: rgba(6, 8, 14, 0.78);
+  -webkit-backdrop-filter: blur(20px) saturate(0.8);
+  backdrop-filter: blur(20px) saturate(0.8);
   opacity: 0; transition: opacity 0.28s ease;
 }
 .rank-gallery.open .rg-scrim { opacity: 1; }
@@ -1778,8 +1778,14 @@ body.rg-lock { overflow: hidden; }
   display: block; cursor: pointer; font: inherit; outline: none;
 }
 .rg-icon { width: 100%; height: 100%; display: block; }
-.rg-item:focus-visible .rg-icon { filter: drop-shadow(0 0 14px var(--el2)); }
-.rg-item.rg-front .rg-icon { filter: drop-shadow(0 0 26px color-mix(in srgb, var(--el2) 55%, transparent)); }
+.rg-item::before {                              /* glow behind the front tier: a static gradient instead of a drop-shadow on an animated SVG */
+  content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 50%; pointer-events: none;
+  opacity: 0; transition: opacity 0.25s ease;
+  background: radial-gradient(circle closest-side, color-mix(in srgb, var(--el2) 32%, transparent) 55%, transparent 100%);
+}
+.rg-item.rg-front::before, .rg-item:focus-visible::before { opacity: 1; }
+/* only the tier in front moves (locked or not); the others and the pin stand still */
+.rg-item:not(.rg-front) .rg-icon, .rg-pin { --ap: paused; }
 
 /* Locked tiers: darkened and slightly desaturated, still crisp, so the tier colour is readable as a tint. */
 .rg-item.rg-locked .rg-icon { filter: brightness(0.5) saturate(0.8); }
@@ -1940,3 +1946,9 @@ body.av-lock { overflow: hidden; }
 .menu-user .av { margin-right: 10px; }
 .cm .av, .sg .av { margin-right: 10px; }
 .rg-thr { margin-top: 2px; font-size: 13px; font-weight: 800; letter-spacing: .02em; color: var(--el2); }
+
+/* ---------- smoothness: freeze what is under a full-screen blur, and small badges ---------- */
+body.rg-lock > canvas { visibility: hidden; }
+body.rg-lock:not(.promo-open) *:not(.rank-gallery):not(.rank-gallery *):not(defs *) { animation-play-state: paused !important; }
+body.rg-lock:not(.promo-open) .el-icon:not(.rank-gallery .el-icon), body.rg-lock:not(.promo-open) .lg-icon { --ap: paused; }
+.elo-vs .el-icon, .vs-chip .el-icon, .vs-chip .lg-icon, .elo-chip .el-icon, .elo-badge.locked .elo-badge-icon, .lx-li:not(.reached) .lg-icon { --ap: paused; }
