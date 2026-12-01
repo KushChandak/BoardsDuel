@@ -276,7 +276,8 @@ app = Flask(__name__)
 app.secret_key = load_secret_key()
 # the session cookie is not sent along with requests started by other sites (helps
 # against forged admin actions; the admin forms also carry a CSRF token)
-app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True)
+app.config.update(SESSION_COOKIE_SAMESITE="Lax", SESSION_COOKIE_HTTPONLY=True,
+                  SESSION_COOKIE_SECURE=os.environ.get("SESSION_COOKIE_SECURE", "0") == "1")
 bcrypt = Bcrypt(app)
 # One Socket.IO connection per open page replaces the old polling loops. The game state is
 # still owned by the database: the server pushes a fresh snapshot when something changes.
