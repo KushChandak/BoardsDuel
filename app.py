@@ -21,7 +21,7 @@ from flask_bcrypt import Bcrypt
 from flask_socketio import SocketIO, emit, join_room
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, os.environ.get("DUEL_DB", "duel.db"))
+DB_PATH = os.path.join(BASE_DIR, os.environ.get("DUEL_DB", "boards.db"))
 
 # ---------------------------------------------------------------- settings
 COUNTDOWN_SECONDS = 14      # "get ready" before question 1. The V/S intro (static/js/vs-intro.js) needs 6s plus the 6s
@@ -611,6 +611,16 @@ def widen_lobby_slots():
 
 def check_schema():
     """Stop with a clear message if the lobbies table is from the old version."""
+    # An empty or missing database is not a corrupt one. Tell the owner to run init_db.py
+    # (and import_questions.py for the question bank) instead of dying on an ALTER TABLE.
+    if not os.path.exists(DB_PATH) or not os.path.getsize(DB_PATH):
+        raise SystemExit(
+            "\nNo database at " + DB_PATH + ".\n\n"
+            "Create it first:\n"
+            "    python init_db.py\n"
+            "    python import_questions.py     (once, to load the question bank)\n"
+            "\nOr point DUEL_DB at an existing database, e.g. DUEL_DB=boards.db"
+        )
     widen_lobby_slots()              # lobbies hold up to LOBBY_MAX_QUESTIONS questions: upgrades an older database by itself
     with db() as conn:
         add_theme_column(conn)       # the colour theme column is added here by itself, no init_db.py needed
@@ -6464,7 +6474,7 @@ def admin_unlock_league():
 
 @app.route("/favicon.ico")
 def favicon():
-    return app.send_static_file("favicon.svg")
+    return app.send_static_file("favicon.png")
 
 if __name__ == "__main__":
     check_schema()

@@ -14,18 +14,18 @@
   --text: #f2f4f7;
   --muted: #9aa4b2;
   /* Solo gold: ONE accent colour (your side, buttons, picked answer, progress). The rival has its own colour:
-     lime, so "you" (gold) and "them" (lime) are easy to tell apart. */
-  --accent: #e9b44c;
-  --rival: #a3e635;
+     gold, so "you" (lime) and "them" (gold) are easy to tell apart. */
+  --accent: #a3e635;
+  --rival: #e9b44c;
   /* the iconic bright yellow stays ONLY on the brand: the logo mark, the menu button and the
      current-page line in the menu. Every theme sets --brand (the blue themes follow their accent). */
-  --brand: #ffb547;
+  --brand: #a3e635;
   --good: #58cc8a;
   --bad: #ef6b73;
   /* the same colours as "r, g, b" so a see-through tint can follow the theme:
      rgba(var(--accent-rgb), 0.1). Every theme sets these together with the colours above. */
   --bg-rgb: 14, 17, 22;
-  --accent-rgb: 233, 180, 76;
+  --accent-rgb: 163, 230, 53;
   --good-rgb: 88, 204, 138;
   --bad-rgb: 239, 107, 115;
   --win-rgb: 79, 140, 240;
@@ -1711,7 +1711,7 @@ html.theme-fade .theme-toggle svg { animation: tt-pop .5s cubic-bezier(.3, 1.4, 
 /* ---------- Elo badges on the profile: one big tier badge per subject ----------
    Colours come from the el-1 ... el-5 class on the card (see above). A subject that is not ranked yet
    ("locked") shows a greyed-out badge. */
-.elo-badges { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; margin-top: 14px; }
+.elo-badges { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 14px; }
 .elo-badge {
   --bc: var(--el2, var(--muted));
   display: flex; flex-direction: column; align-items: center; gap: 8px;
@@ -1745,8 +1745,15 @@ html.theme-fade .theme-toggle svg { animation: tt-pop .5s cubic-bezier(.3, 1.4, 
 .elo-badge.locked .elo-badge-subject { background: transparent; border: 1px solid var(--border); }
 .elo-badge.locked .elo-badge-tier { color: var(--muted); font-size: 20px; }
 @media (max-width: 560px) {
-  .elo-badges { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
-  .elo-badge-icon { width: 78px; height: 78px; }
+  .elo-badges { gap: 8px; }
+  .elo-badge { padding: 12px 6px; gap: 6px; }
+  .elo-badge-subject { padding: 2px 8px; font-size: 10px; letter-spacing: 0.06em; }
+  .elo-badge-icon { width: 54px; height: 54px; }
+  .elo-badge.el-4 .elo-badge-icon { margin-top: 4px; margin-bottom: 2px; }
+  .elo-badge.el-5 .elo-badge-icon { margin-top: 12px; margin-bottom: 4px; }
+  .elo-badge-tier, .elo-badge.locked .elo-badge-tier { font-size: 15px; }
+  .elo-badge-rating { font-size: 11px; }
+  .elo-badge-rating b { font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .elo-badge { transition: none; } .elo-badge:hover { transform: none; } }
 

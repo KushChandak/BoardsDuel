@@ -1,6 +1,6 @@
 """Import the six Class 10 question CSVs into the questions table.
 
-    python import_questions.py            (uses DUEL_DB, or duel.db)
+    python import_questions.py            (uses DUEL_DB, default boards.db)
 
 Each file in questions/ is a sequence of fixed-size blocks: one block per chapter,
 in the order listed in SUBJECTS below. The CSVs are NOT all in textbook order
@@ -23,7 +23,7 @@ import sys
 import unicodedata
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, os.environ.get("DUEL_DB", "duel.db"))
+DB_PATH = os.path.join(BASE_DIR, os.environ.get("DUEL_DB", "boards.db"))
 QUESTIONS_DIR = os.path.join(BASE_DIR, "questions")
 
 HEADER = ["Question_No", "Question", "Option_A", "Option_B", "Option_C", "Option_D",

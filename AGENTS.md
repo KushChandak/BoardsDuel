@@ -3,7 +3,7 @@
 Flask + Flask-SocketIO quiz duel game. Routes, socket handlers and the realtime
 loop live in `app.py`; schema in `database/schema.sql`; browser code in
 `static/js/` and `templates/`. One database file, chosen by the `DUEL_DB`
-environment variable (`duel.db` by default; Boards Duel uses `boards.db`).
+environment variable (`boards.db` by default).
 
 ## Run
 
