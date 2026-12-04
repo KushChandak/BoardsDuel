@@ -8,8 +8,10 @@
 const MARKS_CORRECT = 4;
 const MARKS_WRONG = -1;
 
-const SUBJECT_LABEL = { physics: "Physics", chemistry: "Chemistry", math: "Math" };
-const SYLLABUS_LABEL = { "11": "11th", "12": "12th", "JE": "Full JEE" };
+const SUBJECT_LABEL = {
+  science: "Science", maths: "Maths", geography: "Geography",
+  civics: "Civics", history: "History", economics: "Economics",
+};
 
 const $ = (id) => document.getElementById(id);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -165,8 +167,7 @@ function updateLimits() {
 async function loadChapters() {
   const mine = ++chapterRequest;
   startBtn.disabled = true;
-  const query = "subject=" + encodeURIComponent(checked("subject")) +
-                "&syllabus=" + encodeURIComponent(checked("syllabus"));
+  const query = "subject=" + encodeURIComponent(checked("subject"));
   let r;
   try {
     r = await api("/api/practice/chapters?" + query);
@@ -214,7 +215,6 @@ async function startRun(event) {
   try {
     const r = await post("/api/practice/start", {
       subject: checked("subject"),
-      syllabus: checked("syllabus"),
       chapters: selectedChapters(),                // empty = all chapters; the server splits the questions equally
       num_questions: n,
       time_limit: mins * 60,
@@ -243,7 +243,6 @@ async function loadHistory() {
   fill($("historyBody"), runs.map((run) => h("tr", null,
     h("td", { text: run.date }),
     h("td", { text: SUBJECT_LABEL[run.subject] || run.subject }),
-    h("td", { text: SYLLABUS_LABEL[run.syllabus] || run.syllabus }),
     h("td", { text: run.score + " / " + run.max_score }),
     h("td", { text: run.correct + " of " + run.num_questions }),
     h("td", { text: run.seconds_used === null ? "-" : formatDuration(run.seconds_used) }),
@@ -265,7 +264,7 @@ function showSetup() {
   loadHistory();
 }
 
-document.querySelectorAll('input[name="subject"], input[name="syllabus"]').forEach((input) => {
+document.querySelectorAll('input[name="subject"]').forEach((input) => {
   input.addEventListener("change", () => { setupError(""); loadChapters(); });
 });
 $("chapter").addEventListener("change", updateLimits);
@@ -274,7 +273,7 @@ minutesInput.addEventListener("input", () => { timeTouched = true; });
 $("setupForm").addEventListener("submit", startRun);
 
 // ================================================================ 2. EXAM
-const examImg = $("examImg");
+const examBoard = $("examBoard");
 const optionButtons = Array.from(document.querySelectorAll(".opt"));
 const prevBtn = $("prevBtn");
 const nextBtn = $("nextBtn");
@@ -339,11 +338,8 @@ function startExam(state) {
 
 function renderQuestion() {
   const q = run.questions[cur - 1];
-  if (examImg.dataset.src !== q.image) {
-    examImg.dataset.src = q.image;
-    examImg.src = q.image;
-  }
-  examImg.alt = "Question " + cur;
+  renderQuestionCard(examBoard, q.question);
+  setOptionTexts(optionButtons, q.question.options);
   $("examQ").textContent = "Question " + cur + " of " + total;
 
   const mine = choices[cur] || null;
@@ -362,10 +358,6 @@ function renderQuestion() {
     b.classList.toggle("answered", Boolean(choices[i + 1]));
     b.classList.toggle("current", i + 1 === cur);
     if (i + 1 === cur) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
-  });
-
-  [cur + 1, cur + 2].forEach((p) => {              // load the next images ahead of time
-    if (p <= total) new Image().src = run.questions[p - 1].image;
   });
 }
 
@@ -558,8 +550,7 @@ async function showResult(sid) {
   const d = r.data;
   if (d.result === "active") { await loadCurrent(); return; }   // not over yet: go back to the exam
 
-  const where = (SUBJECT_LABEL[d.subject] || d.subject) + " \u00b7 " + (SYLLABUS_LABEL[d.syllabus] || d.syllabus) +
-                " \u00b7 " + chapterLabel(d.chapter) + " \u00b7 " + d.num_questions +
+  const where = (SUBJECT_LABEL[d.subject] || d.subject) + " \u00b7 " + chapterLabel(d.chapter) + " \u00b7 " + d.num_questions +
                 " question" + (d.num_questions === 1 ? "" : "s");
   const how = d.finish_reason === "time_up" ? "Time's up." : "You finished the run.";
   $("resultInfo").textContent = how + " " + where;
@@ -614,8 +605,20 @@ function buildReview(filter) {
     ),
     h("p", { text: "Your answer: " + letter(q.your_choice) + " \u00b7 Correct answer: " + letter(q.correct) +
                    " \u00b7 Time on it: " + formatDuration(q.time_spent) }),
-    h("div", { class: "board" }, h("img", { src: q.image, alt: "Question " + q.position, loading: "lazy" }))
+    questionBlock(q.question, q.correct, q.your_choice)
   )));
+  renderMath($("reviewList"));
+}
+
+// One question shown as text plus its options, with the right one (and a wrong pick) marked.
+function questionBlock(question, correct, chosen) {
+  const opts = (question && question.options) || [];
+  return h("div", { class: "board" },
+    h("p", { class: "qtext", text: question ? question.text : "" }),
+    h("ol", { class: "qopts" }, opts.map((o) => h("li", {
+      class: "qopt" + (o.key.toUpperCase() === correct ? " ok" : o.key === chosen ? " bad" : ""),
+    }, h("span", { class: "qkey", text: o.key.toUpperCase() + "." }), h("span", { text: o.text }))))
+  );
 }
 
 $("againBtn").addEventListener("click", showSetup);

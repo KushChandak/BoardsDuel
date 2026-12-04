@@ -1,5 +1,5 @@
 // duel-friend.js -> static/js/duel-friend.js
-// "Challenge friends": search ANY player (people you follow show up as quick picks), pick subject / syllabus /
+// "Challenge friends": search ANY player (people you follow show up as quick picks), pick subject /
 // chapters and the number of questions (Random = the server draws 3 to 5, or exactly 3, 4 or 5), send the invite. The chapter picker is the same one solo practice uses
 // (chapter-picker.js drives the hidden <select id="chapter" multiple>, exactly like practice.js).
 // Server: GET /api/players/search?q=, GET /api/practice/chapters, POST /api/challenge/send (JSON).
@@ -40,8 +40,8 @@
     refresh();
   }
   function refresh() {
-    send.disabled = !(target && radio("subject") && radio("syllabus") && chapterData && enoughQuestions());
-    if (linkBtn) linkBtn.disabled = !(radio("subject") && radio("syllabus") && chapterData && enoughQuestions());
+    send.disabled = !(target && radio("subject") && chapterData && enoughQuestions());
+    if (linkBtn) linkBtn.disabled = !(radio("subject") && chapterData && enoughQuestions());
     sendNote();
   }
   function sendNote() {   // only says something when the choice has too few questions
@@ -51,10 +51,10 @@
   }
 
   function loadChapters() {
-    var subject = radio("subject"), syl = radio("syllabus"), my = ++chapSeq;
+    var subject = radio("subject"), my = ++chapSeq;
     chapterData = null; send.disabled = true; if (linkBtn) linkBtn.disabled = true;
-    if (!subject || !syl) { select.replaceChildren(); updateLimits(); return; }
-    fetch("/api/practice/chapters?subject=" + encodeURIComponent(subject) + "&syllabus=" + encodeURIComponent(syl), { credentials: "same-origin" })
+    if (!subject) { select.replaceChildren(); updateLimits(); return; }
+    fetch("/api/practice/chapters?subject=" + encodeURIComponent(subject), { credentials: "same-origin" })
       .then(function (r) { if (!r.ok) throw 0; return r.json(); })
       .then(function (d) {
         if (my !== chapSeq) return;                      // the player already changed the choice
@@ -76,7 +76,7 @@
   }
   select.addEventListener("change", updateLimits);
   document.querySelectorAll('input[name="count"]').forEach(function (r) { r.addEventListener("change", function () { showError(""); refresh(); }); });
-  document.querySelectorAll('input[name="subject"], input[name="syllabus"]').forEach(function (r) {
+  document.querySelectorAll('input[name="subject"]').forEach(function (r) {
     r.addEventListener("change", function () { showError(""); loadChapters(); });
   });
 
@@ -140,11 +140,11 @@
   send.addEventListener("click", function () {
     showError("");
     var chapters = selectedChapters();
-    if (!target || !radio("subject") || !radio("syllabus")) return;
+    if (!target || !radio("subject")) return;
     send.disabled = true; sendText.textContent = "Sending...";
     fetch("/api/challenge/send", {
       method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(Object.assign({ to: target, subject: radio("subject"), syllabus: radio("syllabus"), chapters: chapters },
+      body: JSON.stringify(Object.assign({ to: target, subject: radio("subject"), chapters: chapters },
         wantedCount() ? { num_questions: wantedCount() } : {}))      // left out = Random
     })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
@@ -156,14 +156,14 @@
       .catch(function () { showError("Connection problem. Try again."); sendText.textContent = "Challenge"; refresh(); });
   });
   // ---- challenge link: same settings, no player. The server makes a private lobby + a link and we go to the
-  // waiting page, which shows the link to copy / share (POST /api/challenge/link, JSON: subject, syllabus, chapters).
+  // waiting page, which shows the link to copy / share (POST /api/challenge/link, JSON: subject, chapters).
   if (linkBtn) linkBtn.addEventListener("click", function () {
     showError("");
-    if (!radio("subject") || !radio("syllabus")) return;
+    if (!radio("subject")) return;
     linkBtn.disabled = true; linkText.textContent = "Making your link...";
     fetch("/api/challenge/link", {
       method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ subject: radio("subject"), syllabus: radio("syllabus"), chapters: selectedChapters() })
+      body: JSON.stringify({ subject: radio("subject"), chapters: selectedChapters() })
     })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
       .then(function (res) {

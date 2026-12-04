@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Result</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
@@ -145,7 +146,7 @@
           <dialog id="rematchDialog" class="rm-dialog" aria-labelledby="rmTitle">
             <div class="rm-box">
               <h2 id="rmTitle">Rematch</h2>
-              <p>Same subject and syllabus. How many questions?</p>
+              <p>Same subject. How many questions?</p>
               <div class="rm-count" role="radiogroup" aria-label="Number of questions">
                 <input type="radio" name="rmcount" value="" id="rm-random" checked /><label for="rm-random">Random</label>
                 <input type="radio" name="rmcount" value="3" id="rm-3" /><label for="rm-3">3</label>
@@ -286,7 +287,14 @@
             {% if r.away %}
             <p class="rs-away">{{ 'You' if r.away == 'me' else 'Your opponent' if r.away == 'opponent' else 'Both players' }} left the tab too long.</p>
             {% endif %}
-            <div class="board"><img src="{{ url_for('static', filename=r.image) }}" alt="{{ 'Skipped question' if r.skipped else 'Question ' ~ r.no }}" loading="lazy"></div>
+            <div class="board">
+              <p class="qtext">{{ r.question.text }}</p>
+              <ol class="qopts">
+                {% for o in r.question.options %}
+                <li class="qopt{{ ' ok' if o.key|upper == r.correct }}"><span class="qkey">{{ o.key|upper }}.</span><span>{{ o.text }}</span></li>
+                {% endfor %}
+              </ol>
+            </div>
           </article>
           {% endfor %}
         </div>

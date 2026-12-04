@@ -1,4 +1,4 @@
-/* JEE Duel: Community tab.
+/* Boards Duel: Community tab.
    Everything a player wrote is put on the page with textContent (never innerHTML). */
 (function () {
   "use strict";

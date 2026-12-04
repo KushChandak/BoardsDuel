@@ -1,4 +1,4 @@
-/* JEE Duel: online / offline dots. Loaded after game.css on the leaderboard, league and profile pages. */
+/* Boards Duel: online / offline dots. Loaded after game.css on the leaderboard, league and profile pages. */
 
 /* a solid green dot = online, an empty dot with a grey border = offline */
 .pdot {

@@ -2,7 +2,8 @@
 
 Flask + Flask-SocketIO quiz duel game. Routes, socket handlers and the realtime
 loop live in `app.py`; schema in `database/schema.sql`; browser code in
-`static/js/` and `templates/`. One database file: `duel.db` in the repo root.
+`static/js/` and `templates/`. One database file, chosen by the `DUEL_DB`
+environment variable (`duel.db` by default; Boards Duel uses `boards.db`).
 
 ## Run
 
@@ -11,8 +12,9 @@ loop live in `app.py`; schema in `database/schema.sql`; browser code in
   visitors run code.
 - `python init_db.py` upgrades the schema of an existing DB (CREATE TABLE IF
   NOT EXISTS plus add-column helpers) — put new columns there.
-  `--reset-games` drops `lobbies` and `answers`. `python putq.py` imports
-  `questions.csv`. `python make_admin.py <name>` grants admin.
+  `--reset-games` drops `lobbies` and `answers`. `python import_questions.py`
+  imports `questions/*.csv` (one file per subject, one 30/50-row block per
+  chapter). `python make_admin.py <name>` grants admin.
 - A new column goes in three places: `database/schema.sql`, `init_db.py`, and
   app.py's runtime checks (`check_schema()`, `add_theme_column()` called from
   `check_account()`). New tables go in `schema.sql` — `init_db.py` executes the

@@ -3,7 +3,7 @@ import sqlite3
 import sys
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-conn = sqlite3.connect(os.path.join(BASE_DIR, "duel.db"))
+conn = sqlite3.connect(os.path.join(BASE_DIR, os.environ.get("DUEL_DB", "duel.db")))
 conn.execute("PRAGMA foreign_keys = ON")
 
 # Use this ONCE after updating schema.sql: it throws away old test lobbies and
@@ -27,11 +27,6 @@ def add_column_if_missing(table, column, definition):
         print(f"Added {table}.{column}")
 
 
-# Must run BEFORE schema.sql (its new indexes use these columns).
-# Old duels / lobbies count as full-syllabus ('JE'), which is what they were.
-add_column_if_missing("questions", "grade", "INTEGER CHECK (grade IN (11, 12))")
-add_column_if_missing("lobbies", "syllabus", "TEXT NOT NULL DEFAULT 'JE' CHECK (syllabus IN ('11', '12', 'JE'))")
-add_column_if_missing("duels", "syllabus", "TEXT NOT NULL DEFAULT 'JE' CHECK (syllabus IN ('11', '12', 'JE'))")
 # Anti-cheating (tab-away) columns: plain nullable columns, so no reset is needed.
 add_column_if_missing("lobbies", "host_away_since", "REAL")
 add_column_if_missing("lobbies", "guest_away_since", "REAL")

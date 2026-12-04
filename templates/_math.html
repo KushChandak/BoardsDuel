@@ -1,0 +1,7 @@
+{# KaTeX, vendored locally (no CDN), for question text and options.
+   Include once per page. Scripts are defer, so load order matters: katex ->
+   auto-render -> math-render. #}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css') }}">
+<script defer src="{{ url_for('static', filename='vendor/katex/katex.min.js') }}"></script>
+<script defer src="{{ url_for('static', filename='vendor/katex/auto-render.min.js') }}"></script>
+<script defer src="{{ url_for('static', filename='js/math-render.js') }}"></script>

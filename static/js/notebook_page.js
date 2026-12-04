@@ -5,7 +5,10 @@
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
-  var SUBJECT_NAME = { physics: "Physics", chemistry: "Chemistry", math: "Math" };
+  var SUBJECT_NAME = {
+    science: "Science", maths: "Maths", geography: "Geography",
+    civics: "Civics", history: "History", economics: "Economics"
+  };
   var NOTE_HINT = "Why did you miss it? What should you remember?";
   var meta = { name_max: 40, note_max: 300 };
   var books = [];
@@ -130,13 +133,12 @@
     head.appendChild(el("span", "grow", (SUBJECT_NAME[e.subject] || e.subject) + " \u00b7 " + e.chapter));
     card.appendChild(head);
 
-    // the picture opens the question big (a click, or Enter / Space with the keyboard)
+    // the question text opens the question big (a click, or Enter / Space with the keyboard)
     var board = el("div", "board nb-clickable");
     board.tabIndex = 0;
     board.setAttribute("role", "button");
     board.setAttribute("aria-label", "Open this question to practise it");
-    var img = el("img", "nb-img"); img.src = e.image; img.alt = "Saved question"; img.loading = "lazy";
-    board.appendChild(img);
+    renderQuestionCard(board, e.question);
     function openIt() { location.hash = questionHash(bookId, e.id); }
     board.addEventListener("click", openIt);
     board.addEventListener("keydown", function (ev) {
@@ -233,7 +235,8 @@
     var e = entries[i];
     $("qTitle").textContent = (SUBJECT_NAME[e.subject] || e.subject) + " \u00b7 " + e.chapter;
     $("qCount").textContent = "Question " + (i + 1) + " of " + entries.length;
-    $("qImg").src = e.image;
+    renderQuestionCard($("qBoard"), e.question);
+    setOptionTexts(optionButtons(), e.question.options);
     drawStreak(e);
     $("qPrev").disabled = i === 0;
     $("qNext").disabled = i === entries.length - 1;

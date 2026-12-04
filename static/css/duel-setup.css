@@ -87,6 +87,12 @@
 .ds-seg label:hover { color: var(--text); }
 .ds-seg input:checked + label { color: var(--bg); }
 .ds-seg.nums label { font: 700 23px var(--font-display); }
+/* Six subjects: two rows of three. The sliding thumb only works in one row, so
+   the checked subject is filled in directly instead. */
+.ds-seg.subjects { grid-template-columns: repeat(3, 1fr); }
+.ds-seg.subjects .ds-seg-thumb { display: none; }
+.ds-seg.subjects label { min-height: 48px; padding: 0 8px; font-size: 17px; text-align: center; }
+.ds-seg.subjects input:checked + label { background: var(--accent); color: var(--bg); }
 .ds-subjects input:focus-visible + label, .ds-seg input:focus-visible + label { outline: 2px solid var(--text); outline-offset: 2px; }
 
 /* ---------- start buttons ---------- */

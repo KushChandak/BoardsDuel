@@ -22,8 +22,10 @@
   var FALLBACK_MS = 15000;                            // only used if the socket is unavailable
   var GONE_SHOW_MS = 2500;                            // how long "no longer available" stays
 
-  var SUBJECTS = { math: "math", physics: "physics", chemistry: "chemistry" };
-  var SYLLABI = { "11": "11th", "12": "12th", JE: "Full JEE" };
+  var SUBJECTS = {
+    science: "Science", maths: "Maths", geography: "Geography",
+    civics: "Civics", history: "History", economics: "Economics"
+  };
 
   var cards = {};                                     // invite id -> card
   var stopped = false;                                // logged out, or we are leaving for the duel
@@ -47,9 +49,7 @@
   function detailText(inv) {
     // The question count is never shown: every duel draws 3 to 5 at random when it starts.
     var subject = SUBJECTS[inv.subject] || inv.subject;
-    var syllabus = SYLLABI[inv.syllabus] || inv.syllabus;
-    var text = subject + ", " + syllabus + " syllabus";
-    return text;
+    return subject + " duel";
   }
 
   function chaptersText(inv) {

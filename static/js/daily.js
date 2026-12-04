@@ -11,7 +11,7 @@
   var panel = $("dailyPanel");
   var home = $("homeContent");
   var title = $("dailyTitle");
-  var img = $("dailyImg");
+  var board = $("dailyBoard");
   var submitBtn = $("dailySubmit");
   var feedback = $("dailyFeedback");
   var buttons = Array.prototype.slice.call(panel.querySelectorAll(".opt"));
@@ -208,9 +208,9 @@
     showMessage("");
     $("dailyGame").hidden = false;
     $("dailyXp").textContent = String(state.xp || XP);
-    if (img.dataset.src !== state.image) {
-      img.dataset.src = state.image;
-      img.src = state.image;
+    if (state.question) {
+      renderQuestionCard(board, state.question);
+      setOptionTexts(buttons, state.question.options);
     }
 
     var answered = !!state.answered;

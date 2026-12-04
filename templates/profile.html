@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ user.username }}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
@@ -66,7 +67,6 @@
           <p>Your profile</p>
           <div class="details">
             <span>Username: <strong>{{ user.username }}</strong></span>
-            <span>Class: <strong>{{ {'class11': 'Class 11', 'class12': 'Class 12', 'dropper': 'Dropper'}.get(user.grade, user.grade) }}</strong></span>
           </div>
         {% endif %}
 
@@ -102,17 +102,12 @@
           <div class="group">
             <span class="field-label">Subject</span>
             <div class="pills">
-              <input type="radio" name="subject" id="ch-physics" value="physics" checked><label for="ch-physics">Physics</label>
-              <input type="radio" name="subject" id="ch-chemistry" value="chemistry"><label for="ch-chemistry">Chemistry</label>
-              <input type="radio" name="subject" id="ch-math" value="math"><label for="ch-math">Math</label>
-            </div>
-          </div>
-          <div class="group">
-            <span class="field-label">Syllabus</span>
-            <div class="pills">
-              <input type="radio" name="syllabus" id="ch-s11" value="11"><label for="ch-s11">11th</label>
-              <input type="radio" name="syllabus" id="ch-s12" value="12"><label for="ch-s12">12th</label>
-              <input type="radio" name="syllabus" id="ch-sje" value="JE" checked><label for="ch-sje">Full JEE</label>
+              <input type="radio" name="subject" id="ch-science" value="science" checked><label for="ch-science">Science</label>
+              <input type="radio" name="subject" id="ch-maths" value="maths"><label for="ch-maths">Maths</label>
+              <input type="radio" name="subject" id="ch-geography" value="geography"><label for="ch-geography">Geography</label>
+              <input type="radio" name="subject" id="ch-civics" value="civics"><label for="ch-civics">Civics</label>
+              <input type="radio" name="subject" id="ch-history" value="history"><label for="ch-history">History</label>
+              <input type="radio" name="subject" id="ch-economics" value="economics"><label for="ch-economics">Economics</label>
             </div>
           </div>
           <p class="challenge-note">{{ user.username }} gets a popup and can accept or decline. The invite expires if they don't answer.</p>
@@ -249,7 +244,7 @@
                     <td class="{{ h.result|lower }}">{{ h.result }}{% if h.forfeit %}*{% endif %}</td>
                     <td>{{ avatar_img(h.opponent, 'sm') }}<a href="{{ url_for('public_profile', username=h.opponent) }}">{{ h.opponent }}</a></td>
                     <td>{{ h.mine }} : {{ h.theirs }}</td>
-                    <td>{{ h.subject|capitalize }}{% if h.syllabus %} &middot; {{ {'11': '11th', '12': '12th', 'JE': 'Full JEE'}.get(h.syllabus, h.syllabus) }}{% endif %}</td>
+                    <td>{{ h.subject|capitalize }}</td>
                     <td>{{ h.date }}</td>
                     {% if is_self %}<td>+{{ h.xp }}</td>{% endif %}
                   </tr>

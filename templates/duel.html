@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Fight!</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
@@ -12,8 +13,9 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/round-card.css') }}?v=2">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/count-reel.css') }}?v=1">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/mobile-fix.css') }}?v=1">
+    {% include "_math.html" %}
     <style>
-      /* messages sit between the clock header and the question image; empty ones take no room.
+      /* messages sit between the clock header and the question card; empty ones take no room.
          Tight on purpose: one short line each, with only the page's normal 8px gap between them. */
       .stage > .feedback, .duel-notes .feedback { min-height: 0; margin: 0; line-height: 1.3; }
       .duel-notes { margin: -2px 0 8px; }
@@ -21,7 +23,6 @@
       .duel-notes:not(:has(.feedback:not(:empty))) { display: none; }      /* nothing to say: no space at all */
       /* make the question harder to copy or save (only stops casual attempts) */
       body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-      #question_img { pointer-events: none; -webkit-user-drag: none; }
       @media print { #questionBox { display: none !important; } }
 
       /* one row: Submit, Skip, Sound, Report */
@@ -132,13 +133,13 @@
           <p id="awayNote" class="feedback" aria-live="polite"></p>
           <p id="feedback" class="feedback" aria-live="polite"></p>
         </div>
-        <div class="board"><img id="question_img" alt="The question" draggable="false"></div>
+        <div class="board"><p id="questionText" class="qtext"></p></div>
         <p id="lockNote" class="dl-banner" role="status" hidden><svg class="dl-lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span class="dl-label">Options unlock in</span><span class="dl-count"><b id="lockLeft">10</b>s</span></p>
         <div class="options" style="margin-top:16px" role="group" aria-label="Answer options">
-          <button class="opt" data-choice="a" type="button">A<svg class="dl-lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-          <button class="opt" data-choice="b" type="button">B<svg class="dl-lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-          <button class="opt" data-choice="c" type="button">C<svg class="dl-lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-          <button class="opt" data-choice="d" type="button">D<svg class="dl-lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <button class="opt" data-choice="a" type="button"><span class="opt-key">A</span><span class="opt-text"></span><svg class="dl-lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <button class="opt" data-choice="b" type="button"><span class="opt-key">B</span><span class="opt-text"></span><svg class="dl-lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <button class="opt" data-choice="c" type="button"><span class="opt-key">C</span><span class="opt-text"></span><svg class="dl-lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+          <button class="opt" data-choice="d" type="button"><span class="opt-key">D</span><span class="opt-text"></span><svg class="dl-lockico" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
         </div>
         <div class="btn-row" style="margin-top:16px">
           <button id="submit" class="btn" type="button" disabled>Submit answer</button>

@@ -1,4 +1,4 @@
-/* JEE Duel: Community tab. Uses only the theme variables from game.css, so every theme works. */
+/* Boards Duel: Community tab. Uses only the theme variables from game.css, so every theme works. */
 
 .cm-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 20px; }
 .cm-tabs button {

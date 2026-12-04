@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Solo practice</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
@@ -45,36 +46,26 @@
                   <span class="step-n"><b>1</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
                   <div>
                     <h3 class="step-t">Pick a subject</h3>
-                    <div class="ds-seg" role="radiogroup" aria-label="Subject">
+                    <div class="ds-seg subjects" role="radiogroup" aria-label="Subject">
                       <span class="ds-seg-thumb" aria-hidden="true"></span>
-                      <input type="radio" name="subject" value="physics" id="ps-physics" checked />
-                      <label for="ps-physics">Physics</label>
-                      <input type="radio" name="subject" value="chemistry" id="ps-chemistry" />
-                      <label for="ps-chemistry">Chemistry</label>
-                      <input type="radio" name="subject" value="math" id="ps-math" />
-                      <label for="ps-math">Math</label>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="step">
-                  <span class="step-n"><b>2</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
-                  <div>
-                    <h3 class="step-t">Syllabus</h3>
-                    <div class="ds-seg" role="radiogroup" aria-label="Syllabus">
-                      <span class="ds-seg-thumb" aria-hidden="true"></span>
-                      <input type="radio" name="syllabus" value="11" id="ps-11" />
-                      <label for="ps-11">11th</label>
-                      <input type="radio" name="syllabus" value="12" id="ps-12" />
-                      <label for="ps-12">12th</label>
-                      <input type="radio" name="syllabus" value="JE" id="ps-JE" checked />
-                      <label for="ps-JE">Full JEE</label>
+                      <input type="radio" name="subject" value="science" id="ps-science" checked />
+                      <label for="ps-science">Science</label>
+                      <input type="radio" name="subject" value="maths" id="ps-maths" />
+                      <label for="ps-maths">Maths</label>
+                      <input type="radio" name="subject" value="geography" id="ps-geography" />
+                      <label for="ps-geography">Geography</label>
+                      <input type="radio" name="subject" value="civics" id="ps-civics" />
+                      <label for="ps-civics">Civics</label>
+                      <input type="radio" name="subject" value="history" id="ps-history" />
+                      <label for="ps-history">History</label>
+                      <input type="radio" name="subject" value="economics" id="ps-economics" />
+                      <label for="ps-economics">Economics</label>
                     </div>
                   </div>
                 </div>
 
                 <div class="step set">
-                  <span class="step-n"><b>3</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+                  <span class="step-n"><b>2</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
                   <div>
                     <h3 class="step-t">Chapter and length</h3>
                     <label class="ds-sr" for="chapter">Chapter</label>
@@ -135,7 +126,7 @@
               <table>
                 <thead>
                   <tr>
-                    <th>Date</th><th>Subject</th><th>Syllabus</th><th>Score</th><th>Correct</th><th>Time</th><th>XP</th><th></th>
+                    <th>Date</th><th>Subject</th><th>Score</th><th>Correct</th><th>Time</th><th>XP</th><th></th>
                   </tr>
                 </thead>
                 <tbody id="historyBody"></tbody>
@@ -157,13 +148,13 @@
         </header>
         <p id="timeAnnounce" class="sr-only" aria-live="polite"></p>
 
-        <div class="board"><img id="examImg" alt="Question"></div>
+        <div class="board" id="examBoard"><p class="qtext"></p></div>
 
         <div class="options" style="margin-top:16px" role="group" aria-label="Answer options">
-          <button class="opt" data-choice="a" type="button" aria-pressed="false">A</button>
-          <button class="opt" data-choice="b" type="button" aria-pressed="false">B</button>
-          <button class="opt" data-choice="c" type="button" aria-pressed="false">C</button>
-          <button class="opt" data-choice="d" type="button" aria-pressed="false">D</button>
+          <button class="opt" data-choice="a" type="button" aria-pressed="false"><span class="opt-key">A</span><span class="opt-text"></span></button>
+          <button class="opt" data-choice="b" type="button" aria-pressed="false"><span class="opt-key">B</span><span class="opt-text"></span></button>
+          <button class="opt" data-choice="c" type="button" aria-pressed="false"><span class="opt-key">C</span><span class="opt-text"></span></button>
+          <button class="opt" data-choice="d" type="button" aria-pressed="false"><span class="opt-key">D</span><span class="opt-text"></span></button>
         </div>
         <p class="hint center">Keys: A to D to answer, left and right arrows to move, Backspace to clear.</p>
 

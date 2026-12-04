@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Challenge players</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
@@ -73,31 +74,21 @@
             <span class="step-n"><b>2</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
             <div>
               <h3 class="step-t">Pick a subject</h3>
-              <div class="ds-seg" role="radiogroup" aria-label="Subject">
+              <div class="ds-seg subjects" role="radiogroup" aria-label="Subject">
                 <span class="ds-seg-thumb" aria-hidden="true"></span>
-                <input type="radio" name="subject" value="physics" id="fs-physics" checked /><label for="fs-physics">Physics</label>
-                <input type="radio" name="subject" value="chemistry" id="fs-chemistry" /><label for="fs-chemistry">Chemistry</label>
-                <input type="radio" name="subject" value="math" id="fs-math" /><label for="fs-math">Math</label>
+                <input type="radio" name="subject" value="science" id="fs-science" checked /><label for="fs-science">Science</label>
+                <input type="radio" name="subject" value="maths" id="fs-maths" /><label for="fs-maths">Maths</label>
+                <input type="radio" name="subject" value="geography" id="fs-geography" /><label for="fs-geography">Geography</label>
+                <input type="radio" name="subject" value="civics" id="fs-civics" /><label for="fs-civics">Civics</label>
+                <input type="radio" name="subject" value="history" id="fs-history" /><label for="fs-history">History</label>
+                <input type="radio" name="subject" value="economics" id="fs-economics" /><label for="fs-economics">Economics</label>
               </div>
             </div>
           </div>
 
-          <div class="step">
-            <span class="step-n"><b>3</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
-            <div>
-              <h3 class="step-t">Syllabus</h3>
-              <div class="ds-seg" role="radiogroup" aria-label="Syllabus">
-                <span class="ds-seg-thumb" aria-hidden="true"></span>
-                <input type="radio" name="syllabus" value="11" id="fy-11" /><label for="fy-11">11th</label>
-                <input type="radio" name="syllabus" value="12" id="fy-12" /><label for="fy-12">12th</label>
-                <input type="radio" name="syllabus" value="JE" id="fy-JE" checked /><label for="fy-JE">Full JEE</label>
-              </div>
-            </div>
-          </div>
-
-          {# 4. chapters + length: the same chapter picker and hidden multi-select as solo practice #}
+          {# 3. chapters + length: the same chapter picker and hidden multi-select as solo practice #}
           <div class="step set">
-            <span class="step-n"><b>4</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
+            <span class="step-n"><b>3</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
             <div>
               <h3 class="step-t">Chapters</h3>
               <label class="ds-sr" for="chapter">Chapter</label>

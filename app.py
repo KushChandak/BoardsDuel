@@ -1,6 +1,4 @@
-import csv
 import hmac
-import io
 import json
 import math
 import os
@@ -23,23 +21,7 @@ from flask_bcrypt import Bcrypt
 from flask_socketio import SocketIO, emit, join_room
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DB_PATH = os.path.join(BASE_DIR, "duel.db")
-
-# ---------------------------------------------------------------- waitlist
-# True  = WAITLIST MODE. The home page (/ and /q) is the waitlist page (templates/waitlist.html) and sign up / log in
-#         are closed: they send every visitor back to the waitlist. Nobody can start a duel, see a question or
-#         create an account. A player who is ALREADY logged in keeps their session and keeps playing.
-# False = the normal app (landing page, sign up, log in). The emails collected stay in the waitlist table.
-WAITLIST_MODE = True
-# Your own way in while the waitlist is on. Set the environment variable WAITLIST_BYPASS_KEY to a long random
-# string, then open  https://jee.duels.in/login?bypass=<that string>  once: this browser can then log in and
-# sign up as usual (until you log out). Leave it unset and there is no way in except turning WAITLIST_MODE off.
-WAITLIST_BYPASS_KEY = os.environ.get("WAITLIST_BYPASS_KEY", "")
-WAITLIST_PER_IP_PER_DAY = 5       # emails one network (IP address) may add per day (stops a script filling the list)
-WAITLIST_EMAIL_MAX = 254          # longest email address there is
-WAITLIST_SHOW_COUNT_FROM = 25     # the page says "N players are waiting" only from this many on (a tiny number looks bad)
-WAITLIST_CLOSED_ENDPOINTS = frozenset({"signup", "register", "login", "validatelogin"})
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+DB_PATH = os.path.join(BASE_DIR, os.environ.get("DUEL_DB", "duel.db"))
 
 # ---------------------------------------------------------------- settings
 COUNTDOWN_SECONDS = 14      # "get ready" before question 1. The V/S intro (static/js/vs-intro.js) needs 6s plus the 6s
@@ -53,7 +35,8 @@ WRONG_ANSWER_GIVES_POINT_TO_OPPONENT = False  # legacy setting; wrong answers no
 # straight away (the bot's wrong answer gives it to the player; the player's wrong answer gives it to the bot).
 WRONG_ANSWER_LOCKOUT_SECONDS = 30  # opponent's time to solve after a wrong answer
 HOST_FRESH_SECONDS = 15    # only match with hosts that are still on the lobby page
-SUBJECTS = ("math", "physics", "chemistry")
+# Class 10 subjects, in the order the pickers show them.
+SUBJECTS = ("science", "maths", "geography", "civics", "history", "economics")
 MIN_QUESTIONS = 3         # every duel gets a RANDOM number of questions from MIN to MAX.
 MAX_QUESTIONS = 5         # Players never choose it: fewer settings = a bigger matchmaking pool.
 MAX_SKIPS = 1              # skips allowed per duel. A skip needs BOTH players to press it.
@@ -77,10 +60,6 @@ SPEED_WINDOW = 10
 FAST_SECONDS = 30
 FAST_SHARE = 0.8
 STEADY_CV = 0.25
-# Syllabus of a lobby: "11" = class 11 only, "12" = class 12 only, "JE" = full JEE syllabus.
-# These exact strings are what the home-page form must send in a field named "syllabus".
-SYLLABI = ("11", "12", "JE")
-DEFAULT_SYLLABUS = "JE"    # used only when the form sends no syllabus field at all
 
 # XP, paid out once when a duel finishes
 XP_WIN = 35                # for winning the duel
@@ -130,10 +109,10 @@ SQUAD_DAILY_REQUIRED_FRACTION = 1.0  # 1.0 = every member must play. 0.8 = four 
 SQUAD_INVITE_SECONDS = 3 * 24 * 3600 # an unanswered squad invite stops counting after this long
 SQUAD_INVITES_PER_DAY = 30           # most squad invites one player can send in 24 hours
 
-# Solo practice (against the clock). Marks follow the JEE Main pattern for single-answer MCQs.
+# Solo practice (against the clock). Marks follow the Class 10 board pattern for single-answer MCQs.
 PRACTICE_MAX_QUESTIONS = 30     # per run (schema.sql allows up to 50)
 PRACTICE_MIN_SECONDS = 60       # shortest and longest TOTAL time a player can choose
-PRACTICE_MAX_SECONDS = 10800    # (3 hours = a full JEE paper; schema.sql allows the same)
+PRACTICE_MAX_SECONDS = 10800    # (3 hours = a full board paper; schema.sql allows the same)
 PRACTICE_MARKS_CORRECT = 4
 PRACTICE_MARKS_WRONG = -1       # an unanswered question scores 0
 PRACTICE_GRACE_SECONDS = 2      # an answer that reaches the server this long after the deadline still counts (network delay)
@@ -273,9 +252,6 @@ USERNAME_RE = re.compile(r"^[A-Za-z0-9_]{3,20}$")
 # bcrypt only reads the first 72 BYTES of a password, and the bcrypt library now raises an error
 # for anything longer (that would be a 500 page on signup and login). So longer ones are refused.
 PASSWORD_MAX_BYTES = 72
-# The only values the signup form may send in the "class" field. They must be the same as the
-# option values in signup.html (profile.html also uses these three names).
-GRADES = ("class11", "class12", "dropper")
 
 
 def load_secret_key():
@@ -533,14 +509,6 @@ QUESTION_REPORTS_SQL = ("CREATE TABLE IF NOT EXISTS question_reports ("
                         "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
                         "UNIQUE (question_id, username))")
 
-# The waitlist: one row per email (NOCASE: A@x.com and a@x.com are the same person). ip_hash is the same
-# unreadable hash the guest limit uses, never the address itself. Also created on first use, see waitlist_db().
-WAITLIST_SQL = ("CREATE TABLE IF NOT EXISTS waitlist ("
-                "id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                "email TEXT NOT NULL UNIQUE COLLATE NOCASE, "
-                "grade TEXT, ip_hash TEXT, "
-                "created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
-
 
 def add_notebooks_schema(conn):
     """Named notebooks: a notebooks table and notebook_entries.notebook_id. Added here by itself,
@@ -671,10 +639,8 @@ def check_schema():
         conn.execute(QUESTION_REPORTS_SQL)   # and the table behind the result page's red flag
         conn.execute("CREATE INDEX IF NOT EXISTS idx_qreports_status ON question_reports(status, id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_qreports_question ON question_reports(question_id)")
-        conn.execute(WAITLIST_SQL)           # and the table behind the waitlist page
         cols = [r["name"] for r in conn.execute("PRAGMA table_info(lobbies)")]
         duel_cols = [r["name"] for r in conn.execute("PRAGMA table_info(duels)")]
-        q_cols = [r["name"] for r in conn.execute("PRAGMA table_info(questions)")]
         flag_cols = [r["name"] for r in conn.execute("PRAGMA table_info(cheat_flags)")]
         user_cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)")]
         ps_cols = [r["name"] for r in conn.execute("PRAGMA table_info(practice_sessions)")]
@@ -698,8 +664,6 @@ def check_schema():
                    WHERE status = 'finished'""")
             conn.execute("INSERT INTO schema_flags (name) VALUES ('practice_unopened_backfill')")
         tables = [r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")]
-        no_grade = (conn.execute("SELECT COUNT(*) FROM questions WHERE grade IS NULL").fetchone()[0]
-                    if "grade" in q_cols else 0)
     if "cur_q" not in cols or "skips_used" not in cols or f"q{MAX_SLOTS}_id" not in cols:
         raise SystemExit("\nYour lobbies table is out of date.\n"
                          "Stop the app and run:  python init_db.py --reset-games\n")
@@ -760,20 +724,6 @@ def check_schema():
     if "ratings" not in tables or "host_elo_after" not in duel_cols:
         raise SystemExit("\nThe Elo rating table/columns are missing.\n"
                          "Stop the app and run:  python init_db.py\n")
-    missing = []
-    if "grade" not in q_cols:
-        missing.append("ALTER TABLE questions ADD COLUMN grade INTEGER;   "
-                       "(then run: python putq.py)")
-    if "syllabus" not in cols:
-        missing.append("ALTER TABLE lobbies ADD COLUMN syllabus TEXT NOT NULL DEFAULT 'JE';")
-    if "syllabus" not in duel_cols:
-        missing.append("ALTER TABLE duels ADD COLUMN syllabus TEXT NOT NULL DEFAULT 'JE';")
-    if missing:
-        raise SystemExit("\nThe database is missing the syllabus columns. Stop the app and run:\n  "
-                         + "\n  ".join(missing) + "\n")
-    if no_grade:
-        print(f"WARNING: {no_grade} questions have no grade. They will only appear in "
-              "full-syllabus (JE) lobbies. Run: python putq.py")
 
 
 def is_online(last_seen):
@@ -794,13 +744,13 @@ def login_required(f):
 
 
 # ---------------------------------------------------------------- accounts
-def create_user(username, password, grade):
+def create_user(username, password):
     password_hash = bcrypt.generate_password_hash(password).decode("utf-8")
     try:
         with db() as conn:
             conn.execute(
-                "INSERT INTO users (username, password_hash, grade) VALUES (?, ?, ?)",
-                (username, password_hash, grade),
+                "INSERT INTO users (username, password_hash) VALUES (?, ?)",
+                (username, password_hash),
             )
         return True
     except sqlite3.IntegrityError:
@@ -853,73 +803,12 @@ def invite_info(conn, me):
 def index():
     if "username" in session:
         return redirect(url_for("home"))
-    if WAITLIST_MODE:
-        return waitlist_page()
     return redirect(url_for("q"))
 
 
 @app.route("/q")
 def q():
-    if WAITLIST_MODE:
-        return waitlist_page()
     return render_template("question.html")
-
-
-# ---------------------------------------------------------------- waitlist
-# While WAITLIST_MODE is True: the home page is templates/waitlist.html (the landing page with an email form),
-# and the four sign-up / log-in endpoints are closed. POST /waitlist stores the email. GET /admin/waitlist.csv
-# (admins only) downloads the list. Nothing else about the app changes, and WAITLIST_MODE = False turns it all off.
-@app.before_request
-def waitlist_gate():
-    """In waitlist mode sign up and log in lead back to the waitlist, unless this browser used the bypass link."""
-    if not WAITLIST_MODE or request.endpoint not in WAITLIST_CLOSED_ENDPOINTS:
-        return None
-    if session.get("waitlist_bypass"):
-        return None
-    sent = request.args.get("bypass", "")
-    if WAITLIST_BYPASS_KEY and sent and hmac.compare_digest(sent.encode("utf-8"), WAITLIST_BYPASS_KEY.encode("utf-8")):
-        session["waitlist_bypass"] = True
-        return None
-    return redirect(url_for("index"))
-
-
-def waitlist_page(error=None, status=200):
-    """Renders waitlist.html. ?joined=1 (set after a successful signup) swaps the form for a thank-you."""
-    with db() as conn:
-        conn.execute(WAITLIST_SQL)
-        count = conn.execute("SELECT COUNT(*) FROM waitlist").fetchone()[0]
-    return render_template("waitlist.html", error=error, joined=request.args.get("joined") == "1",
-                           count=count if count >= WAITLIST_SHOW_COUNT_FROM else None,
-                           min_q=MIN_QUESTIONS, max_q=MAX_QUESTIONS), status
-
-
-@app.route("/waitlist", methods=["POST"])
-def waitlist_join():
-    if not WAITLIST_MODE:
-        return redirect(url_for("index"))
-    if request.form.get("website", ""):          # the hidden field only a script fills in: pretend it worked
-        return redirect(url_for("index", joined="1"))
-    email = request.form.get("email", "").strip().lower()
-    grade = request.form.get("class", "").strip()
-    if grade not in GRADES:
-        grade = None
-    if len(email) > WAITLIST_EMAIL_MAX or not EMAIL_RE.match(email):
-        return waitlist_page("Enter a valid email address.", 400)
-    key = ip_key()
-    # Behind nginx without GUEST_PROXIES=1 every visitor looks like 127.0.0.1: then the daily limit would block
-    # everybody after a few signups, so it is skipped for a loopback address.
-    limited = client_ip() not in ("127.0.0.1", "::1")
-    with db() as conn:
-        conn.execute(WAITLIST_SQL)
-        if limited:
-            today = conn.execute("SELECT COUNT(*) FROM waitlist WHERE ip_hash = ? AND created_at >= datetime('now', '-1 day')",
-                                 (key,)).fetchone()[0]
-            if today >= WAITLIST_PER_IP_PER_DAY:
-                return waitlist_page("Too many signups from this network today. Try again tomorrow.", 429)
-        # INSERT OR IGNORE: an email that is already on the list gets the same thank-you (nobody can use this
-        # form to find out who has signed up)
-        conn.execute("INSERT OR IGNORE INTO waitlist (email, grade, ip_hash) VALUES (?, ?, ?)", (email, grade, key))
-    return redirect(url_for("index", joined="1"))
 
 
 def signup_page(error=None):
@@ -950,20 +839,16 @@ def signup():
 def register():
     username = request.form.get("username", "").strip()
     password = request.form.get("password", "")
-    grade = request.form.get("class", "").strip()
-    if not username or not password or not grade:
+    if not username or not password:
         return signup_page("Fill in every field.")
     if not USERNAME_RE.match(username):
         return signup_page("Username: 3-20 letters, numbers or underscores.")
-    if grade not in GRADES:
-        return signup_page("Pick your class from the list.")
     if username.lower() == BOT_USERNAME.lower():      # also "practicebot", "PRACTICEBOT", ...
         return signup_page("That username is taken.")
     if len(password.encode("utf-8")) > PASSWORD_MAX_BYTES:    # bytes, not characters: 'é' is 2 bytes
         return signup_page(f"Password is too long. Use at most {PASSWORD_MAX_BYTES} characters.")
-    if create_user(username, password, grade):
+    if create_user(username, password):
         session["username"] = username
-        session["grade"] = grade
         ref = session.pop("ref", None)
         if ref:
             try:                        # the bonus must never break a signup
@@ -986,7 +871,7 @@ def validatelogin():
     password = request.form.get("password", "")
     with db() as conn:
         user = conn.execute(
-            "SELECT password_hash, grade, banned, is_bot, is_guest FROM users WHERE username = ?", (username,)
+            "SELECT password_hash, banned, is_bot, is_guest FROM users WHERE username = ?", (username,)
         ).fetchone()
     # (a password over the bcrypt limit can't be anybody's, and checking it would raise an error.
     # The bot's password_hash is not a real hash, so it must be turned away BEFORE bcrypt sees it.)
@@ -996,7 +881,6 @@ def validatelogin():
     if user["banned"]:      # (only said after a correct password; the reason stays private)
         return render_template("login.html", error="This account has been banned.")
     session["username"] = username
-    session["grade"] = user["grade"]
     return redirect(url_for("home"))
 
 
@@ -1116,14 +1000,13 @@ def make_code():
 
 
 def read_settings():
-    """Subject and syllabus from the home page form (None if invalid). Form fields:
-    "subject" and "syllabus". There is no question-count field any more: the server draws
-    the count itself (random_question_count) and ignores an "amount" field if one is sent."""
+    """Subject from the home page form (None if invalid). Form field: "subject".
+    There is no question-count field any more: the server draws the count itself
+    (random_question_count) and ignores an "amount" field if one is sent."""
     subject = request.form.get("subject", "")
-    syllabus = request.form.get("syllabus", DEFAULT_SYLLABUS).strip()
-    if subject not in SUBJECTS or syllabus not in SYLLABI:
+    if subject not in SUBJECTS:
         return None
-    return subject, syllabus
+    return subject
 
 
 def random_question_count():
@@ -1131,23 +1014,15 @@ def random_question_count():
     return random.randint(MIN_QUESTIONS, MAX_QUESTIONS)
 
 
-def pick_question_ids(conn, subject, amount, syllabus):
-    """Random question ids for one lobby, filtered by syllabus:
-         "JE"  -> any grade (full JEE syllabus)
-         "11"  -> only questions with grade = 11
-         "12"  -> only questions with grade = 12"""
-    if syllabus == "JE":
-        rows = conn.execute(
-            "SELECT id FROM questions WHERE subject = ? ORDER BY RANDOM() LIMIT ?",
-            (subject, amount)).fetchall()
-    else:
-        rows = conn.execute(
-            "SELECT id FROM questions WHERE subject = ? AND grade = ? ORDER BY RANDOM() LIMIT ?",
-            (subject, int(syllabus), amount)).fetchall()
+def pick_question_ids(conn, subject, amount):
+    """Random question ids for one lobby, filtered by subject."""
+    rows = conn.execute(
+        "SELECT id FROM questions WHERE subject = ? ORDER BY RANDOM() LIMIT ?",
+        (subject, amount)).fetchall()
     return [r["id"] for r in rows]
 
 
-def create_lobby(conn, host, subject, syllabus, public, invited=None, amount=None, chapters=None):
+def create_lobby(conn, host, subject, public, invited=None, amount=None, chapters=None):
     """Insert a waiting lobby with random questions picked now (so both players
     get the same ones). Returns the lobby code. invited = the one player who may take
     the guest seat (a lobby made for a duel invite); None = anyone with the code.
@@ -1169,9 +1044,9 @@ def create_lobby(conn, host, subject, syllabus, public, invited=None, amount=Non
     if not explicit:                     # Every duel (friend challenges too) draws MIN..MAX at random.
         amount = random_question_count()
     if chapters:                         # challenge with chapters: same picker as solo practice
-        picked = pick_practice_question_ids(conn, subject, syllabus, chapters, amount + MAX_SKIPS)
+        picked = pick_practice_question_ids(conn, subject, chapters, amount + MAX_SKIPS)
     else:
-        picked = pick_question_ids(conn, subject, amount + MAX_SKIPS, syllabus)
+        picked = pick_question_ids(conn, subject, amount + MAX_SKIPS)
     if len(picked) < amount + MAX_SKIPS:
         if explicit:
             raise NotEnoughQuestions()
@@ -1184,16 +1059,16 @@ def create_lobby(conn, host, subject, syllabus, public, invited=None, amount=Non
     # lobbies.chapters: JSON list of the chosen chapters ("[]" = all chapters) when a player chose the
     # settings (friend challenge); NULL for a duel with no chapter choice. The question count is random either way
     chapters_json = json.dumps(list(chapters or [])) if chapters is not None else None
-    marks = ", ".join("?" * (9 + MAX_SLOTS))
+    marks = ", ".join("?" * (8 + MAX_SLOTS))
 
     for _ in range(30):
         code = make_code()
         try:
             conn.execute(
                 f"""INSERT INTO lobbies (code, host_id, is_public, subject, num_questions,
-                                        syllabus, invited, chapters, {QUESTION_COLS}, host_seen)
+                                        invited, chapters, {QUESTION_COLS}, host_seen)
                    VALUES ({marks})""",
-                (code, host, public, subject, amount, syllabus, invited, chapters_json,
+                (code, host, public, subject, amount, invited, chapters_json,
                  *ids, time.time()),
             )
             return code
@@ -1232,9 +1107,9 @@ def claim_lobby(conn, code, me, lobby_id=None):
 def find():
     settings = read_settings()
     if settings is None:
-        flash("Pick a subject and a syllabus.")
+        flash("Pick a subject.")
         return redirect(url_for("duel_random"))
-    subject, syllabus = settings
+    subject = settings
     me = session["username"]
     try:
         with db() as conn:
@@ -1245,11 +1120,11 @@ def find():
             rows = conn.execute(
                 """SELECT code, host_id, (julianday('now') - julianday(created_at)) * 86400 AS waited
                    FROM lobbies
-                   WHERE is_public = 1 AND subject = ? AND syllabus = ?
+                   WHERE is_public = 1 AND subject = ?
                      AND status = 'waiting' AND guest_id IS NULL
                      AND host_id != ? AND host_seen > ?
                    ORDER BY id LIMIT 50""",
-                (subject, syllabus, me, time.time() - HOST_FRESH_SECONDS),
+                (subject, me, time.time() - HOST_FRESH_SECONDS),
             ).fetchall()
             fits = []
             for row in rows:
@@ -1261,10 +1136,10 @@ def find():
                 if claim_lobby(conn, code, me):
                     return redirect(url_for("lobby", code=code))
                 # someone else took it first: try the next one
-            code = create_lobby(conn, me, subject, syllabus, public=1)
+            code = create_lobby(conn, me, subject, public=1)
             return redirect(url_for("lobby", code=code))
     except NotEnoughQuestions:
-        flash(f"Not enough {subject} questions for the {syllabus} syllabus yet.")
+        flash(f"Not enough {subject} questions yet.")
         return redirect(url_for("duel_random"))
 
 
@@ -1274,15 +1149,15 @@ def create():
     """Private lobby: share the code with a friend."""
     settings = read_settings()
     if settings is None:
-        flash("Pick a subject and a syllabus.")
+        flash("Pick a subject.")
         return redirect(url_for("duel_random"))
-    subject, syllabus = settings
+    subject = settings
     try:
         with db() as conn:
-            code = create_lobby(conn, session["username"], subject, syllabus, public=0)
+            code = create_lobby(conn, session["username"], subject, public=0)
         return redirect(url_for("lobby", code=code))
     except NotEnoughQuestions:
-        flash(f"Not enough {subject} questions for the {syllabus} syllabus yet.")
+        flash(f"Not enough {subject} questions yet.")
         return redirect(url_for("duel_random"))
 
 
@@ -1309,12 +1184,12 @@ def open_bot_duel(conn, me):
 @login_required
 def bot_start():
     """Practice vs Bot: a private lobby with the bot in the guest seat, so the duel starts at
-    once (no waiting, no matchmaking). Same form fields as the home page: subject, syllabus."""
+    once (no waiting, no matchmaking). Same form field as the home page: subject."""
     settings = read_settings()
     if settings is None:
-        flash("Pick a subject and a syllabus.")
+        flash("Pick a subject.")
         return redirect(url_for("practice"))
-    subject, syllabus = settings
+    subject = settings
     me = session["username"]
     try:
         with db() as conn:
@@ -1322,13 +1197,13 @@ def bot_start():
             old_code = open_bot_duel(conn, me)
             if old_code:
                 return redirect(url_for("duel", code=old_code))
-            code = create_lobby(conn, me, subject, syllabus, public=0)
+            code = create_lobby(conn, me, subject, public=0)
             if not claim_lobby(conn, code, BOT_USERNAME):       # the bot takes the guest seat
                 flash("Could not start the bot duel. Try again.")
                 return redirect(url_for("practice"))
         return redirect(url_for("duel", code=code))
     except NotEnoughQuestions:
-        flash(f"Not enough {subject} questions for the {syllabus} syllabus yet.")
+        flash(f"Not enough {subject} questions yet.")
         return redirect(url_for("practice"))
 
 
@@ -1405,13 +1280,13 @@ def lobby(code):
         return redirect(url_for("result", code=code))
     if link is not None and me == d["host_id"]:        # a challenge link's waiting page (shows the link to share)
         left = max(0, int(link["expires_at"] - time.time()))
-        return render_template("lobby_link.html", code=code, subject=d["subject"], syllabus=d["syllabus"],
+        return render_template("lobby_link.html", code=code, subject=d["subject"],
                                link_url=url_for("guest_page", token=link["token"], _external=True),
                                seconds_left=left, minutes=GUEST_LINK_MINUTES)
     chapters = parse_chapters(d["chapters"])           # None = a random-count duel: count and chapters stay hidden
     return render_template("lobby.html", code=code, public=bool(d["is_public"]),
                            subject=d["subject"],
-                           syllabus=d["syllabus"], is_host=(me == d["host_id"]),
+                           is_host=(me == d["host_id"]),
                            num_questions=d["num_questions"], chapters=chapters,
                            invited=d["invited"])      # set = a duel invite's lobby: don't show the code
 
@@ -1704,10 +1579,10 @@ def on_duel_finished(conn, d, winner, reason):
     conn.execute("UPDATE duels SET lobby_id = -id WHERE lobby_id = ? AND code != ?", (d["id"], d["code"]))
     cur = conn.execute(
         """INSERT OR IGNORE INTO duels
-             (lobby_id, code, host, guest, subject, num_questions, syllabus, host_score, guest_score,
+             (lobby_id, code, host, guest, subject, num_questions, host_score, guest_score,
               host_correct, guest_correct, winner, reason, host_xp, guest_xp)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (d["id"], d["code"], host, guest, d["subject"], d["num_questions"], d["syllabus"],
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (d["id"], d["code"], host, guest, d["subject"], d["num_questions"],
          host_score, guest_score,
          correct[host], correct[guest], winner, reason, host_xp, guest_xp))
     if cur.rowcount == 1:
@@ -2033,6 +1908,16 @@ def away_loss_of(conn, d, q_no, me):
     return "me" if me in names else "opponent"
 
 
+def question_payload(row):
+    """The text + options of one question, as every screen and JSON payload sends them.
+    Options that do not exist (a missing option_d) are left out, so the client renders
+    exactly the buttons that belong to the question. LaTeX stays as $...$; the browser
+    renders it with KaTeX."""
+    return {"id": row["id"], "text": row["question_text"],
+            "options": [{"key": k, "text": row[f"option_{k}"]}
+                        for k in "abcd" if row[f"option_{k}"]]}
+
+
 def build_state(conn, d, me):
     """Everything the duel screen needs. Never includes the correct answer
     until the question is over."""
@@ -2085,9 +1970,9 @@ def build_state(conn, d, me):
     if s["phase"] == "reveal":                   # who lost this question for being away?
         s["away_loss"] = away_loss_of(conn, d, n, me)
 
-    q = conn.execute("SELECT image_path, correct_option FROM questions WHERE id = ?",
-                     (d[f"q{n}_id"],)).fetchone()
-    s["image"] = url_for("static", filename=q["image_path"])
+    q = conn.execute("SELECT id, question_text, option_a, option_b, option_c, option_d, correct_option "
+                     "FROM questions WHERE id = ?", (d[f"q{n}_id"],)).fetchone()
+    s["question"] = question_payload(q)
     s["question_id"] = d[f"q{n}_id"]                      # for the bookmark icon
     s["bookmarked"] = is_bookmarked(conn, me, d[f"q{n}_id"])
     mine = conn.execute("SELECT choice FROM answers WHERE lobby_id = ? AND q_no = ? AND username = ?",
@@ -2348,7 +2233,8 @@ def result(code):
         # Real questions are numbered 1, 2, 3...; a skipped one has no number.
         real_no = 0
         for i in range(1, min(d["cur_q"], MAX_SLOTS) + 1):
-            qrow = conn.execute("SELECT image_path, correct_option FROM questions WHERE id = ?",
+            qrow = conn.execute("SELECT id, question_text, option_a, option_b, option_c, option_d, "
+                                "correct_option FROM questions WHERE id = ?",
                                 (d[f"q{i}_id"],)).fetchone()
             w = d[f"w{i}_id"]
             skipped = bool(d[f"sk{i}"])
@@ -2356,7 +2242,7 @@ def result(code):
                    else "Opponent" if w else "Nobody")
             if not skipped:
                 real_no += 1                   # skipped slots don't get a question number
-            rows.append({"no": None if skipped else real_no, "image": qrow["image_path"],
+            rows.append({"no": None if skipped else real_no, "question": question_payload(qrow),
                          "question_id": d[f"q{i}_id"],
                          "bookmarked": is_bookmarked(conn, me, d[f"q{i}_id"]),
                          "reported": is_question_reported(conn, me, d[f"q{i}_id"]),
@@ -2586,7 +2472,6 @@ def duel_history(conn, username, limit=20):
             "theirs": r["guest_score"] if is_host else r["host_score"],
             "result": "Draw" if r["winner"] is None else ("Win" if r["winner"] == username else "Loss"),
             "subject": r["subject"],
-            "syllabus": r["syllabus"],
             "date": r["finished_at"][:10],
             "xp": r["host_xp"] if is_host else r["guest_xp"],
             "forfeit": r["reason"] == "forfeit",
@@ -2729,7 +2614,7 @@ def build_activity(conn, username):
 
 def build_profile(conn, username, viewer=None):
     league_tick(conn)                       # so the league shown is this week's
-    user = conn.execute("SELECT username, grade, xp, banned, is_bot, is_guest, league, last_seen FROM users WHERE username = ?",
+    user = conn.execute("SELECT username, xp, banned, is_bot, is_guest, league, last_seen FROM users WHERE username = ?",
                         (username,)).fetchone()
     if user is None or user["banned"] or user["is_bot"] or user["is_guest"]:     # a banned player's (or the bot's, or a guest's) profile is gone for everyone
         abort(404)
@@ -3155,7 +3040,7 @@ def invite_gone(conn, invite_id, now):
     return jsonify(result="gone", reason=settle_invite(conn, inv, now))
 
 
-def send_duel_invite(conn, me, username, subject, syllabus, now, chapters=None, amount=None):
+def send_duel_invite(conn, me, username, subject, now, chapters=None, amount=None):
     """Make a private lobby for `username` and send them an invite with these settings.
     Returns (code, None) on success, or (None, message) when it can't be sent right now.
     The caller has already checked that `username` is a real player (visible_user) and, for
@@ -3172,20 +3057,20 @@ def send_duel_invite(conn, me, username, subject, syllabus, now, chapters=None, 
     if in_duel(conn, username):
         return None, f"{username} is in a duel right now. Try again in a minute."
     try:
-        lobby_code = create_lobby(conn, me, subject, syllabus, public=0, invited=username,
+        lobby_code = create_lobby(conn, me, subject, public=0, invited=username,
                                   chapters=chapters, amount=amount)      # amount None = random MIN..MAX
     except NotEnoughQuestions:
         if amount:
             return None, f"Not enough questions for a {amount}-question duel with this choice. Pick fewer questions or more chapters."
-        return None, f"Not enough {subject} questions for the {syllabus} syllabus yet."
+        return None, f"Not enough {subject} questions yet."
     made = conn.execute("SELECT id, num_questions, chapters FROM lobbies WHERE code = ?", (lobby_code,)).fetchone()
     lobby_id, amount = made["id"], made["num_questions"]   # the drawn count; duel_invites.num_questions is NOT NULL: keep the drawn count
     try:
         conn.execute(
             """INSERT INTO duel_invites (from_user, to_user, lobby_id, code, subject, num_questions,
-                                         syllabus, chapters, created_at, expires_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (me, username, lobby_id, lobby_code, subject, amount, syllabus, made["chapters"],
+                                         chapters, created_at, expires_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (me, username, lobby_id, lobby_code, subject, amount, made["chapters"],
              now, now + INVITE_SECONDS))
     except sqlite3.IntegrityError:        # the one-pending-invite-per-pair index said no (two tabs at once)
         conn.rollback()                   # also drops the lobby made just above
@@ -3223,10 +3108,10 @@ def challenge(username):
         visible_user(conn, username)
         back = redirect(url_for("public_profile", username=username))
         if settings is None:
-            flash("Pick a subject and a syllabus.")
+            flash("Pick a subject.")
             return back
-        subject, syllabus = settings
-        lobby_code, error = send_duel_invite(conn, me, username, subject, syllabus, now)
+        subject = settings
+        lobby_code, error = send_duel_invite(conn, me, username, subject, now)
         if error:
             flash(error)
             return back
@@ -3236,22 +3121,21 @@ def challenge(username):
 @app.route("/api/challenge/send", methods=["POST"])
 @login_required
 def challenge_send():
-    """Challenge friends page. JSON: to, subject, syllabus, chapters (list, optional), num_questions
+    """Challenge friends page. JSON: to, subject, chapters (list, optional), num_questions
     (optional, MIN_QUESTIONS to MAX_QUESTIONS; left out = drawn at random in that range like every duel).
     Uses the same invite system as /challenge/<username> (private lobby + popup for the other
     player), but any player can be challenged (no follow needed). Returns {url: lobby page}."""
     data = request.get_json(silent=True) or {}
     to, subject = data.get("to"), data.get("subject")
-    syllabus = data.get("syllabus", DEFAULT_SYLLABUS)
     chapters = data.get("chapters") or []
     amount = data.get("num_questions")        # None = random
     me = session["username"]
     if amount is not None and (type(amount) is not int or not MIN_QUESTIONS <= amount <= MAX_QUESTIONS):
         return jsonify(error=f"Pick {MIN_QUESTIONS} to {MAX_QUESTIONS} questions, or leave it random."), 400
-    if (not isinstance(to, str) or subject not in SUBJECTS or syllabus not in SYLLABI
+    if (not isinstance(to, str) or subject not in SUBJECTS
             or not isinstance(chapters, list) or len(chapters) > 60
             or any(not isinstance(c, str) or not c or len(c) > 100 for c in chapters)):
-        return jsonify(error="Pick a player, a subject and a syllabus."), 400
+        return jsonify(error="Pick a player and a subject."), 400
     if to == me:
         return jsonify(error="You can't challenge yourself."), 400
     chapters = list(dict.fromkeys(chapters))
@@ -3259,16 +3143,13 @@ def challenge_send():
         if conn.execute("SELECT 1 FROM users WHERE username = ? AND banned = 0 AND is_bot = 0 AND is_guest = 0",
                         (to,)).fetchone() is None:
             return jsonify(error="That player doesn't exist."), 404
-        if chapters:       # only real chapters of this subject / syllabus (the names are shown to the other player)
-            sql, args = "SELECT DISTINCT chapter FROM questions WHERE subject = ?", [subject]
-            if syllabus != "JE":
-                sql += " AND grade = ?"
-                args.append(int(syllabus))
-            real = {r["chapter"] for r in conn.execute(sql, args)}
+        if chapters:       # only real chapters of this subject (the names are shown to the other player)
+            real = {r["chapter"] for r in conn.execute(
+                "SELECT DISTINCT chapter FROM questions WHERE subject = ?", (subject,))}
             chapters = [c for c in chapters if c in real]
             if not chapters:
-                return jsonify(error="Those chapters don't exist for this subject and syllabus."), 400
-        code, error = send_duel_invite(conn, me, to, subject, syllabus, time.time(),
+                return jsonify(error="Those chapters don't exist for this subject."), 400
+        code, error = send_duel_invite(conn, me, to, subject, time.time(),
                                        chapters=chapters, amount=amount)
     if error:
         return jsonify(error=error), 409
@@ -3278,7 +3159,7 @@ def challenge_send():
 @app.route("/result/<code>/rematch", methods=["POST"])
 @login_required
 def rematch(code):
-    """Rematch: invite the opponent of a just-finished duel with the same subject and syllabus.
+    """Rematch: invite the opponent of a just-finished duel with the same subject.
     The form may carry num_questions (MIN_QUESTIONS to MAX_QUESTIONS); left empty = drawn at random like every duel.
     If they pressed Rematch too, join their waiting invite instead, so the pair goes
     straight into the duel. Works for any opponent (no follow needed); the usual invite
@@ -3310,7 +3191,7 @@ def rematch(code):
         if raw and raw not in {str(n) for n in range(MIN_QUESTIONS, MAX_QUESTIONS + 1)}:
             flash(f"Pick {MIN_QUESTIONS} to {MAX_QUESTIONS} questions, or leave it random.")
             return back
-        new_code, error = send_duel_invite(conn, me, rival, d["subject"], d["syllabus"], now,
+        new_code, error = send_duel_invite(conn, me, rival, d["subject"], now,
                                            amount=int(raw) if raw else None)
         # Both pressed at nearly the same moment, so neither saw the other before writing.
         # Their invite may have landed while ours was being made: prefer it and drop ours.
@@ -3366,7 +3247,7 @@ def make_guest_user(conn, name):
     for _ in range(30):
         username = name + "_g" + "".join(random.choice(letters) for _ in range(2))
         try:
-            conn.execute("INSERT INTO users (username, password_hash, grade, is_guest) VALUES (?, '!', 'class12', 1)",
+            conn.execute("INSERT INTO users (username, password_hash, is_guest) VALUES (?, '!', 1)",
                          (username,))
             return username
         except sqlite3.IntegrityError:        # that exact name is taken: try other characters
@@ -3420,35 +3301,31 @@ def link_and_lobby(conn, token):
 @app.route("/api/challenge/link", methods=["POST"])
 @login_required
 def challenge_link():
-    """Challenge players page, "Get a challenge link". JSON: subject, syllabus, chapters (list, optional) - the same
+    """Challenge players page, "Get a challenge link". JSON: subject, chapters (list, optional) - the same
     settings as an invite, but no player. Makes the private lobby and the link; returns {url: the waiting page},
     which shows the link to copy / share."""
     data = request.get_json(silent=True) or {}
     subject = data.get("subject")
-    syllabus = data.get("syllabus", DEFAULT_SYLLABUS)
     chapters = data.get("chapters") or []
-    if (subject not in SUBJECTS or syllabus not in SYLLABI or not isinstance(chapters, list) or len(chapters) > 60
+    if (subject not in SUBJECTS or not isinstance(chapters, list) or len(chapters) > 60
             or any(not isinstance(c, str) or not c or len(c) > 100 for c in chapters)):
-        return jsonify(error="Pick a subject and a syllabus."), 400
+        return jsonify(error="Pick a subject."), 400
     chapters = list(dict.fromkeys(chapters))
     me = session["username"]
     now = time.time()
     with db() as conn:
         if in_duel(conn, me):
             return jsonify(error="Finish your current duel first."), 409
-        if chapters:                 # only real chapters of this subject / syllabus
-            sql, args = "SELECT DISTINCT chapter FROM questions WHERE subject = ?", [subject]
-            if syllabus != "JE":
-                sql += " AND grade = ?"
-                args.append(int(syllabus))
-            real = {r["chapter"] for r in conn.execute(sql, args)}
+        if chapters:                 # only real chapters of this subject
+            real = {r["chapter"] for r in conn.execute(
+                "SELECT DISTINCT chapter FROM questions WHERE subject = ?", (subject,))}
             chapters = [c for c in chapters if c in real]
             if not chapters:
-                return jsonify(error="Those chapters don't exist for this subject and syllabus."), 400
+                return jsonify(error="Those chapters don't exist for this subject."), 400
         try:
-            code = create_lobby(conn, me, subject, syllabus, public=0, chapters=chapters)
+            code = create_lobby(conn, me, subject, public=0, chapters=chapters)
         except NotEnoughQuestions:
-            return jsonify(error=f"Not enough {subject} questions for the {syllabus} syllabus yet."), 409
+            return jsonify(error=f"Not enough {subject} questions yet."), 409
         lobby_id = conn.execute("SELECT id FROM lobbies WHERE code = ?", (code,)).fetchone()["id"]
         token = secrets.token_urlsafe(12)
         conn.execute("INSERT INTO guest_links (token, host, lobby_id, code, created_at, expires_at) "
@@ -3460,7 +3337,7 @@ def guest_form(link, d, status=200, **extra):
     """The /c/<token> page. extra: error, closed (a message instead of the form), limit (browser or network limit
     reached), signed_in (a real account is signed in on this browser)."""
     context = {"host": link["host"] if link is not None else "", "subject": d["subject"] if d is not None else "",
-               "syllabus": d["syllabus"] if d is not None else "", "name_min": GUEST_NAME_MIN,
+               "name_min": GUEST_NAME_MIN,
                "name_max": GUEST_NAME_MAX, "per_browser": GUEST_DUELS_PER_BROWSER,
                "signup_url": url_for("signup", ref=link["host"]) if link is not None else url_for("signup")}
     context.update(extra)
@@ -3507,7 +3384,6 @@ def guest_page(token):
         conn.execute("INSERT INTO guest_usage (ip_hash, day, count) VALUES (?, ?, 1) "
                      "ON CONFLICT(ip_hash, day) DO UPDATE SET count = count + 1", (key, day))
     session["username"] = username
-    session["grade"] = "class12"
     session["guest_duels"] = session.get("guest_duels", 0) + 1
     return redirect(url_for("guest_wait", token=token))
 
@@ -3561,14 +3437,16 @@ def link_result_page(conn, d, me):
     me_guest = bool(row and row["is_guest"])
     rows, real_no = [], 0
     for i in range(1, min(d["cur_q"], MAX_SLOTS) + 1):
-        q = conn.execute("SELECT image_path, correct_option FROM questions WHERE id = ?", (d[f"q{i}_id"],)).fetchone()
+        q = conn.execute("SELECT id, question_text, option_a, option_b, option_c, option_d, "
+                         "correct_option FROM questions WHERE id = ?", (d[f"q{i}_id"],)).fetchone()
         if q is None:
             continue
         skipped = bool(d[f"sk{i}"])
         w = d[f"w{i}_id"]
         if not skipped:
             real_no += 1
-        rows.append({"no": None if skipped else real_no, "image": q["image_path"], "correct": q["correct_option"].upper(),
+        rows.append({"no": None if skipped else real_no, "question": question_payload(q),
+                     "correct": q["correct_option"].upper(),
                      "skipped": skipped,
                      "who": "Skipped" if skipped else "You" if w == me else "Opponent" if w else "Nobody"})
     if d["winner"] is None:
@@ -3593,14 +3471,14 @@ def pending_invites_payload(conn, me, now):
                             (me,)).fetchall():
         settle_invite(conn, inv, now)          # expired or orphaned ones stop here
     rows = conn.execute(
-        """SELECT i.id, i.from_user, i.subject, i.num_questions, i.syllabus, i.chapters, i.expires_at
+        """SELECT i.id, i.from_user, i.subject, i.num_questions, i.chapters, i.expires_at
            FROM duel_invites i JOIN users u ON u.username = i.from_user
            WHERE i.to_user = ? AND i.status = 'pending' AND i.expires_at > ? AND u.banned = 0
            ORDER BY i.id DESC LIMIT ?""", (me, now, INVITE_POLL_MAX)).fetchall()
     out = []
     for r in rows:
         inv = {"id": r["id"], "from": r["from_user"], "subject": r["subject"],
-               "syllabus": r["syllabus"],         # the question count is never sent: it is a surprise in every duel
+               # the question count is never sent: it is a surprise in every duel
                "seconds_left": max(0, math.ceil(r["expires_at"] - now))}
         chapters = parse_chapters(r["chapters"])
         if chapters is not None:                  # the sender picked chapters: show them (never the count)
@@ -3757,7 +3635,7 @@ def close_if_over(conn, s):
 
 def practice_summary(s, xp=None, xp_full=None):
     out = {"session_id": s["id"], "status": s["status"], "finish_reason": s["finish_reason"],
-           "subject": s["subject"], "syllabus": s["syllabus"], "chapter": s["chapter"],
+           "subject": s["subject"], "chapter": s["chapter"],
            "num_questions": s["num_questions"], "time_limit": s["time_limit"],
            "correct": s["correct_count"], "wrong": s["wrong_count"],
            "skipped": s["skipped_count"], "unopened": s["unopened_count"], "score": s["score"],
@@ -3775,12 +3653,13 @@ def practice_state(conn, s):
     """Everything the exam screen needs. Never includes a correct answer."""
     now = time.time()
     rows = conn.execute(
-        """SELECT pa.position, pa.choice, pa.question_id, q.image_path,
+        """SELECT pa.position, pa.choice, pa.question_id,
+                  q.id AS id, q.question_text, q.option_a, q.option_b, q.option_c, q.option_d,
                   EXISTS (SELECT 1 FROM notebook_entries n
                           WHERE n.username = ? AND n.question_id = pa.question_id) AS bookmarked
            FROM practice_answers pa JOIN questions q ON q.id = pa.question_id
            WHERE pa.session_id = ? ORDER BY pa.position""", (s["username"], s["id"])).fetchall()
-    return {"session_id": s["id"], "subject": s["subject"], "syllabus": s["syllabus"],
+    return {"session_id": s["id"], "subject": s["subject"],
             "chapter": s["chapter"], "num_questions": s["num_questions"],
             "time_limit": s["time_limit"], "ends_at": s["ends_at"],
             # the browser works out its clock offset from server_now (see the clock note above)
@@ -3788,7 +3667,7 @@ def practice_state(conn, s):
             "marks_correct": PRACTICE_MARKS_CORRECT, "marks_wrong": PRACTICE_MARKS_WRONG,
             "questions": [{"position": r["position"], "question_id": r["question_id"],
                            "bookmarked": bool(r["bookmarked"]),
-                           "image": url_for("static", filename=r["image_path"]),
+                           "question": question_payload(r),
                            "choice": r["choice"]} for r in rows]}
 
 
@@ -3815,16 +3694,12 @@ def split_evenly(amount, capacity):
     return take
 
 
-def pick_practice_question_ids(conn, subject, syllabus, chapters, amount):
-    """Question ids for one run. Same syllabus rule as the duels:
-    "JE" = any grade, "11" / "12" = only that grade.
+def pick_practice_question_ids(conn, subject, chapters, amount):
+    """Question ids for one run.
     chapters None or empty = every chapter, mixed at random.
     chapters = a list: the amount is split equally between them, and the questions stay
     grouped by chapter, in the order the chapters were chosen (random inside each chapter)."""
     base, args = "FROM questions WHERE subject = ?", [subject]
-    if syllabus != "JE":
-        base += " AND grade = ?"
-        args.append(int(syllabus))
     if not chapters:
         rows = conn.execute("SELECT id " + base + " ORDER BY RANDOM() LIMIT ?", args + [amount]).fetchall()
         return [r["id"] for r in rows]
@@ -3997,16 +3872,11 @@ def rules():
 def practice_chapters():
     """Chapters (and how many questions each has) for the setup screen."""
     subject = request.args.get("subject", "")
-    syllabus = request.args.get("syllabus", DEFAULT_SYLLABUS)
-    if subject not in SUBJECTS or syllabus not in SYLLABI:
+    if subject not in SUBJECTS:
         return jsonify(error="bad request"), 400
-    sql, args = "SELECT chapter, COUNT(*) AS n FROM questions WHERE subject = ?", [subject]
-    if syllabus != "JE":
-        sql += " AND grade = ?"
-        args.append(int(syllabus))
-    sql += " GROUP BY chapter ORDER BY chapter"
     with db() as conn:
-        rows = conn.execute(sql, args).fetchall()
+        rows = conn.execute("SELECT chapter, COUNT(*) AS n FROM questions WHERE subject = ? "
+                            "GROUP BY chapter ORDER BY chapter", (subject,)).fetchall()
     return jsonify(chapters=[{"chapter": r["chapter"], "count": r["n"]} for r in rows],
                    total=sum(r["n"] for r in rows), max_questions=PRACTICE_MAX_QUESTIONS,
                    min_seconds=PRACTICE_MIN_SECONDS, max_seconds=PRACTICE_MAX_SECONDS)
@@ -4015,18 +3885,17 @@ def practice_chapters():
 @app.route("/api/practice/start", methods=["POST"])
 @login_required
 def practice_start():
-    """Start a run. JSON: subject, syllabus, chapters (optional list; the questions are split
+    """Start a run. JSON: subject, chapters (optional list; the questions are split
     equally between them) or the old single chapter, num_questions, time_limit
     (total seconds). The questions are picked now and never change."""
     data = request.get_json(silent=True) or {}
     subject = data.get("subject")
-    syllabus = data.get("syllabus", DEFAULT_SYLLABUS)
     chapters = data.get("chapters")
     if chapters is None and data.get("chapter"):          # old clients send one chapter
         chapters = [data.get("chapter")]
     chapters = chapters or []
     amount, seconds = data.get("num_questions"), data.get("time_limit")
-    if (subject not in SUBJECTS or syllabus not in SYLLABI
+    if (subject not in SUBJECTS
             or not int_in_range(amount, 1, PRACTICE_MAX_QUESTIONS)
             or not int_in_range(seconds, PRACTICE_MIN_SECONDS, PRACTICE_MAX_SECONDS)
             or not isinstance(chapters, list) or len(chapters) > 60
@@ -4045,17 +3914,17 @@ def practice_start():
             if old["status"] == "active":
                 return jsonify(result="active", session_id=old["id"])
 
-        ids = pick_practice_question_ids(conn, subject, syllabus, chapters, amount)
+        ids = pick_practice_question_ids(conn, subject, chapters, amount)
         if len(ids) < amount:                   # fewer than wanted means this is all there is
             return jsonify(result="not_enough", available=len(ids))
 
         now = time.time()
         try:
             cur = conn.execute(
-                """INSERT INTO practice_sessions (username, subject, syllabus, chapter,
+                """INSERT INTO practice_sessions (username, subject, chapter,
                                                   num_questions, time_limit, started_at, ends_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                (me, subject, syllabus, chapter, amount, seconds, now, now + seconds))
+                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                (me, subject, chapter, amount, seconds, now, now + seconds))
         except sqlite3.IntegrityError:          # two Start presses at the same instant
             again = conn.execute("SELECT id FROM practice_sessions WHERE username = ? "
                                  "AND status = 'active'", (me,)).fetchone()
@@ -4167,14 +4036,15 @@ def practice_result(sid):
             return jsonify(result="active")
         rows = conn.execute(
             """SELECT pa.position, pa.choice, pa.is_correct, pa.time_spent, pa.question_id, pa.opened,
-                      q.image_path, q.correct_option, q.chapter,
+                      q.id AS id, q.question_text, q.option_a, q.option_b, q.option_c, q.option_d,
+                      q.correct_option, q.chapter,
                       EXISTS (SELECT 1 FROM notebook_entries n
                               WHERE n.username = ? AND n.question_id = pa.question_id) AS bookmarked
                FROM practice_answers pa JOIN questions q ON q.id = pa.question_id
                WHERE pa.session_id = ? ORDER BY pa.position""", (s["username"], sid)).fetchall()
         review = [{"position": r["position"], "question_id": r["question_id"],
                    "bookmarked": bool(r["bookmarked"]),
-                   "image": url_for("static", filename=r["image_path"]),
+                   "question": question_payload(r),
                    "chapter": r["chapter"], "your_choice": r["choice"],
                    "correct": r["correct_option"],
                    "status": (("skipped" if r["opened"] else "unopened") if r["choice"] is None
@@ -4347,7 +4217,7 @@ def notebook_entry_json(conn, me, qid):
 @app.route("/api/notebook/question/<int:qid>")
 @login_required
 def notebook_by_question(qid):
-    """Everything the bookmark panel needs for one question: its subject / chapter / grade (read
+    """Everything the bookmark panel needs for one question: its subject / chapter (read
     from the question itself, so the player never types them), the saved entry (or null) and the
     player's notebooks. Only for a question the player has met (or already saved)."""
     me = session["username"]
@@ -4355,12 +4225,12 @@ def notebook_by_question(qid):
         e = notebook_entry_json(conn, me, qid)
         if e is None and not seen_sources(conn, me, qid):
             return jsonify(error="not found"), 404
-        q = conn.execute("SELECT subject, chapter, grade FROM questions WHERE id = ?", (qid,)).fetchone()
+        q = conn.execute("SELECT subject, chapter FROM questions WHERE id = ?", (qid,)).fetchone()
         books = notebooks_json(conn, me)
         if e is not None and e["notebook_id"] is None:
             e = notebook_entry_json(conn, me, qid)
     return no_store(jsonify(entry=e, notebooks=books, name_max=NOTEBOOK_NAME_MAX, note_max=NOTEBOOK_NOTE_MAX,
-                            question={"subject": q["subject"], "chapter": q["chapter"], "grade": q["grade"]}))
+                            question={"subject": q["subject"], "chapter": q["chapter"]}))
 
 
 @app.route("/api/notebooks", methods=["GET", "POST"])
@@ -4515,7 +4385,8 @@ def notebook_list():
                                 args).fetchall()
         rows_sql = ("SELECT n.id, n.question_id, n.notebook_id, n.source, n.note, n.status, n.correct_streak, "
                     "n.times_practiced, n.last_practiced_at, n.mastered_at, n.created_at, "
-                    "q.image_path, q.subject, q.chapter, q.grade " + base)
+                    "q.id AS id, q.question_text, q.option_a, q.option_b, q.option_c, q.option_d, "
+                    "q.subject, q.chapter " + base)
         rows_args = list(args)
         if chapter:
             rows_sql += " AND q.chapter = ?"
@@ -4527,8 +4398,8 @@ def notebook_list():
         note_max=NOTEBOOK_NOTE_MAX,
         chapters=[{"subject": r["subject"], "chapter": r["chapter"], "count": r["n"]} for r in chapters],
         entries=[{"id": r["id"], "question_id": r["question_id"], "notebook_id": r["notebook_id"],
-                  "image": url_for("static", filename=r["image_path"]),
-                  "subject": r["subject"], "chapter": r["chapter"], "grade": r["grade"],
+                  "question": question_payload(r),
+                  "subject": r["subject"], "chapter": r["chapter"],
                   "source": r["source"], "note": r["note"], "status": r["status"],
                   "correct_streak": r["correct_streak"], "times_practiced": r["times_practiced"],
                   "last_practiced_at": r["last_practiced_at"], "mastered_at": r["mastered_at"],
@@ -5028,7 +4899,8 @@ def seconds_until_reset():
 def daily_for(conn, day):
     """The challenge row for this day (with its question), picking the question if
     nobody has asked yet. None only when there are no questions in the database."""
-    sql = ("SELECT d.day, q.id AS question_id, q.image_path, q.correct_option "
+    sql = ("SELECT d.day, q.id AS id, q.id AS question_id, q.question_text, "
+           "q.option_a, q.option_b, q.option_c, q.option_d, q.correct_option "
            "FROM daily_challenges d JOIN questions q ON q.id = d.question_id WHERE d.day = ?")
     row = conn.execute(sql, (day,)).fetchone()
     if row is not None:
@@ -5068,7 +4940,7 @@ def no_store(response):
 @app.route("/api/daily")
 @login_required
 def daily_state():
-    """Today's challenge. The image always; the correct option only after I have answered."""
+    """Today's challenge. The question always; the correct option only after I have answered."""
     day = today_ist()
     with db() as conn:
         d = daily_for(conn, day)
@@ -5078,7 +4950,7 @@ def daily_state():
             "SELECT choice, is_correct, xp_awarded FROM daily_attempts WHERE day = ? AND username = ?",
             (day, session["username"])).fetchone()
         data = dict(available=True, day=day, xp=DAILY_XP, seconds_left=seconds_until_reset(),
-                    image=url_for("static", filename=d["image_path"]), answered=attempt is not None)
+                    question=question_payload(d), answered=attempt is not None)
         if attempt is not None:
             data.update(daily_result(conn, d, attempt))
     return no_store(jsonify(data))
@@ -5633,7 +5505,7 @@ def _lobby_fingerprint(payload):
 
 def _invites_fingerprint(payload):
     return _fp([(i.get("id"), i.get("from"), i.get("subject"),
-                 i.get("syllabus"), i.get("chapters") is not None)
+                 i.get("chapters") is not None)
                 for i in (payload or {}).get("invites", [])])
 
 
@@ -6033,8 +5905,8 @@ def _realtime_loop():
     tick = 0
     while True:
         try:
-            # build_state() uses url_for() for question images; give the loop a request
-            # context so Flask can build those paths (there is no browser request here).
+            # build_state() / url_for() need a request context; there is no browser
+            # request here, so give the loop one.
             with app.test_request_context("/"):
                 _tick_duels()
                 _tick_lobbies()
@@ -6171,7 +6043,8 @@ def admin_questions():
         where, params = "WHERE r.status = ?", [status]
     with db() as conn:
         rows = conn.execute(f"""
-            SELECT q.id AS question_id, q.subject, q.chapter, q.grade, q.image_path, q.correct_option,
+            SELECT q.id AS question_id, q.subject, q.chapter, q.question_text,
+                   q.option_a, q.option_b, q.option_c, q.option_d, q.correct_option,
                    COUNT(*)                     AS reports,
                    COUNT(DISTINCT r.username)   AS reporters,
                    SUM(r.status = 'new')        AS unreviewed,
@@ -6243,7 +6116,7 @@ def admin_question_answer(qid):
 def admin_player(username):
     status = request.args.get("status", "all")
     with db() as conn:
-        user = conn.execute("SELECT username, grade, xp, is_admin, banned, ban_reason, banned_at, "
+        user = conn.execute("SELECT username, xp, is_admin, banned, ban_reason, banned_at, "
                             "banned_by FROM users WHERE username = ?", (username,)).fetchone()
         has_flags = conn.execute("SELECT 1 FROM cheat_flags WHERE username = ? OR reporter = ?",
                                  (username, username)).fetchone()
@@ -6467,13 +6340,14 @@ def duel_detail(conn, lobby_id):
         host, guest = d["host_id"], d["guest_id"]
         host_score, guest_score = scores(d, host) if host else (0, 0)
         out.update(code=d["code"], host=host, guest=guest, subject=d["subject"],
-                   syllabus=d["syllabus"], num_questions=d["num_questions"], status=d["status"],
+                   num_questions=d["num_questions"], status=d["status"],
                    reason=d["finish_reason"], winner=d["winner"], host_score=host_score,
                    guest_score=guest_score, when=d["created_at"])
         for i in range(1, min(d["cur_q"], MAX_SLOTS) + 1):
             if d[f"q{i}_id"] is None:
                 continue
-            q = conn.execute("SELECT image_path, correct_option FROM questions WHERE id = ?",
+            q = conn.execute("SELECT id, question_text, option_a, option_b, option_c, option_d, "
+                             "correct_option FROM questions WHERE id = ?",
                              (d[f"q{i}_id"],)).fetchone()
             answers = conn.execute(
                 """SELECT a.username, a.choice, a.is_correct, t.seconds
@@ -6482,12 +6356,12 @@ def duel_detail(conn, lobby_id):
                    WHERE a.lobby_id = ? AND a.q_no = ? ORDER BY a.answered_at""",
                 (lobby_id, i)).fetchall()
             out["questions"].append({
-                "slot": i, "image": q["image_path"] if q else None,
+                "slot": i, "question": question_payload(q) if q else None,
                 "correct": q["correct_option"].upper() if q else None,
                 "winner": d[f"w{i}_id"], "skipped": bool(d[f"sk{i}"]), "answers": answers})
     else:
         out.update(code=rec["code"], host=rec["host"], guest=rec["guest"], subject=rec["subject"],
-                   syllabus=rec["syllabus"], num_questions=rec["num_questions"], status="finished",
+                   num_questions=rec["num_questions"], status="finished",
                    reason=rec["reason"], winner=rec["winner"], host_score=rec["host_score"],
                    guest_score=rec["guest_score"], when=rec["finished_at"])
     if rec is not None:
@@ -6587,30 +6461,10 @@ def admin_unlock_league():
                 flash(f"{nxt['name']} is open. The first players move into it when this league week ends.")
     return redirect(url_for("admin_leagues"))
 
-@app.route("/admin/waitlist.csv")
-@admin_required
-def admin_waitlist_csv():
-    """The waitlist as a CSV file (email, class, when). A cell that starts with = + - @ gets a quote in front, so a
-    spreadsheet never runs it as a formula."""
-    with db() as conn:
-        conn.execute(WAITLIST_SQL)
-        rows = conn.execute("SELECT email, grade, created_at FROM waitlist ORDER BY id").fetchall()
-
-    def safe(v):
-        v = "" if v is None else str(v)
-        return "'" + v if v[:1] in ("=", "+", "-", "@") else v
-    out = io.StringIO()
-    w = csv.writer(out)
-    w.writerow(["email", "class", "joined_at_utc"])
-    for r in rows:
-        w.writerow([safe(r["email"]), safe(r["grade"]), r["created_at"]])
-    return Response(out.getvalue(), mimetype="text/csv",
-                    headers={"Content-Disposition": "attachment; filename=waitlist.csv"})
-
 
 @app.route("/favicon.ico")
 def favicon():
-    return app.send_static_file("favicon.png")
+    return app.send_static_file("favicon.svg")
 
 if __name__ == "__main__":
     check_schema()

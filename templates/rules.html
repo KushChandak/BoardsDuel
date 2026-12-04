@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Rules</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
@@ -30,8 +31,8 @@
       <section class="card" id="start">
         <h2>Starting a duel</h2>
         <ol>
-          <li>Pick the <strong>number of questions</strong> ({{ 1 }} to {{ max_questions }}), the <strong>subject</strong> (Physics, Chemistry or Math) and the <strong>syllabus</strong>: 11th only, 12th only, or the full JEE syllabus.</li>
-          <li><strong>Find a random opponent</strong> pairs you with someone who chose the same subject, number of questions and syllabus. The other player must still be waiting on their lobby page (they count as gone after {{ host_fresh }} seconds). If nobody is waiting, you wait in a new lobby.</li>
+          <li>Pick the <strong>subject</strong> (Science, Maths, Geography, Civics, History or Economics). Random duels are {{ 3 }} to {{ 5 }} questions; a friend challenge can be longer.</li>
+          <li><strong>Find a random opponent</strong> pairs you with someone who chose the same subject and is close to your rating. The other player must still be waiting on their lobby page (they count as gone after {{ host_fresh }} seconds). If nobody is waiting, you wait in a new lobby.</li>
           <li><strong>Play a friend</strong> gives you a 4-digit code. Your friend types it into &ldquo;Got a friend&rsquo;s code?&rdquo; on their home page. You can&rsquo;t join your own lobby, and a lobby that is already full can&rsquo;t be joined.</li>
           <li>Pressing <strong>Cancel</strong> while you wait deletes your lobby.</li>
           <li>When both players are in, a {{ countdown }}-second countdown starts, then the first question appears for both of you at the same time.</li>
@@ -106,7 +107,7 @@
         <h2>Solo practice</h2>
         <p class="lead">One player against the clock, like a mini exam. Open <a href="{{ url_for('practice') }}">Practice</a> to start.</p>
         <ul>
-          <li>Choose the <strong>subject</strong>, <strong>syllabus</strong> and a <strong>chapter</strong> (or all chapters). Then choose <strong>1 to {{ practice_max_questions }} questions</strong> and a <strong>time limit</strong> of {{ practice_min_minutes }} to {{ practice_max_minutes }} minutes for the whole run.</li>
+          <li>Choose the <strong>subject</strong> and a <strong>chapter</strong> (or all chapters). Then choose <strong>1 to {{ practice_max_questions }} questions</strong> and a <strong>time limit</strong> of {{ practice_min_minutes }} to {{ practice_max_minutes }} minutes for the whole run.</li>
           <li>The questions are picked when you start and never change, even if you refresh.</li>
           <li><strong>Marking:</strong> +{{ marks_correct }} for a correct answer, {{ marks_wrong }} for a wrong one, and 0 for a question you leave blank.</li>
           <li>You can <strong>change or clear</strong> any answer until you finish, and move between questions freely.</li>

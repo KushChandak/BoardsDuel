@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Home</title>
+    <title>Boards Duel</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
@@ -30,7 +31,7 @@
             <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M36 4 12 36h18l-4 24 26-34H33z"/></svg>
           </span>
           <h2 id="randTitle">Online random duels</h2>
-          <p>Pick a subject and syllabus and get matched with a player of your level. Or make a private lobby and share the code.</p>
+          <p>Pick a subject and get matched with a player of your level. Or make a private lobby and share the code.</p>
           <div class="btn-row"><a class="btn" href="{{ url_for('duel_random') }}">Start dueling</a></div>
         </section>
 

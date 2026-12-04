@@ -2,7 +2,6 @@ CREATE TABLE IF NOT EXISTS users (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   username      TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
-  grade         TEXT NOT NULL,
   xp            INTEGER NOT NULL DEFAULT 0,
 
   -- leagues. league = the tier (1 Bronze ... 5 Diamond), everybody starts in Bronze.
@@ -43,14 +42,23 @@ CREATE TABLE IF NOT EXISTS users (
 
 CREATE TABLE IF NOT EXISTS questions (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
-  chapter        TEXT NOT NULL,
   subject        TEXT NOT NULL
-                 CHECK (subject IN ('math', 'physics', 'chemistry')),
-  image_path     TEXT NOT NULL UNIQUE,
+                 CHECK (subject IN ('science', 'maths', 'geography', 'civics', 'history', 'economics')),
+  chapter        TEXT NOT NULL,
+  -- the question and options are LaTeX/plain text (KaTeX renders $...$ in the browser).
+  question_text  TEXT NOT NULL,
+  option_a       TEXT NOT NULL,
+  option_b       TEXT NOT NULL,
+  option_c       TEXT NOT NULL,
+  option_d       TEXT,                        -- NULL when a question has only three options
   correct_option TEXT NOT NULL
                  CHECK (correct_option IN ('a', 'b', 'c', 'd')),
-  grade          INTEGER                      -- 11 or 12 (set by putq.py from questions.csv)
-                 CHECK (grade IN (11, 12))
+  difficulty     TEXT                         -- 'Easy', 'Medium' or 'Hard' (from the CSV), not used yet
+                 CHECK (difficulty IN ('Easy', 'Medium', 'Hard')),
+  explanation    TEXT,                        -- optional, for later
+  source_no      INTEGER,                     -- Question_No from the CSV (restarts every 50 rows)
+  -- the importer can be run again without making duplicates
+  UNIQUE (subject, chapter, question_text)
 );
 
 -- One row per duel. Players are stored by username (as before).
@@ -59,12 +67,10 @@ CREATE TABLE IF NOT EXISTS lobbies (
   code          TEXT NOT NULL UNIQUE,
   host_id       TEXT NOT NULL REFERENCES users(username) ON DELETE CASCADE,
   guest_id      TEXT REFERENCES users(username) ON DELETE SET NULL,
-  subject       TEXT NOT NULL DEFAULT 'math'
-                CHECK (subject IN ('math', 'physics', 'chemistry')),
+  subject       TEXT NOT NULL DEFAULT 'maths'
+                CHECK (subject IN ('science', 'maths', 'geography', 'civics', 'history', 'economics')),
   num_questions INTEGER NOT NULL DEFAULT 1    -- how many REAL questions the duel must have
                 CHECK (num_questions BETWEEN 1 AND 10),  -- random duels draw 3 to 5 (MIN/MAX_QUESTIONS); a friend challenge may pick up to 10 (LOBBY_MAX_QUESTIONS)
-  syllabus      TEXT NOT NULL DEFAULT 'JE'    -- '11', '12' or 'JE' (full JEE syllabus)
-                CHECK (syllabus IN ('11', '12', 'JE')),
   is_public     INTEGER NOT NULL DEFAULT 0,
   -- duel invites: when set, ONLY this player may take the guest seat (a lobby made by the
   -- Challenge button), so nobody can get in by guessing the 4-digit code. NULL = anyone with
@@ -228,12 +234,12 @@ CREATE TABLE IF NOT EXISTS answer_times (
 CREATE INDEX IF NOT EXISTS idx_times_user ON answer_times(username, id);
 
 CREATE INDEX IF NOT EXISTS idx_questions_subject ON questions(subject);
-CREATE INDEX IF NOT EXISTS idx_questions_subject_grade ON questions(subject, grade);
--- matching looks at subject and syllabus only (the question count is random, never chosen)
+-- matching looks at subject only (the question count is random, never chosen)
 DROP INDEX IF EXISTS idx_lobbies_matching;
 DROP INDEX IF EXISTS idx_lobbies_matching2;
-CREATE INDEX IF NOT EXISTS idx_lobbies_matching3
-  ON lobbies(is_public, status, subject, syllabus);
+DROP INDEX IF EXISTS idx_lobbies_matching3;
+CREATE INDEX IF NOT EXISTS idx_lobbies_matching4
+  ON lobbies(is_public, status, subject);
 
 -- Permanent record of every finished duel (lobbies get cleaned up after a day).
 -- Used for XP, the profile history and the stats. Names are stored as text copies.
@@ -245,8 +251,6 @@ CREATE TABLE IF NOT EXISTS duels (
   guest         TEXT NOT NULL,
   subject       TEXT NOT NULL,
   num_questions INTEGER NOT NULL,
-  syllabus      TEXT NOT NULL DEFAULT 'JE'    -- '11', '12' or 'JE'
-                CHECK (syllabus IN ('11', '12', 'JE')),
   host_score    INTEGER NOT NULL,
   guest_score   INTEGER NOT NULL,
   host_correct  INTEGER NOT NULL,             -- questions each player answered correctly
@@ -294,9 +298,7 @@ CREATE TABLE IF NOT EXISTS practice_sessions (
 
   -- what the player chose on the setup screen
   subject       TEXT NOT NULL
-                CHECK (subject IN ('math', 'physics', 'chemistry')),
-  syllabus      TEXT NOT NULL DEFAULT 'JE'    -- '11' = grade 11 questions, '12' = grade 12, 'JE' = both
-                CHECK (syllabus IN ('11', '12', 'JE')),
+                CHECK (subject IN ('science', 'maths', 'geography', 'civics', 'history', 'economics')),
   chapter       TEXT,                         -- NULL = every chapter of the subject
   num_questions INTEGER NOT NULL
                 CHECK (num_questions BETWEEN 1 AND 50),
@@ -348,8 +350,8 @@ CREATE TABLE IF NOT EXISTS practice_answers (
 );
 
 -- setup screen ("which chapters exist?") and random question picking
-CREATE INDEX IF NOT EXISTS idx_questions_subject_grade_chapter
-  ON questions(subject, grade, chapter);
+CREATE INDEX IF NOT EXISTS idx_questions_subject_chapter
+  ON questions(subject, chapter);
 
 -- ============================================================================
 -- QUICK REACTIONS (preset emojis / messages during a duel, no free text)
@@ -539,9 +541,8 @@ CREATE TABLE IF NOT EXISTS duel_invites (
   lobby_id      INTEGER NOT NULL,
   code          TEXT NOT NULL,                -- that lobby's code, to send the invited player to it
   -- the duel's settings, copied from the lobby so the popup never needs the lobby
-  subject       TEXT NOT NULL CHECK (subject IN ('math', 'physics', 'chemistry')),
+  subject       TEXT NOT NULL CHECK (subject IN ('science', 'maths', 'geography', 'civics', 'history', 'economics')),
   num_questions INTEGER NOT NULL CHECK (num_questions BETWEEN 1 AND 10),
-  syllabus      TEXT NOT NULL CHECK (syllabus IN ('11', '12', 'JE')),
   chapters      TEXT,                         -- copied from the lobby (see lobbies.chapters)
   status        TEXT NOT NULL DEFAULT 'pending'
                 CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled', 'expired')),
@@ -569,8 +570,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_dinv_one_pending ON duel_invites(from_user
 -- hash, so no password can ever match it. INSERT OR IGNORE: running init_db.py again
 -- never touches it, and nobody can sign up with this name (username is UNIQUE).
 -- ============================================================================
-INSERT OR IGNORE INTO users (username, password_hash, grade, is_bot)
-VALUES ('PracticeBot', '!', '12', 1);
+INSERT OR IGNORE INTO users (username, password_hash, is_bot)
+VALUES ('PracticeBot', '!', 1);
 
 -- What the bot has decided to answer, made when a question opens (all in advance).
 -- app.py only checks "has answer_at passed?" when the player's browser asks for the

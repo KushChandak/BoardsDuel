@@ -8,11 +8,12 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/css/auth.css">
     <title>Log in</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
 </head>
 <body>
   <div class="auth">
     <main class="auth-main{% if error %} shake{% endif %}">
-      <a class="brand" href="/">JEE Duels</a>
+      <a class="brand" href="/">Boards Duel</a>
 
       <div>
         <h1>Welcome back, Aspirant!</h1>

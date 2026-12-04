@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Play the bot</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
@@ -37,30 +38,20 @@
               <span class="step-n"><b>1</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
               <div>
                 <h3 class="step-t">Pick a subject</h3>
-                <div class="ds-seg" role="radiogroup" aria-label="Subject">
+                <div class="ds-seg subjects" role="radiogroup" aria-label="Subject">
                   <span class="ds-seg-thumb" aria-hidden="true"></span>
-                  <input type="radio" name="subject" value="physics" id="bs-physics" required checked />
-                  <label for="bs-physics">Physics</label>
-                  <input type="radio" name="subject" value="chemistry" id="bs-chemistry" />
-                  <label for="bs-chemistry">Chemistry</label>
-                  <input type="radio" name="subject" value="math" id="bs-math" />
-                  <label for="bs-math">Math</label>
-                </div>
-              </div>
-            </div>
-
-            <div class="step">
-              <span class="step-n"><b>2</b><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg></span>
-              <div>
-                <h3 class="step-t">Syllabus</h3>
-                <div class="ds-seg" role="radiogroup" aria-label="Syllabus">
-                  <span class="ds-seg-thumb" aria-hidden="true"></span>
-                  <input type="radio" name="syllabus" value="11" id="bs-11" required />
-                  <label for="bs-11">11th</label>
-                  <input type="radio" name="syllabus" value="12" id="bs-12" />
-                  <label for="bs-12">12th</label>
-                  <input type="radio" name="syllabus" value="JE" id="bs-JE" checked />
-                  <label for="bs-JE">Full JEE</label>
+                  <input type="radio" name="subject" value="science" id="bs-science" required checked />
+                  <label for="bs-science">Science</label>
+                  <input type="radio" name="subject" value="maths" id="bs-maths" />
+                  <label for="bs-maths">Maths</label>
+                  <input type="radio" name="subject" value="geography" id="bs-geography" />
+                  <label for="bs-geography">Geography</label>
+                  <input type="radio" name="subject" value="civics" id="bs-civics" />
+                  <label for="bs-civics">Civics</label>
+                  <input type="radio" name="subject" value="history" id="bs-history" />
+                  <label for="bs-history">History</label>
+                  <input type="radio" name="subject" value="economics" id="bs-economics" />
+                  <label for="bs-economics">Economics</label>
                 </div>
               </div>
             </div>

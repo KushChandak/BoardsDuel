@@ -9,7 +9,7 @@
 
   <button class="invite-btn" type="button" id="inviteBtn"
           data-link="{{ invite.link }}"
-          data-share-text="Come compete with me on JEE Duels! Sign up with my link and we both get +{{ invite.reward }}XP.">Copy link</button>
+          data-share-text="Come compete with me on Boards Duel! Sign up with my link and we both get +{{ invite.reward }}XP.">Copy link</button>
   <p class="invite-note" id="inviteNote" role="status" aria-live="polite"></p>
   {# Hidden from view, only used as a fallback: shown if the browser blocks copying. #}
   <input class="invite-link" id="inviteLink" type="text" value="{{ invite.link }}" readonly aria-label="Your invite link">
@@ -86,7 +86,7 @@
     var link = btn.dataset.link;
     if (canShare) {
       try {
-        await navigator.share({ title: "JEE Duels", text: btn.dataset.shareText, url: link });
+        await navigator.share({ title: "Boards Duel", text: btn.dataset.shareText, url: link });
         return;
       } catch (err) {
         if (err && err.name === "AbortError") return;      // closed the sheet: do nothing

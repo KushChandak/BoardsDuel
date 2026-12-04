@@ -190,7 +190,7 @@
     }
   });
 
-  // practice.js refills the select when the subject or syllabus changes (and restores the selection)
+  // practice.js refills the select when the subject changes (and restores the selection)
   new MutationObserver(build).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled"] });
   build();
 })();

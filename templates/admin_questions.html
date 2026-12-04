@@ -33,14 +33,19 @@
       <div class="qblock-head">
         <div>
           <strong>Q{{ r.question_id }}</strong>
-          <span class="muted">{{ r.subject|capitalize }} &middot; {{ r.chapter|replace('_', ' ')|title }}{% if r.grade %} &middot; Grade {{ r.grade }}{% endif %}</span>
+          <span class="muted">{{ r.subject|capitalize }} &middot; {{ r.chapter|replace('_', ' ')|title }}</span>
           {% if r.unreviewed %}<span class="tag warn">{{ r.unreviewed }} new</span>{% endif %}
         </div>
         <div class="muted">{{ r.reports }} {{ 'report' if r.reports == 1 else 'reports' }} &middot; last {{ r.last_report[:16] }} UTC</div>
       </div>
       <div class="qblock-body">
         <div class="qblock-img">
-          <img class="qimg" src="{{ url_for('static', filename=r.image_path) }}" alt="Question {{ r.question_id }}" loading="lazy">
+          <div class="qtext">{{ r.question_text }}</div>
+          <ol class="qopts">
+            {% for opt in ['a', 'b', 'c', 'd'] %}{% if r['option_' ~ opt] %}
+            <li>{{ opt|upper }}. {{ r['option_' ~ opt] }}</li>
+            {% endif %}{% endfor %}
+          </ol>
         </div>
         <div class="qblock-side">
           <p class="muted">Reported by: {{ r.who }}</p>

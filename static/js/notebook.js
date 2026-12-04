@@ -10,7 +10,7 @@
  *                                     when the next question arrives)
  * Notebook.editNote(opts)             the note dialog (also used by the Notebook page), see editNote()
  *
- * A tap opens a panel to the right of the icon. Subject, chapter and grade are read from the
+ * A tap opens a panel to the right of the icon. Subject and chapter are read from the
  * question itself. The player picks a notebook (or makes a new one with their own name), can
  * add a note, and NOTHING is saved until they press Save. Closing the panel any other way
  * throws the changes away. The panel always shows everything, so it never changes size.
@@ -19,7 +19,10 @@
   var SVG = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false">' +
             '<path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z" ' +
             'stroke-width="2" stroke-linejoin="round"/></svg>';
-  var SUBJECTS = { physics: "Physics", chemistry: "Chemistry", math: "Math" };
+  var SUBJECTS = {
+    science: "Science", maths: "Maths", geography: "Geography",
+    civics: "Civics", history: "History", economics: "Economics"
+  };
   var NOTE_HINT = "Why did you miss it? What should you remember?";
   var PANEL_W = 460, GAP = 32;
 
@@ -185,12 +188,11 @@
     head.appendChild(x);
     p.appendChild(head);
 
-    /* subject / chapter / grade: filled in from the question, nothing to choose */
+    /* subject / chapter: filled in from the question, nothing to choose */
     var q = c.question || {};
     var chips = el("div", "nb-chips");
     if (q.subject) chips.appendChild(el("span", "nb-chip subj", SUBJECTS[q.subject] || q.subject));
     if (q.chapter) chips.appendChild(el("span", "nb-chip", q.chapter));
-    if (q.grade) chips.appendChild(el("span", "nb-chip", q.grade + "th grade"));
     if (chips.children.length) {
       p.appendChild(el("p", "nb-label", "From this question"));
       p.appendChild(chips);

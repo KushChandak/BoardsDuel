@@ -107,7 +107,7 @@ html { -webkit-text-size-adjust: 100%; }
   .topbar > * { flex: none; min-width: 0; }
   .topbar .brand {
     flex: 0 1 auto; margin-right: auto; overflow: hidden;
-    white-space: nowrap; font-size: 18px; gap: 7px;                    /* "JEE Duel" never wraps; it clips before it pushes the icons off */
+    white-space: nowrap; font-size: 18px; gap: 7px;                    /* "Boards Duel" never wraps; it clips before it pushes the icons off */
   }
   .topbar .brand::before { flex: none; width: 10px; height: 10px; }
   .nav-me-txt { display: none; }                                      /* picture only */
@@ -132,7 +132,7 @@ html { -webkit-text-size-adjust: 100%; }
 {% set nt = nav_tier() %}
 {# Slim top bar: just the brand. On the home page the daily challenge bar hangs under it. #}
 <nav class="topbar">
-  <a class="brand" href="{{ url_for('home') }}">JEE Duel</a>
+  <a class="brand" href="{{ url_for('home') }}">Boards Duel</a>
   {# who is signed in: greeting + picture + name (links to the profile), then the best Elo tier #}
   {% set me_name = session['username'] %}
   <a class="nav-me" href="{{ url_for('profile') }}" title="{{ me_name }} - your profile">
@@ -406,3 +406,4 @@ html { -webkit-text-size-adjust: 100%; }
 <script src="{{ url_for('static', filename='js/squad.js') }}?v=1" defer></script>
 <script src="{{ url_for('static', filename='js/community-badge.js') }}" defer></script>
 <script src="{{ url_for('static', filename='js/unselect.js') }}" defer></script>
+{% include "_math.html" %}

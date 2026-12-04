@@ -53,7 +53,7 @@
       {% else %}Draw{% endif %}
       {% if detail.reason %}<span class="muted">({{ detail.reason }})</span>{% endif %}
     </div>
-    <div><span>Subject</span>{{ detail.subject }}, syllabus {{ detail.syllabus }}, {{ detail.num_questions }} question{{ 's' if detail.num_questions != 1 }}</div>
+    <div><span>Subject</span>{{ detail.subject|capitalize }}, {{ detail.num_questions }} question{{ 's' if detail.num_questions != 1 }}</div>
     <div><span>{{ 'Finished' if detail.lobby_exists is false else 'Created' }} (UTC)</span>{{ detail.when[:16] }}</div>
     {% if detail.host_xp is defined %}<div><span>XP paid (host / guest)</span>{{ detail.host_xp }} / {{ detail.guest_xp }}</div>{% endif %}
   </div>
@@ -92,7 +92,16 @@
     {% else %}
       <p class="muted">No answers.</p>
     {% endif %}
-    {% if q.image %}<p><img class="qimg" src="{{ url_for('static', filename=q.image) }}" alt="Question in slot {{ q.slot }}"></p>{% endif %}
+    {% if q.question %}
+    <div class="board">
+      <p class="qtext">{{ q.question.text }}</p>
+      <ol class="qopts">
+        {% for o in q.question.options %}
+        <li class="qopt{{ ' ok' if o.key|upper == q.correct }}"><span class="qkey">{{ o.key|upper }}.</span><span>{{ o.text }}</span></li>
+        {% endfor %}
+      </ol>
+    </div>
+    {% endif %}
   </div>
   {% endfor %}
 </section>

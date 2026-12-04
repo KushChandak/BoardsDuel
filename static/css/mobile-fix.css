@@ -1,5 +1,5 @@
 /* mobile-fix.css  ->  static/css/mobile-fix.css
-   Phone-only fixes for JEE Duel. Load it LAST (after every other stylesheet) so it wins.
+   Phone-only fixes for Boards Duel. Load it LAST (after every other stylesheet) so it wins.
    Nothing here affects screens wider than 860px. Theme variables only. */
 
 /* ---------- global safety net ---------- */
@@ -19,7 +19,7 @@ html { -webkit-text-size-adjust: 100%; scroll-padding-top: 76px; }   /* anchors/
   body.ps-page .ps-backbar ~ h1 { margin-top: 16px; }
 }
 
-/* ---------- 3. subject / syllabus pickers: equal columns, real gaps, no colliding text ---------- */
+/* ---------- 3. subject pickers: equal columns, real gaps, no colliding text ---------- */
 @media (max-width: 560px) {
   .ds-seg { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 5px; }
   .ds-seg label {

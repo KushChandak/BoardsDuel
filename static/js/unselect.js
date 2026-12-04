@@ -1,5 +1,5 @@
 /* unselect.js  ->  static/js/unselect.js
-   Lets you click a selected subject / syllabus / question-count option again to clear it.
+   Lets you click a selected subject / question-count option again to clear it.
    Radios stay radios, so two options can never be selected at once: this only clears the one you clicked.
    Loaded by _nav.html, so it works on every page with the menu (all duels and practice modes).
    A form with an empty group will not submit: it shows what is missing instead. */

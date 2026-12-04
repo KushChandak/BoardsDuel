@@ -20,7 +20,7 @@ let lockoutDeadline = 0; // browser time (ms) when the opponent's solving window
 let selected = null;     // the option I have highlighted but not submitted yet
 let submitted = null;    // {q, choice}: my submitted answer, kept until the server confirms
 let feedbackMsg = "";    // result of my last answer ("You got the point!", ...)
-let shownImage = "";
+let shownQuestion = null;  // the question payload currently on the board (text + options)
 let lastQ = 0;
 let qStartMs = 0;        // browser time (ms) when the current question was shown (for the clock)
 let confettiQ = 0;      // last question I threw confetti for
@@ -201,9 +201,10 @@ function render(s) {
     submitted = null;
     feedbackMsg = "";
   }
-  if (s.image !== shownImage) {
-    shownImage = s.image;
-    $("question_img").src = s.image;
+  if (s.question && (!shownQuestion || s.question.id !== shownQuestion.id)) {
+    shownQuestion = s.question;
+    setMathText($("questionText"), s.question.text);
+    setOptionTexts(buttons, s.question.options);
   }
   if (s.phase === "reveal") {
     deadline = Date.now() + s.seconds_to_next * 1000;
