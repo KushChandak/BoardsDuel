@@ -50,7 +50,7 @@ QUESTION_COLS = ", ".join(f"q{i}_id" for i in range(1, MAX_SLOTS + 1))   # "q1_i
 # Anti-cheating: a player whose tab is hidden for this many seconds while a question
 # is open loses that question (the rival gets the point).
 AWAY_SECONDS = 5
-QUESTION_LOCK_SECONDS = 10      # duels only: the options stay locked this long when a question first appears
+QUESTION_LOCK_SECONDS = 0      # duels only: the options stay locked this long when a question first appears
 # Anti-cheating: answer-speed check (flag only, nobody is penalised). After each duel,
 # a player's last SPEED_WINDOW correct answers are looked at (needs that many first):
 #   fast_answers: at least FAST_SHARE of them took under FAST_SECONDS
@@ -161,7 +161,7 @@ SUGGEST_SEEN_DAYS = 30          # a player with no recent duel still counts if s
 # the player's own history in that subject (bot_profile).
 BOT_USERNAME = "PracticeBot"    # the one fixed row in users (is_bot = 1), made by schema.sql
 BOT_MIN_SECONDS = QUESTION_LOCK_SECONDS + 2   # the bot never answers faster than this (after the duel lock) ...
-BOT_MAX_SECONDS = 120           # ... or slower than this (a duel has no time limit per question)
+BOT_MAX_SECONDS = 120          # ... or slower than this (a duel has no time limit per question)
 BOT_DEFAULT_MEAN = 40           # pace (seconds, average and spread) for a player with too little history
 BOT_DEFAULT_SD = 15
 BOT_MIN_SAMPLES = 5             # answers needed before the player's own pace is used
