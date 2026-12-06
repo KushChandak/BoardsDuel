@@ -15,8 +15,6 @@ conn = sqlite3.connect(os.path.join(BASE_DIR, "duel.db"))
 conn.row_factory = sqlite3.Row
 
 cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)")]
-if "is_admin" not in cols:
-    sys.exit("The database is out of date. Run:  python init_db.py")
 
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 remove = "--remove" in sys.argv
