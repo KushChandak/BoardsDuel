@@ -303,11 +303,54 @@ LEGACY_THEMES = {"modern-blue-cream": "modern-blue-white"}   # the old cream Day
 DEFAULT_THEME = "default"
 
 
+def add_column_if_missing(conn, table, column, definition):
+    """Adds one column to an old database, like init_db.py does. CREATE TABLE IF NOT EXISTS
+    never changes an existing table, so a database made before a feature needs this. Safe to
+    call again (and safe if two workers start together: the duplicate-column error is ignored)."""
+    cols = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})")]
+    if cols and column not in cols:
+        try:
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+        except sqlite3.OperationalError as exc:
+            if "duplicate column" not in str(exc).lower():
+                raise
+
+
+# The columns init_db.py adds to an older database. check_schema() must add them too: a
+# server that imports this module (gunicorn / Passenger / flask run) never runs __main__,
+# so an un-upgraded database would fail on /admin, /profile and every page with the top bar.
+LEGACY_COLUMNS = (
+    ("users", "last_seen", "REAL"),
+    ("users", "is_admin", "INTEGER NOT NULL DEFAULT 0 CHECK (is_admin IN (0, 1))"),
+    ("users", "banned", "INTEGER NOT NULL DEFAULT 0 CHECK (banned IN (0, 1))"),
+    ("users", "ban_reason", "TEXT"),
+    ("users", "banned_at", "TEXT"),
+    ("users", "banned_by", "TEXT"),
+    ("users", "invite_declines", "INTEGER NOT NULL DEFAULT 0 CHECK (invite_declines >= 0)"),
+    ("users", "invite_locked_until", "REAL"),
+    ("users", "is_bot", "INTEGER NOT NULL DEFAULT 0 CHECK (is_bot IN (0, 1))"),
+    ("users", "current_streak", "INTEGER NOT NULL DEFAULT 0 CHECK (current_streak >= 0)"),
+    ("users", "longest_streak", "INTEGER NOT NULL DEFAULT 0 CHECK (longest_streak >= 0)"),
+    ("users", "last_active_date", "TEXT"),
+    ("lobbies", "host_away_since", "REAL"),
+    ("lobbies", "guest_away_since", "REAL"),
+    ("lobbies", "invited", "TEXT"),
+    ("cheat_flags", "reporter", "TEXT"),
+    ("cheat_flags", "detail", "TEXT"),
+    ("cheat_flags", "status", "TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new', 'reviewed', 'dismissed'))"),
+    ("cheat_flags", "reviewed_by", "TEXT"),
+    ("cheat_flags", "reviewed_at", "TEXT"),
+    ("duels", "code", "TEXT"),
+    ("duels", "host_elo_before", "REAL"),
+    ("duels", "guest_elo_before", "REAL"),
+    ("duels", "host_elo_after", "REAL"),
+    ("duels", "guest_elo_after", "REAL"),
+)
+
+
 def add_theme_column(conn):
     """Adds users.theme if the table does not have it yet (safe to call again)."""
-    cols = [r["name"] for r in conn.execute("PRAGMA table_info(users)")]
-    if "theme" not in cols:
-        conn.execute("ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT 'default'")
+    add_column_if_missing(conn, "users", "theme", "TEXT NOT NULL DEFAULT 'default'")
 
 
 AVATAR_SQL = ("CREATE TABLE IF NOT EXISTS avatar_images ("
@@ -643,6 +686,17 @@ def check_schema():
         add_avatar_schema(conn)      # so are the profile picture columns and table
         add_guest_schema(conn)       # and the no-login challenge link tables + users.is_guest
         add_notebooks_schema(conn)   # so are the named notebooks
+        for table, column, definition in LEGACY_COLUMNS:
+            add_column_if_missing(conn, table, column, definition)   # the rest of init_db.py's upgrades
+        # The same file init_db.py runs. Every statement in it is CREATE ... IF NOT EXISTS /
+        # INSERT OR IGNORE, so it is safe on every start, and it restores a core table that an
+        # old database never got (cheat_flags, admin_log, ratings ...). A failure here must not
+        # stop the site: the page that needs the missing piece will still say what is wrong.
+        try:
+            with open(os.path.join(BASE_DIR, "database", "schema.sql"), encoding="utf-8") as f:
+                conn.executescript(f.read())
+        except (OSError, sqlite3.Error) as exc:
+            print("schema upgrade skipped:", exc)
         conn.execute(BOT_XP_SQL)     # so is the table that records bot-match XP
         conn.execute("CREATE INDEX IF NOT EXISTS idx_bot_xp_user ON bot_xp(username, finished_at)")
         conn.execute(PRACTICE_XP_SQL)  # and the one that records solo-practice XP
@@ -6492,8 +6546,12 @@ def admin_unlock_league():
 def favicon():
     return app.send_static_file("favicon.png")
 
+# Upgrade the database for EVERY entry point, not only `python app.py`: a hosted server
+# (gunicorn, Passenger, flask run) imports this module and never runs __main__, and an
+# old database would then 500 on pages that need the newer tables / columns.
+check_schema()
+
 if __name__ == "__main__":
-    check_schema()
     _start_realtime()
     # debug=True is fine on localhost. Turn it OFF before sharing the site
     # through a tunnel or hosting it: debug mode lets visitors run code.

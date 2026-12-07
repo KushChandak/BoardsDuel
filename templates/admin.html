@@ -68,7 +68,7 @@
           <td class="num">{{ p.steady_pace or '–' }}</td>
           <td class="num">{% if p.reports %}{{ p.reports }} <span class="muted">({{ p.reporters }} {{ 'player' if p.reporters == 1 else 'players' }})</span>{% else %}–{% endif %}</td>
           <td class="num">{{ p.unreviewed }} / {{ p.total }}</td>
-          <td>{{ p.last_flag[:16] }}</td>
+          <td>{{ p.last_flag[:16] if p.last_flag else '–' }}</td>
         </tr>
         {% endfor %}
       </tbody>
