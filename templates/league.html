@@ -4,11 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ name }} League</title>
-    <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png', v=asset_v()) }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css') }}?v=4">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/game.css', v=asset_v()) }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/presence.css') }}">
 </head>
 <body>
@@ -81,14 +81,14 @@
         {% if board %}
         <div class="tablewrap">
           <table class="lx-board">
-            <thead><tr><th>#</th><th>Player</th><th>Elo tier</th><th></th></tr></thead>
+            <thead><tr><th>#</th><th>Player</th><th title="XP earned this week">XP</th><th>Elo tier</th><th></th></tr></thead>
             <tbody>
               {% for b in board %}
               {% if loop.first and b.zone == 'up' %}
-              <tr class="zone up"><td colspan="4">&#9650; Promotion zone</td></tr>
+              <tr class="zone up"><td colspan="5">&#9650; Promotion zone</td></tr>
               {% endif %}
               {% if b.zone == 'down' and (loop.first or loop.previtem.zone != 'down') %}
-              <tr class="zone down"><td colspan="4">&#9660; Demotion zone</td></tr>
+              <tr class="zone down"><td colspan="5">&#9660; Demotion zone</td></tr>
               {% endif %}
               <tr class="{{ b.zone or '' }}{% if b.me %} me{% endif %}">
                 <td><span class="pos{% if b.rank <= 3 and b.league_xp > 0 %} p{{ b.rank }}{% endif %}">{{ b.rank }}</span></td>
@@ -97,6 +97,7 @@
                   {% if b.me %}<span class="you-tag">you</span>{% endif %}
                   {% if b.move == 'up' %}<span class="mv up" title="Moved up last week">&#9650;</span>{% elif b.move == 'down' %}<span class="mv down" title="Moved down last week">&#9660;</span>{% endif %}
                 </td>
+                <td class="xpcell"><span class="xpnum">{{ b.league_xp }}</span></td>
                 <td>{{ elo_chip(b.elo) }}</td>
                 <td class="act">
                   {% if not b.me %}

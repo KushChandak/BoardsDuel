@@ -377,13 +377,29 @@ def check_account():
     g.theme = saved if saved in THEMES else DEFAULT_THEME
 
 
+ASSET_FILES = ("css/game.css", "css/question.css", "css/auth.css", "favicon.png")
+
+
+def _asset_version(*names):
+    """A cache-busting number for the CSS links: the newest modification time of the files.
+    Browsers may keep an old stylesheet for a long time, which hides colour changes; asking
+    for ?v=<newest mtime> makes them fetch the new file as soon as it is edited."""
+    stamp = 0
+    for name in (names or ASSET_FILES):
+        try:
+            stamp = max(stamp, int(os.path.getmtime(os.path.join(BASE_DIR, "static", name))))
+        except OSError:
+            pass
+    return stamp or 1
+
+
 @app.context_processor
 def inject_admin():
     """Templates get is_admin (show the Admin link only to admins), csrf_token(), and the
     player's colour theme (the pages write it on <html data-theme="...">)."""
     return {"is_admin": g.get("is_admin", False), "csrf_token": csrf_token,
             "theme": g.get("theme", DEFAULT_THEME), "theme_choices": THEME_CHOICES,
-            "nav_tier": nav_tier}
+            "nav_tier": nav_tier, "asset_v": _asset_version}
 
 
 def nav_tier():
