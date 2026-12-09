@@ -2,38 +2,32 @@
 
     python import_questions.py            (uses DUEL_DB, default boards.db)
 
-Each file in questions/ is a sequence of fixed-size blocks: one block per chapter,
-in the order listed in SUBJECTS below. The CSVs are NOT all in textbook order
-(maths puts Some Applications of Trigonometry before Circles and Introduction to
-Trigonometry last), and two of them do not cover every chapter of the book, so the
-mapping is written out here instead of being computed from the row count.
+One file per subject in questions/ (science.csv, maths.csv, ...), each with a
+header line naming these columns:
+    Subject, Chapter, Question, Option_A..D, Correct_Option, Difficulty, Explanation
+Correct_Option is a letter (A, B, C or D). Chapters can have any number of rows,
+in any order. The subject is taken from the file name.
 
-CSV columns: Question_No, Question, Option_A..D, Correct_Option, Difficulty.
-Correct_Option holds the text of the right answer (not a letter), so it is matched
-against the four options here. LaTeX is kept as-is ($...$); the browser renders it.
-
-Re-running is safe: UNIQUE (subject, chapter, question_text) makes every row an
-INSERT OR IGNORE, so existing questions are never duplicated.
+LaTeX is kept as-is ($...$); the browser renders it. Re-running only adds new
+rows. To make the table match the CSVs, use replace_questions.py.
 """
 
 import csv
 import os
+import re
 import sqlite3
 import sys
-import unicodedata
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, os.environ.get("DUEL_DB", "boards.db"))
 QUESTIONS_DIR = os.path.join(BASE_DIR, "questions")
 
-HEADER = ["Question_No", "Question", "Option_A", "Option_B", "Option_C", "Option_D",
-          "Correct_Option", "Difficulty"]
+COLUMNS = ["chapter", "question", "option_a", "option_b", "option_c", "option_d",
+           "correct_option", "difficulty", "explanation"]
 
-# subject -> (rows per chapter block, chapter names in CSV block order)
-# Class 10, CBSE 2026-27 (rationalised NCERT). History and Economics cover only the
-# chapters the CSVs contain; the missing ones have no questions yet.
+# subject -> chapter names (Class 10, CBSE 2026-27). The CSV Chapter column must use these.
 SUBJECTS = [
-    ("science", 30, [
+    ("science", [
         "Chemical Reactions and Equations",
         "Acids, Bases and Salts",
         "Metals and Non-metals",
@@ -48,7 +42,7 @@ SUBJECTS = [
         "Magnetic Effects of Electric Current",
         "Our Environment",
     ]),
-    ("maths", 50, [
+    ("maths", [
         "Real Numbers",
         "Polynomials",
         "Pair of Linear Equations in Two Variables",
@@ -64,109 +58,107 @@ SUBJECTS = [
         "Probability",
         "Introduction to Trigonometry",
     ]),
-    ("geography", 30, [
+    ("geography", [
         "Resources and Development",
         "Forest and Wildlife Resources",
         "Water Resources",
         "Agriculture",
         "Minerals and Energy Resources",
         "Manufacturing Industries",
-        # Lifelines of National Economy: no questions in the CSV yet
+        "Lifelines of National Economy",
     ]),
-    ("civics", 50, [
+    ("civics", [
         "Power Sharing",
         "Federalism",
         "Gender, Religion and Caste",
         "Political Parties",
         "Outcomes of Democracy",
     ]),
-    ("history", 30, [
+    ("history", [
         "The Rise of Nationalism in Europe",
         "Nationalism in India",
         "The Making of a Global World",
         "Print Culture and the Modern World",
-        # The Age of Industrialisation: no questions in the CSV yet
+        "The Age of Industrialisation",
     ]),
-    ("economics", 50, [
+    ("economics", [
         "Development",
         "Sectors of the Indian Economy",
         "Money and Credit",
         "Globalisation and the Indian Economy",
-        # Consumer Rights: no questions in the CSV yet
+        "Consumer Rights",
     ]),
 ]
 
 DIFFICULTIES = {"Easy", "Medium", "Hard"}
 
 
-def norm(text):
-    """Whitespace-normalised text, so two options that differ only in spacing compare equal."""
-    return " ".join(unicodedata.normalize("NFKC", text or "").split())
+def chapter_key(text):
+    """So that "01_Real_Numbers", "Light - Reflection & Refraction" and
+    "Light – Reflection and Refraction" all match their chapter names."""
+    text = re.sub(r"^\s*\d+[\s_.\-]*", "", text)      # drop a leading "01_" / "1." number
+    return re.sub(r"[^a-z0-9]", "", text.lower().replace("&", "and"))
 
 
-def read_rows(path):
-    """All data rows of one CSV, whether or not it has the header line.
-    economics.csv has no header; the other five do."""
-    with open(path, encoding="utf-8-sig", newline="") as f:
-        rows = list(csv.reader(f))
-    if not rows:
-        return []
-    if [c.strip() for c in rows[0]] == HEADER:
-        return rows[1:]
-    return rows
-
-
-def load_subject(name, block_size, chapters):
-    """Return (question tuples, errors, blocks) for one subject."""
+def load_subject(name, chapters):
+    """Return (question tuples, errors) for one subject."""
     path = os.path.join(QUESTIONS_DIR, name + ".csv")
-    rows = read_rows(path)
-    if len(rows) != block_size * len(chapters):
-        raise SystemExit(
-            f"{name}: {len(rows)} rows but {len(chapters)} chapters x {block_size} rows "
-            f"= {block_size * len(chapters)}. Fix the block size or the chapter list "
-            f"in import_questions.py before importing.")
-    questions, errors, blocks = [], [], []
-    for i, row in enumerate(rows):
-        line = i + 2                       # 1-based, plus the header where there is one
-        if len(row) != len(HEADER):
-            errors.append(f"{name}.csv line {line}: {len(row)} columns, expected 8")
+    try:
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            rows = list(csv.reader(f))
+    except UnicodeDecodeError:
+        raise SystemExit(f"{name}.csv is not UTF-8. In Excel: Save As > CSV UTF-8.")
+    head = [h.strip().lower() for h in rows[0]] if rows else []
+    missing = [c for c in COLUMNS if c not in head]
+    if missing:
+        raise SystemExit(f"{name}.csv: header is missing {missing}")
+
+    known = {chapter_key(c): c for c in chapters}
+    questions, errors = [], []
+    for line, row in enumerate(rows[1:], start=2):
+        if not any(c.strip() for c in row):
             continue
-        no, text, a, b, c, d, correct, difficulty = [x.strip() for x in row]
-        opts = {"a": a, "b": b, "c": c, "d": d}
-        if not text or not a or not b or not c:
-            errors.append(f"{name}.csv line {line}: empty question or option A/B/C")
+        r = {h: (row[i].strip() if i < len(row) else "") for i, h in enumerate(head)}
+        chapter = known.get(chapter_key(r["chapter"]))
+        correct = r["correct_option"].strip().lower()
+        if correct not in ("a", "b", "c", "d"):
+            # answer given as text: find the one option that equals it
+            hits = [l for l in "abcd" if r["option_" + l].strip().lower() == correct]
+            if len(hits) == 1:
+                correct = hits[0]
+        difficulty = r["difficulty"].capitalize()
+        if difficulty == "High":
+            difficulty = "Hard"
+        problem = None
+        if chapter is None:
+            problem = f"unknown chapter {r['chapter']!r}"
+        elif not (r["question"] and r["option_a"] and r["option_b"] and r["option_c"]):
+            problem = "empty question or option A/B/C"
+        elif correct not in ("a", "b", "c", "d") or not r["option_" + correct]:
+            problem = f"Correct_Option {r['correct_option']!r} is not a filled option letter"
+        elif difficulty and difficulty not in DIFFICULTIES:
+            problem = f"unknown difficulty {difficulty!r}"
+        if problem:
+            errors.append(f"{name}.csv line {line}: {problem}")
             continue
-        hits = [k for k, v in opts.items() if norm(v) and norm(v) == norm(correct)]
-        if len(hits) != 1:
-            errors.append(f"{name}.csv line {line}: Correct_Option matches {len(hits)} "
-                          f"options ({correct[:60]!r})")
-            continue
-        if difficulty and difficulty not in DIFFICULTIES:
-            errors.append(f"{name}.csv line {line}: unknown difficulty {difficulty!r}")
-            continue
-        chapter = chapters[i // block_size]
-        if i % block_size == 0:
-            blocks.append({"subject": name, "chapter": chapter, "count": 0,
-                           "first_row": i + 1, "first_question": text})
-        blocks[-1]["count"] += 1
-        questions.append((name, chapter, text, a, b, c, d or None, hits[0],
-                          difficulty or None, int(no) if no.isdigit() else None))
-    return questions, errors, blocks
+        questions.append((name, chapter, r["question"], r["option_a"], r["option_b"],
+                          r["option_c"], r["option_d"] or None, correct,
+                          difficulty or None, r["explanation"] or None))
+    return questions, errors
 
 
 def main():
     if not os.path.isdir(QUESTIONS_DIR):
         raise SystemExit(f"No questions folder at {QUESTIONS_DIR}")
 
-    all_questions, all_errors, all_blocks = [], [], []
-    for name, block_size, chapters in SUBJECTS:
+    all_questions, all_errors = [], []
+    for name, chapters in SUBJECTS:
         path = os.path.join(QUESTIONS_DIR, name + ".csv")
         if not os.path.isfile(path):
             raise SystemExit(f"Missing {path}")
-        questions, errors, blocks = load_subject(name, block_size, chapters)
+        questions, errors = load_subject(name, chapters)
         all_questions.extend(questions)
         all_errors.extend(errors)
-        all_blocks.extend(blocks)
 
     if all_errors:
         print(f"{len(all_errors)} row(s) cannot be imported:\n")
@@ -184,25 +176,17 @@ def main():
         cur = conn.execute(
             """INSERT OR IGNORE INTO questions
                  (subject, chapter, question_text, option_a, option_b, option_c, option_d,
-                  correct_option, difficulty, source_no)
+                  correct_option, difficulty, explanation)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""", q)
         added += cur.rowcount
     conn.commit()
     after = conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0]
 
-    with open(os.path.join(BASE_DIR, "blocks_preview.txt"), "w", encoding="utf-8") as f:
-        f.write("Chapter blocks (one per block of the CSV; check these before importing)\n\n")
-        for b in all_blocks:
-            f.write(f"{b['subject']:10s} rows {b['first_row']:4d}-{b['first_row'] + b['count'] - 1:4d}  "
-                    f"{b['chapter']}\n")
-            f.write(f"{'':17s}{b['first_question'][:110]}\n")
-
     print(f"CSV rows: {len(all_questions)} | added: {added} | already present: {len(all_questions) - added}")
     print(f"questions table: {before} -> {after}")
-    for name, _block_size, _chapters in SUBJECTS:
+    for name, _chapters in SUBJECTS:
         n = conn.execute("SELECT COUNT(*) FROM questions WHERE subject = ?", (name,)).fetchone()[0]
         print(f"  {name:10s} {n}")
-    print("\nChapter blocks written to blocks_preview.txt")
     conn.close()
 
 
